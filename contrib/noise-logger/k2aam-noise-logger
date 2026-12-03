@@ -1,0 +1,315 @@
+#!/usr/bin/python3 -I
+"""K2AAM noise logger for OpenWebRX.
+
+While nobody is listening, step the receiver through the ham-band profiles, read ~2 s of raw IQ
+from the SDR connector's data port on each, and store per-band numbers in SQLite:
+
+  floor_db   20th percentile of the band's time-averaged spectrum, dBFS/Hz. The radio runs IF AGC,
+             so this is relative: compare a band with itself, not across days in absolute terms.
+  activity   share of the band's bins more than 10 dB above that floor (0..1).
+  hum_db     60/120 Hz modulation of the noise, from the envelope of the quietest bins, in dB above
+             the surrounding envelope spectrum. ~0 = none; 6+ = clear mains buzz.
+  hum_hz     which of 60/120 Hz was stronger.
+
+Plus a coarse spectrum snapshot per band (~2 kHz steps) for later RFI / comb hunting.
+Returns the receiver to the profile it was on. Gives up the moment a listener connects.
+
+Usage: k2aam-noise-logger [--once] [--print] [--db PATH] [--interval MIN] [--profiles a,b,...]
+"""
+import argparse, json, os, socket, sqlite3, sys, threading, time, urllib.request
+
+import numpy as np
+import websocket
+
+OWRX = "127.0.0.1:8073"
+SDR = "rspdx"
+DEFAULT_DB = "/var/lib/k2aam-noise/noise.db"
+
+# band name, profile, low edge, high edge (Hz)
+BANDS = [
+    ("160m", "ham160m", 1800000, 2000000),
+    ("80m", "ham80m", 3500000, 4000000),
+    ("60m", "ham60m", 5330500, 5406500),
+    ("40m", "ham40m", 7000000, 7300000),
+    ("30m", "ham30m", 10100000, 10150000),
+    ("20m", "ham20m", 14000000, 14350000),
+    ("17m", "ham17m", 18068000, 18168000),
+    ("15m", "ham15m", 21000000, 21450000),
+    ("12m", "ham12m", 24890000, 24990000),
+    ("10m", "ham10m", 28000000, 29700000),
+]
+
+NFFT = 4096
+CAPTURE_S = 2.0
+SKIP_S = 0.25          # discard the start of the stream
+SETTLE_S = 2.5         # after a retune: connector + IF AGC settle
+SWITCH_GAP_S = 11.0    # OpenWebRX bans a client that changes profile faster than every ~10 s
+USABLE = 0.70          # fraction of the sample rate inside the SDRplay IF filter (1.536 of 2 MHz is 0.77)
+SNAP_BINS = 4          # snapshot resolution: NFFT bins per stored point
+
+
+def log(*a):
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+
+def listeners():
+    with urllib.request.urlopen(f"http://{OWRX}/metrics.json", timeout=5) as r:
+        return json.load(r)["openwebrx"]["users"]
+
+
+def connector_port():
+    """Data port of the running *_connector process (it changes when OpenWebRX restarts it)."""
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        if args and args[0].endswith("_connector") and "-p" in args:
+            return int(args[args.index("-p") + 1])
+    raise RuntimeError("no SDR connector process found")
+
+
+class Owrx:
+    """Minimal OpenWebRX websocket client: tracks the config and drains everything else."""
+
+    def __init__(self):
+        self.ws = websocket.create_connection(f"ws://{OWRX}/ws/", timeout=0.5)
+        self.ws.send("SERVER DE CLIENT client=k2aam-noise-logger type=receiver")
+        self.ws.send(json.dumps({"type": "connectionproperties", "params": {"output_rate": 12000, "hd_output_rate": 48000}}))
+        self.cfg = {}
+        self.backoff = None
+        self.last_switch = time.time()      # the server starts its robot timer at connect
+        self.lock = threading.Lock()
+        self.running = True
+        self.t = threading.Thread(target=self._pump, daemon=True)
+        self.t.start()
+
+    def _pump(self):
+        while self.running:
+            try:
+                op, data = self.ws.recv_data()
+            except websocket.WebSocketTimeoutException:
+                continue
+            except Exception as e:
+                log("websocket closed:", repr(e))
+                self.running = False
+                break
+            if op == 8:
+                log("websocket close frame:", bytes(data[:2]).hex(), bytes(data[2:]).decode(errors="replace"))
+                self.running = False
+                break
+            if op != 1:
+                continue
+            try:
+                j = json.loads(data)
+            except ValueError:
+                continue
+            if j.get("type") == "backoff":
+                self.backoff = str(j.get("reason") or j)
+                log("server refused us:", self.backoff)
+            if j.get("type") == "config":
+                with self.lock:
+                    self.cfg.update({k: v for k, v in j["value"].items() if k in ("profile_id", "sdr_id", "center_freq", "samp_rate")})
+
+    def config(self):
+        with self.lock:
+            return dict(self.cfg)
+
+    def wait_profile(self, profile, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end:
+            c = self.config()
+            if c.get("profile_id") == profile and "center_freq" in c and "samp_rate" in c:
+                return c
+            time.sleep(0.1)
+        raise RuntimeError(f"profile {profile} did not become active")
+
+    def select(self, profile):
+        wait = self.last_switch + SWITCH_GAP_S - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        if not self.running:
+            raise RuntimeError("websocket closed" + (f" ({self.backoff})" if self.backoff else ""))
+        self.last_switch = time.time()
+        with self.lock:
+            self.cfg.pop("profile_id", None)
+        self.ws.send(json.dumps({"type": "selectprofile", "params": {"profile": f"{SDR}|{profile}"}}))
+
+    def close(self):
+        self.running = False
+        try:
+            self.ws.close()
+        except Exception:
+            pass
+        self.t.join(2)
+
+
+def capture(rate):
+    """Return CAPTURE_S seconds of complex64 IQ from the connector."""
+    need = int(rate * CAPTURE_S) * 8
+    skip = int(rate * SKIP_S) * 8
+    buf = bytearray()
+    with socket.create_connection(("127.0.0.1", connector_port()), timeout=5) as s:
+        while len(buf) < skip + need:
+            chunk = s.recv(1 << 20)
+            if not chunk:
+                raise RuntimeError("connector closed the data port")
+            buf += chunk
+    return np.frombuffer(bytes(buf[skip:skip + need]), np.complex64)
+
+
+def analyse(iq, rate, center, lo, hi):
+    w = np.hanning(NFFT).astype(np.float32)
+    frames = iq[: len(iq) // NFFT * NFFT].reshape(-1, NFFT)
+    spec = np.fft.fftshift(np.abs(np.fft.fft(frames * w, axis=1)) ** 2, axes=1)
+    spec /= rate * (w ** 2).sum()                     # power per Hz, full scale = 1.0
+    freqs = center + (np.arange(NFFT) - NFFT // 2) * rate / NFFT
+    usable = np.abs(freqs - center) < rate * USABLE / 2
+    inband = usable & (freqs >= lo) & (freqs <= hi)
+    if inband.sum() < 8:
+        raise RuntimeError("band not inside the usable passband")
+    mean = spec.mean(0)
+    mean_db = 10 * np.log10(mean + 1e-30)
+    band_db = mean_db[inband]
+    floor = float(np.percentile(band_db, 20))
+    activity = float((band_db > floor + 10).mean())
+
+    # hum: envelope spectrum of the quietest bins (within 1.5 dB of the floor)
+    idx = np.flatnonzero(inband & (np.abs(mean_db - floor) < 1.5))
+    if len(idx) > 64:
+        idx = idx[np.linspace(0, len(idx) - 1, 64).astype(int)]
+    hum_db, hum_hz = None, None
+    if len(idx) >= 8:
+        env = spec[:, idx]
+        env = env - env.mean(0)
+        es = (np.abs(np.fft.rfft(env, axis=0)) ** 2).mean(1)
+        fr = np.fft.rfftfreq(env.shape[0], NFFT / rate)
+        ref = np.median(es[(fr > 40) & (fr < fr[-1] * 0.95)])
+        best = None
+        for h in (60.0, 120.0):
+            sel = np.abs(fr - h) <= 1.5
+            if sel.any():
+                v = 10 * np.log10(es[sel].max() / ref)
+                if best is None or v > best[0]:
+                    best = (v, h)
+        if best:
+            hum_db, hum_hz = round(float(best[0]), 2), best[1]
+
+    # snapshot of the usable passband, SNAP_BINS-bin means, stored as uint8 half-dB above -200 dB
+    u = np.flatnonzero(usable)
+    u = u[: len(u) // SNAP_BINS * SNAP_BINS]
+    snap = 10 * np.log10(mean[u].reshape(-1, SNAP_BINS).mean(1) + 1e-30)
+    snap_u8 = np.clip(np.round((snap + 200) * 2), 0, 255).astype(np.uint8)
+    snap_f0 = float(freqs[u[0]] + (SNAP_BINS - 1) * rate / NFFT / 2)
+    return {
+        "floor_db": round(floor, 2), "activity": round(activity, 4), "hum_db": hum_db, "hum_hz": hum_hz,
+        "snap": snap_u8.tobytes(), "snap_f0": snap_f0, "snap_step": SNAP_BINS * rate / NFFT,
+    }
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sweep (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS band (sweep INTEGER NOT NULL, ts INTEGER NOT NULL, band TEXT NOT NULL,
+    floor_db REAL, activity REAL, hum_db REAL, hum_hz REAL);
+CREATE INDEX IF NOT EXISTS band_ts ON band (ts);
+CREATE TABLE IF NOT EXISTS spectrum (sweep INTEGER NOT NULL, ts INTEGER NOT NULL, band TEXT NOT NULL,
+    f0 REAL NOT NULL, step REAL NOT NULL, data BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS spectrum_ts ON spectrum (ts);
+"""
+KEEP_SPECTRA_DAYS = 30
+
+
+def open_db(path):
+    db = sqlite3.connect(path)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.executescript(SCHEMA)
+    return db
+
+
+def sweep(db, bands, show):
+    if listeners() != 0:
+        log("listener connected, skipping")
+        return "busy"
+    o = Owrx()
+    results, status, home = [], "ok", None
+    restored = None
+    try:
+        t0 = time.time()
+        while "profile_id" not in o.config() and time.time() - t0 < 5:
+            time.sleep(0.1)
+        home = o.config().get("profile_id")
+        sdr = o.config().get("sdr_id")
+        if sdr != SDR or not home:
+            raise RuntimeError(f"receiver is on {sdr}|{home}, not an {SDR} profile")
+        for name, profile, lo, hi in bands:
+            if listeners() > 1:          # we are one of them
+                status = "interrupted"
+                log("listener connected, stopping the sweep")
+                break
+            o.select(profile)
+            c = o.wait_profile(profile)
+            time.sleep(SETTLE_S)
+            c = o.config()
+            r = analyse(capture(c["samp_rate"]), c["samp_rate"], c["center_freq"], lo, hi)
+            r["band"] = name
+            results.append(r)
+            if show:
+                log(f"{name:5} floor {r['floor_db']:7.1f} dBFS/Hz  activity {r['activity']*100:5.1f}%  "
+                    f"hum {r['hum_db'] if r['hum_db'] is not None else '-':>5} dB @ {r['hum_hz']} Hz  "
+                    f"snapshot {len(r['snap'])} pts")
+    except Exception as e:
+        status = "error: " + str(e)[:200]
+        log(status)
+    finally:
+        try:
+            if home and o.config().get("profile_id") != home:
+                o.select(home)
+                o.wait_profile(home)
+            restored = o.config().get("profile_id")
+        except Exception as e:
+            log("could not restore profile", home, e)
+        o.close()
+    if db is not None:
+        ts = int(time.time())
+        with db:
+            cur = db.execute("INSERT INTO sweep (ts, status) VALUES (?, ?)", (ts, status))
+            sid = cur.lastrowid
+            for r in results:
+                db.execute("INSERT INTO band VALUES (?,?,?,?,?,?,?)",
+                           (sid, ts, r["band"], r["floor_db"], r["activity"], r["hum_db"], r["hum_hz"]))
+                db.execute("INSERT INTO spectrum VALUES (?,?,?,?,?,?)",
+                           (sid, ts, r["band"], r["snap_f0"], r["snap_step"], r["snap"]))
+            db.execute("DELETE FROM spectrum WHERE ts < ?", (ts - KEEP_SPECTRA_DAYS * 86400,))
+    log(f"sweep {status}: {len(results)} bands, receiver " + (f"back on {restored}" if restored == home else f"NOT restored (was {home})"))
+    return status
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--once", action="store_true", help="one sweep, then exit")
+    ap.add_argument("--print", action="store_true", help="print each band's numbers")
+    ap.add_argument("--dry-run", action="store_true", help="don't write the database")
+    ap.add_argument("--db", default=DEFAULT_DB)
+    ap.add_argument("--interval", type=int, default=15, help="minutes between sweeps (aligned to the clock)")
+    ap.add_argument("--profiles", help="comma-separated band names to sweep (default: all)")
+    a = ap.parse_args()
+    bands = BANDS if not a.profiles else [b for b in BANDS if b[0] in a.profiles.split(",")]
+    db = None if a.dry_run else open_db(a.db)
+    if a.once:
+        sweep(db, bands, True)
+        return
+    period = a.interval * 60
+    log(f"started: {len(bands)} bands every {a.interval} min, db {a.db}")
+    while True:
+        time.sleep(period - time.time() % period + 20)    # :00:20, :15:20, ... clear of FT8 slot starts
+        try:
+            sweep(db, bands, a.print)
+        except Exception as e:
+            log("sweep failed:", e)
+
+
+if __name__ == "__main__":
+    main()

@@ -26,6 +26,7 @@ from owrx.controllers.session import SessionController
 from owrx.controllers.profile import ProfileController
 from owrx.controllers.imageupload import ImageUploadController
 from owrx.controllers.robots import RobotsController
+from owrx.controllers.k2aam_noise import K2aamNoiseController
 from owrx.storage import Storage
 
 from http.server import BaseHTTPRequestHandler
@@ -98,6 +99,7 @@ class Router(object):
             StaticRoute("/", IndexController),
             StaticRoute("/robots.txt", RobotsController),
             StaticRoute("/status.json", StatusController),
+            StaticRoute("/k2aam/noise.json", K2aamNoiseController),
             RegexRoute("^/static/(.+)$", OwrxAssetsController),
             RegexRoute("^/compiled/(.+)$", CompiledAssetsController),
             RegexRoute("^/aprs-symbols/(.+)$", AprsSymbolsController),

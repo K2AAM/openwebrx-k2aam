@@ -1,3 +1,9 @@
+openwebrx (1.2.132+k2aam2) bullseye jammy; urgency=low
+
+  * Noise tab in the Prop panel, reading /k2aam/noise.json from the K2AAM noise logger.
+
+ -- Adam <k2aam@optiplexsdr.lan>  Thu, 03 Dec 2026 10:15:41 -0500
+
 openwebrx (1.2.132+k2aam1) bullseye jammy; urgency=low
 
   * K2AAM fork merged with upstream 1.2.132.

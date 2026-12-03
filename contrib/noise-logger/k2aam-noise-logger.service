@@ -1,0 +1,15 @@
+[Unit]
+Description=K2AAM noise logger (ham-band noise floor, activity and mains hum, swept while nobody is listening)
+After=openwebrx.service
+Wants=openwebrx.service
+
+[Service]
+User=openwebrx
+ExecStart=/usr/local/bin/k2aam-noise-logger --print
+StateDirectory=k2aam-noise
+Restart=on-failure
+RestartSec=60
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

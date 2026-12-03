@@ -3,7 +3,8 @@
  * Three views: estimated band conditions from NOAA SWPC solar flux and Kp,
  * the NCDXF/IARU beacon schedule with a "radar" that grades all 18 beacons
  * by what this receiver actually hears, and the live MUF map from
- * prop.kc2g.com. Data is fetched in the visitor's browser.
+ * prop.kc2g.com. Data is fetched in the visitor's browser. A fourth view
+ * shows this receiver's own noise log (k2aam-noise-logger, /k2aam/noise.json).
  *
  * Ported from the propagation screen of the RIG skin plugin by
  * SV1DOD / HB9ISH (https://github.com/aganet/openwebrxplus-rig-skin,
@@ -12,7 +13,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_prop;
-    plugin._version = '0.1.0';
+    plugin._version = '0.2.0';
 
     const SWPC_FLUX = 'https://services.swpc.noaa.gov/json/f107_cm_flux.json';
     const SWPC_KP = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json';
@@ -285,6 +286,212 @@
         return { node, refresh };
     }
 
+    // ---- noise logger (k2aam-noise-logger + /k2aam/noise.json) ----------
+
+    const NOISE_URL = 'k2aam/noise.json';
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    // dark panel: near zero recedes toward the surface, high values are bright
+    const SEQ = ['#13253d', '#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
+    // quieter than usual (blue) <- gray -> noisier than usual (red)
+    const DIV = ['#6aabf1', '#2370cd', '#1b4f8f', '#383838', '#8a3434', '#c2483f', '#ef7a6b'];
+    const NOISE_METRICS = {
+        hum: {
+            label: 'Hum', max: 20, idx: 3,
+            fmt: v => v.toFixed(1) + ' dB',
+            note: 'Mains buzz (60/120 Hz) riding on the noise, in dB above the background. Under 3 dB: none. 6 dB or more: clearly there — a power line, dimmer, LED driver or switching supply.'
+        },
+        activity: {
+            label: 'Activity', max: 0.3, idx: 2,
+            fmt: v => Math.round(v * 100) + '%',
+            note: 'Share of the band more than 10 dB above its own noise floor: how busy the band is.'
+        },
+        floor: {
+            label: 'Floor', max: 6, idx: 1, diverging: true,
+            fmt: v => (v >= 0 ? '+' : '') + v.toFixed(1) + ' dB',
+            note: 'Noise floor compared with the same band\'s usual level (median of the period). The radio runs IF AGC, so read this as a trend, not a calibrated level.'
+        }
+    };
+
+    function noiseColor(m, v) {
+        if (v === null || v === undefined) return null;
+        if (m.diverging) {
+            const t = Math.max(-1, Math.min(1, v / m.max));
+            return DIV[Math.round((t + 1) * 3)];
+        }
+        const t = Math.max(0, Math.min(1, v / m.max));
+        return SEQ[Math.round(t * (SEQ.length - 1))];
+    }
+
+    function svg(tag, attrs) {
+        const node = document.createElementNS(SVGNS, tag);
+        Object.keys(attrs || {}).forEach(k => node.setAttribute(k, attrs[k]));
+        return node;
+    }
+
+    function buildNoise() {
+        const node = el('div', 'kp-noise');
+        const head = el('div', 'kp-noise-head', 'Loading…');
+        const bar = el('div', 'kp-radar-bar');
+        bar.append(el('span', 'rd-label', 'Show'));
+        let metric = 'hum', band = null, data = null, fetched = 0;
+        try { const m = localStorage.getItem('k2aam_noise_metric'); if (NOISE_METRICS[m]) metric = m; } catch (e) { /* storage blocked */ }
+        const chips = {};
+        Object.keys(NOISE_METRICS).forEach(k => {
+            chips[k] = button(NOISE_METRICS[k].label, () => { metric = k; try { localStorage.setItem('k2aam_noise_metric', k); } catch (e) { /* storage blocked */ } render(); }, 'kp-chip');
+            bar.append(chips[k]);
+        });
+        const grid = el('div', 'kp-heat');
+        grid.setAttribute('role', 'grid');
+        const readout = el('div', 'kp-readout', ' ');
+        const legend = el('div', 'kp-legend');
+        const timeline = el('div', 'kp-timeline'); timeline.hidden = true;
+        const note = el('p', 'rd-note');
+        node.append(head, bar, grid, readout, legend, timeline, note);
+
+        function hourLabel(h) { return String(h).padStart(2, '0') + ':00'; }
+        function value(b, h) {
+            const v = data.hourly[b][metric][h];
+            if (v === null || v === undefined) return null;
+            return metric === 'floor' ? v - data.floor_ref[b] : v;
+        }
+        function stationHour(ts) { return new Date((ts + data.tz_offset_min * 60) * 1000).getUTCHours(); }
+        function stationTime(ts) {
+            const d = new Date((ts + data.tz_offset_min * 60) * 1000);
+            return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+        }
+
+        function render() {
+            const m = NOISE_METRICS[metric];
+            Object.keys(chips).forEach(k => chips[k].setAttribute('aria-pressed', String(k === metric)));
+            note.textContent = m.note;
+            grid.textContent = ''; legend.textContent = ''; readout.textContent = ' ';
+            if (!data) return;
+            const nowHour = stationHour(data.now);
+            grid.append(el('span'));
+            for (let h = 0; h < 24; h++) grid.append(el('span', 'kp-heat-tick', h % 6 === 0 ? String(h) : ''));
+            data.bands.forEach(b => {
+                const label = button(b, () => selectBand(band === b ? null : b), 'kp-heat-band');
+                label.setAttribute('aria-pressed', String(band === b));
+                label.title = 'Show the last 48 hours for ' + b;
+                grid.append(label);
+                for (let h = 0; h < 24; h++) {
+                    const v = value(b, h), n = data.hourly[b].n[h];
+                    const cell = el('span', 'kp-cell' + (h === nowHour ? ' kp-now' : '') + (v === null ? ' kp-empty' : ''));
+                    const c = noiseColor(m, v);
+                    if (c) cell.style.background = c;
+                    const text = b + ' · ' + hourLabel(h) + '–' + hourLabel((h + 1) % 24) + ' · ' +
+                        (v === null ? 'no data yet' : m.label + ' ' + m.fmt(v) + ' (median of ' + n + ' sweep' + (n === 1 ? '' : 's') + ')');
+                    cell.setAttribute('aria-label', text);
+                    cell.setAttribute('role', 'gridcell');
+                    cell.tabIndex = -1;
+                    const show = () => { readout.textContent = text; };
+                    cell.addEventListener('mouseenter', show);
+                    cell.addEventListener('focus', show);
+                    cell.addEventListener('click', () => { show(); selectBand(b); });
+                    grid.append(cell);
+                }
+            });
+            grid.onmouseleave = () => { readout.textContent = ' '; };
+            // legend: the colour steps with their end values
+            const lo = m.diverging ? -m.max : 0, hi = m.max;
+            legend.append(el('span', 'kp-legend-end', m.fmt(lo) + (m.diverging ? ' quieter' : '')));
+            const steps = el('span', 'kp-legend-steps');
+            (m.diverging ? DIV : SEQ).forEach(c => { const s = el('span'); s.style.background = c; steps.append(s); });
+            legend.append(steps, el('span', 'kp-legend-end', m.fmt(hi) + (m.diverging ? ' noisier' : '+')));
+            renderTimeline();
+        }
+
+        function selectBand(b) { band = b; render(); }
+
+        function renderTimeline() {
+            timeline.textContent = '';
+            const pts = band && data && data.recent[band] ? data.recent[band] : [];
+            timeline.hidden = !band;
+            if (!band) return;
+            const m = NOISE_METRICS[metric];
+            const title = el('div', 'kp-tl-title', band + ' · ' + m.label + ' · last 48 hours');
+            const close = button('Close', () => selectBand(null), 'kp-chip');
+            const top = el('div', 'kp-tl-top'); top.append(title, close);
+            timeline.append(top);
+            const vals = pts.map(p => {
+                const v = p[m.idx];
+                return v === null ? null : (metric === 'floor' ? v - data.floor_ref[band] : v);
+            });
+            if (!vals.some(v => v !== null)) { timeline.append(el('p', 'rd-note', 'No sweeps in the last 48 hours yet.')); return; }
+            const W = 400, H = 110, L = 46, R = 6, T = 8, B = 18;
+            const t1 = data.now, t0 = t1 - 48 * 3600;
+            let ymin, ymax;
+            if (m.diverging) { const a = Math.max(m.max, ...vals.filter(v => v !== null).map(Math.abs)); ymin = -a; ymax = a; }
+            else { ymin = 0; ymax = Math.max(m.max, ...vals.filter(v => v !== null)); }
+            const x = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+            const y = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
+            const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'kp-tl-svg', role: 'img',
+                'aria-label': band + ' ' + m.label + ' over the last 48 hours' });
+            // recessive axes: baseline (or zero line) and 12-hour ticks in station time
+            const zero = m.diverging ? 0 : ymin;
+            s.append(svg('line', { x1: L, x2: W - R, y1: y(zero), y2: y(zero), class: 'kp-tl-axis' }));
+            [ymin, ymax].forEach(v => {
+                const t = svg('text', { x: L - 4, y: y(v) + 3, class: 'kp-tl-label', 'text-anchor': 'end' });
+                t.textContent = metric === 'activity' ? m.fmt(v) : (v > 0 && m.diverging ? '+' : '') + Math.round(v) + ' dB';
+                s.append(t);
+            });
+            const first = Math.ceil((t0 + data.tz_offset_min * 60) / 43200) * 43200 - data.tz_offset_min * 60;
+            for (let t = first; t <= t1; t += 43200) {
+                s.append(svg('line', { x1: x(t), x2: x(t), y1: T, y2: H - B, class: 'kp-tl-grid' }));
+                const lab = svg('text', { x: x(t), y: H - 5, class: 'kp-tl-label', 'text-anchor': 'middle' });
+                lab.textContent = stationTime(t); s.append(lab);
+            }
+            // line, broken where sweeps are more than an hour apart (receiver was in use)
+            let d = '', prev = null;
+            pts.forEach((p, i) => {
+                if (vals[i] === null) { prev = null; return; }
+                d += (prev === null || p[0] - prev > 3600 ? 'M' : 'L') + x(p[0]).toFixed(1) + ' ' + y(vals[i]).toFixed(1) + ' ';
+                prev = p[0];
+            });
+            s.append(svg('path', { d, class: 'kp-tl-line' }));
+            const cross = svg('line', { y1: T, y2: H - B, class: 'kp-tl-cross', visibility: 'hidden' });
+            const dot = svg('circle', { r: 4, class: 'kp-tl-dot', visibility: 'hidden' });
+            s.append(cross, dot);
+            const hit = svg('rect', { x: L, y: 0, width: W - L - R, height: H, fill: 'transparent' });
+            s.append(hit);
+            const tread = el('div', 'kp-readout', ' ');
+            function hover(ev) {
+                const r = s.getBoundingClientRect();
+                const t = t0 + ((ev.clientX - r.left) * W / r.width - L) / (W - L - R) * (t1 - t0);
+                let best = -1;
+                pts.forEach((p, i) => { if (vals[i] !== null && (best < 0 || Math.abs(p[0] - t) < Math.abs(pts[best][0] - t))) best = i; });
+                if (best < 0) return;
+                const px = x(pts[best][0]), py = y(vals[best]);
+                cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+                dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.setAttribute('visibility', 'visible');
+                tread.textContent = band + ' · ' + stationTime(pts[best][0]) + ' ' + data.tz + ' · ' + m.label + ' ' + m.fmt(vals[best]);
+            }
+            hit.addEventListener('pointermove', hover);
+            hit.addEventListener('pointerdown', hover);
+            hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tread.textContent = ' '; });
+            timeline.append(s, tread);
+        }
+
+        function refresh() {
+            if (data && Date.now() - fetched < 60000) { render(); return; }
+            fetch(NOISE_URL, { cache: 'no-store' }).then(r => r.json()).then(j => {
+                fetched = Date.now();
+                if (!j.available) {
+                    data = null; head.textContent = 'The noise logger has no data on this receiver yet.';
+                    render(); return;
+                }
+                data = j;
+                if (band && !data.bands.includes(band)) band = null;
+                const ls = data.last_sweep;
+                head.textContent = (ls ? 'Last sweep ' + stationTime(ls.ts) + ' ' + data.tz + (ls.status === 'ok' ? '' : ' (' + ls.status + ')') : 'No sweeps yet') +
+                    ' · ' + data.sweeps + ' sweeps in ' + data.days + ' days · typical day, station time';
+                render();
+            }).catch(() => { head.textContent = 'Noise data unavailable'; });
+        }
+        render();
+        return { node, refresh };
+    }
+
     // ---- panel ------------------------------------------------------------
 
     /* options: { tune(f, mode) -> Promise<bool>, message(text), visible() -> bool }
@@ -300,7 +507,8 @@
         const views = [
             { key: 'bands', label: 'Bands', view: buildBands() },
             { key: 'beacons', label: 'Beacons', view: buildBeacons(ctx) },
-            { key: 'muf', label: 'MUF map', view: buildMuf() }
+            { key: 'muf', label: 'MUF map', view: buildMuf() },
+            { key: 'noise', label: 'Noise', view: buildNoise() }
         ];
         const tabs = el('div', 'kp-tabs'); tabs.setAttribute('role', 'tablist');
         let current = 0;

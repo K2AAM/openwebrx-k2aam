@@ -35,3 +35,28 @@
 @media (max-width: 520px) {
     .kp-radar-list { grid-template-columns: 1fr; }
 }
+
+/* Noise tab */
+.kp-noise-head { color: #c7d5e6; margin: 2px 0 8px; }
+.kp-heat { display: grid; grid-template-columns: 40px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.kp-heat-tick { color: #9fb3ca; font-size: 10px; text-align: left; height: 12px; line-height: 12px; }
+.kp-heat .kp-heat-band { padding: 0 4px; min-height: 18px; font-size: 11px; font-weight: 600; text-align: left; }
+.kp-heat .kp-heat-band[aria-pressed='true'] { color: #9df1c1; border-color: #419f83; background: #183c35; }
+.kp-cell { height: 18px; border-radius: 2px; background: #13253d; cursor: pointer; outline: none; }
+.kp-cell.kp-empty { background: repeating-linear-gradient(135deg, transparent 0 3px, #1f3049 3px 5px); }
+.kp-cell.kp-now { box-shadow: inset 0 0 0 1px #e7eff9; }
+.kp-cell:hover, .kp-cell:focus-visible { box-shadow: inset 0 0 0 2px #F2B441; }
+.kp-readout { min-height: 16px; margin: 6px 0 4px; color: #e7eff9; font-family: ui-monospace, 'DejaVu Sans Mono', monospace; font-size: 11px; }
+.kp-legend { display: flex; align-items: center; gap: 6px; color: #9fb3ca; font-size: 10px; }
+.kp-legend-steps { display: flex; gap: 2px; flex: 1 1 auto; }
+.kp-legend-steps span { flex: 1 1 0; height: 8px; border-radius: 2px; }
+.kp-timeline { margin-top: 10px; padding-top: 8px; border-top: 1px solid #1f3049; }
+.kp-tl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-tl-title { font-weight: 600; }
+.kp-tl-svg { display: block; width: 100%; height: auto; margin-top: 4px; touch-action: none; }
+.kp-tl-axis { stroke: #3a4d66; stroke-width: 1; }
+.kp-tl-grid { stroke: #1f3049; stroke-width: 1; }
+.kp-tl-label { fill: #9fb3ca; font-size: 10px; font-family: system-ui, sans-serif; }
+.kp-tl-line { fill: none; stroke: #6aabf1; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.kp-tl-cross { stroke: #9fb3ca; stroke-width: 1; stroke-dasharray: 2 2; }
+.kp-tl-dot { fill: #6aabf1; stroke: #0b1420; stroke-width: 2; }
