@@ -94,11 +94,13 @@ class Owrx:
             except websocket.WebSocketTimeoutException:
                 continue
             except Exception as e:
-                log("websocket closed:", repr(e))
+                if self.running:
+                    log("websocket closed:", repr(e))
                 self.running = False
                 break
             if op == 8:
-                log("websocket close frame:", bytes(data[:2]).hex(), bytes(data[2:]).decode(errors="replace"))
+                if self.running:
+                    log("server closed the websocket:", bytes(data[:2]).hex(), bytes(data[2:]).decode(errors="replace"))
                 self.running = False
                 break
             if op != 1:
