@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.3';
+    plugin._version = '0.9.5';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -747,6 +747,16 @@
         if (settings) {
             const content = move(settings.nextElementSibling, pop.node);
             content.classList.add('rd-settings-native');
+        }
+        // The header's page links (Map, Files, Help, Settings); on phones held sideways the header is hidden.
+        const links = all('.webrx-top-container .openwebrx-main-buttons a.button[href]');
+        if (links.length) {
+            const row = group(pop.node, 'Pages'); row.classList.add('rd-header-links');
+            links.forEach(a => {
+                const link = el('a', 'rd-button', a.textContent.trim());
+                link.href = a.href; link.target = a.target || '_blank'; link.rel = 'noopener';
+                row.append(link);
+            });
         }
         pop.node.append(button('Use stock controls', () => plugin.destroy(true)));
     }

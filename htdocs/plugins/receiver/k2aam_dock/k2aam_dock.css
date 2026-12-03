@@ -312,3 +312,27 @@ html:has(body.k2aam-dock-active) { overscroll-behavior: none; }
 .rd-history { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; }
 .rd-popover .rd-history-item { text-align: left; white-space: pre; font-family: ui-monospace, 'DejaVu Sans Mono', monospace; }
 .rd-popover .rd-history-item[aria-current='true'] { border-color: #68d7f3; }
+
+/* OpenWebRX header on phones. Sideways there is no room for it: it goes, and its links live in More.
+   Upright it keeps one slim row: avatar, receiver name, icon-only buttons. */
+.rd-header-links { flex-wrap: wrap; }
+.rd-header-links .rd-button { text-decoration: none; }
+@media (max-height: 500px) {
+    body.k2aam-dock-active .webrx-top-container { display: none !important; }
+}
+@media (max-width: 620px) and (min-height: 501px) {
+    body.k2aam-dock-active .webrx-top-bar { height: 44px; }
+    body.k2aam-dock-active .webrx-top-bar .webrx-rx-avatar { height: 36px; width: 36px; margin: 4px 8px 4px 6px; }
+    body.k2aam-dock-active .webrx-rx-desc { display: none; }
+    body.k2aam-dock-active .webrx-rx-title { font-size: 16px; margin-top: 12px; }
+    body.k2aam-dock-active .openwebrx-main-buttons { padding: 2px; }
+    body.k2aam-dock-active .openwebrx-main-buttons .button { width: 34px; font-size: 0; line-height: 0; padding: 7px 3px; margin: 0; }
+    body.k2aam-dock-active .openwebrx-main-buttons .button svg { width: 26px; height: 26px; }
+    body.k2aam-dock-active .openwebrx-rx-details-arrow { display: none; }
+}
+/* Sideways the dock's top padding is small: keep the grab handle's touch area inside it, clear of the controls. */
+@media (max-height: 500px) {
+    #k2aam-dock#k2aam-dock { padding-top: 12px; }
+    #k2aam-dock .rd-handle { height: 12px; }
+    #k2aam-dock .rd-handle::before { margin-top: 4px; }
+}

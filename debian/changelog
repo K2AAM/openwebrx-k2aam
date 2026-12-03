@@ -1,3 +1,10 @@
+openwebrx (1.2.132+k2aam3) bullseye jammy; urgency=low
+
+  * Console on phones: one-row dock and no header when held sideways, slim header upright,
+    tidy rows behind Controls, header page links in More.
+
+ -- Adam <k2aam@optiplexsdr.lan>  Thu, 03 Dec 2026 13:56:50 -0500
+
 openwebrx (1.2.132+k2aam2) bullseye jammy; urgency=low
 
   * Noise tab in the Prop panel, reading /k2aam/noise.json from the K2AAM noise logger.

@@ -195,5 +195,44 @@ body.k2aam-console .rd-toolbar .openwebrx-slider-button.highlighted { color: var
     body.k2aam-console #k2aam-dock .rd-profiles { order: 9; flex: 1 1 60%; max-width: none; display: flex !important; }
     body.k2aam-console #k2aam-dock .rd-profiles .rd-label { display: none; }
     body.k2aam-console #k2aam-dock .rd-expand { order: 9; }
-    
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-step select { padding: 0 22px 0 8px; background-position: right 7px center; }
+    /* Behind Controls, in rows: Bookmarks Prop Spots Audio / Record Screenshot More / Waterfall Scan Antenna */
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-bookmarks'],
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-prop'],
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-spots'],
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-audio'] {
+        order: 20; flex: 1 1 calc(25% - 8px); min-width: 0; min-height: 44px; justify-content: center; padding-left: 4px; padding-right: 4px;
+    }
+    body.k2aam-console #k2aam-dock .rd-actions { order: 21; flex: 1 1 100%; display: flex; flex-wrap: nowrap; }
+    body.k2aam-console #k2aam-dock .rd-actions > .rd-button { flex: 1 1 0; min-width: 0 !important; min-height: 44px; }
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-waterfall'],
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-button:not([aria-controls]) { order: 22; flex: 1 1 0; min-height: 44px; justify-content: center; }
+    body.k2aam-console #k2aam-dock .rd-antennas { order: 23; flex: 1 1 100%; }
+}
+
+/* Phones held sideways: one row (frequency, meter, mode, volume, Controls); the rest behind Controls.
+   Overrides the Console's label-above groups and stacked frequency/meter, which cost two extra rows. */
+@media (max-height: 500px) and (min-width: 621px) {
+    body.k2aam-console #k2aam-dock { gap: 6px 8px; padding: 12px 10px 0; align-items: center; }
+    body.k2aam-console .rd-tuning { order: 1; flex: 1 1 auto; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+    body.k2aam-console .rd-tuning .rd-frequency { flex: 0 0 auto; gap: 6px; }
+    body.k2aam-console .rd-frequency .webrx-actual-freq { font-size: 22px !important; }
+    body.k2aam-console .rd-tuning .rd-meter { flex: 1 1 70px; width: auto; min-width: 60px; }
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-mode'] { order: 3; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume { order: 4; display: flex !important; flex: 0 1 150px; min-width: 100px; align-items: center; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume > .rd-label { display: none; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume .openwebrx-panel-slider { flex: 1 1 auto; width: auto !important; min-width: 50px; }
+    body.k2aam-console #k2aam-dock .rd-expand { order: 5; }
+    body.k2aam-console #k2aam-dock .rd-button { min-height: 38px; }
+    body.k2aam-console .rd-toolbar .openwebrx-slider-button { flex: 0 0 38px; width: 38px; height: 38px; }
+    body.k2aam-console #k2aam-dock > .rd-footer { padding: 3px 0; }
+}
+/* Small phones sideways (iPhone SE class): drop the dB readout, bookmark star and volume slider to stay on one row. */
+@media (max-height: 500px) and (min-width: 621px) and (max-width: 760px) {
+    body.k2aam-console .rd-meter #openwebrx-smeter-db,
+    body.k2aam-console .rd-frequency .openwebrx-bookmark-button { display: none !important; }
+    body.k2aam-console .rd-frequency .webrx-actual-freq { font-size: 20px !important; }
+    /* the phone's own volume buttons do the slider's job; mute stays */
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume { flex: 0 0 auto; min-width: 0; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume .openwebrx-panel-slider { display: none; }
 }
