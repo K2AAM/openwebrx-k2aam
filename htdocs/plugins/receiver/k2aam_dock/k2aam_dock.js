@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.5';
+    plugin._version = '0.9.6';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -722,7 +722,7 @@
     function buildSpots() {
         const spots = Plugins.k2aam_spots;
         if (refs.spots || !refs.toolbar || !spots || !spots._script_loaded || typeof spots.create !== 'function') return;
-        const pop = popover('spots', 'DX spots', 'Spots ▴');
+        const pop = popover('spots', 'Spots: DX, POTA, SOTA', 'Spots ▴');
         pop.node.classList.add('ks-popover');
         refs.spots = spots.create({ tune: (hz, mode) => safely(() => tuneTo(hz, mode)) });
         pop.node.append(refs.spots.node);

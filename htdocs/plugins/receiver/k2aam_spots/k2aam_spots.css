@@ -23,3 +23,21 @@
     .ks-row { grid-template-columns: 60px 80px 1fr 32px; }
     .ks-row .ks-mode { display: none; }
 }
+
+/* POTA (green) and SOTA (orange) labels and badges; DX stays pink */
+#openwebrx-bookmarks-container .bookmark[data-source=potaspots] { background-color: #8FE3A7; }
+#openwebrx-bookmarks-container .bookmark[data-source=potaspots]:after { border-top-color: #8FE3A7; }
+#openwebrx-bookmarks-container .bookmark[data-source=sotaspots] { background-color: #F5B56B; }
+#openwebrx-bookmarks-container .bookmark[data-source=sotaspots]:after { border-top-color: #F5B56B; }
+.ks-sources { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.ks-sources-label { color: #9fb3ca; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; margin-right: 2px; }
+.ks-src { min-height: 30px; padding: 4px 12px; }
+.ks-src[aria-pressed='false'] { opacity: .55; text-decoration: line-through; }
+.ks-src-dx[aria-pressed='true'] { color: #F7A1E8; border-color: #8b5a83; }
+.ks-src-pota[aria-pressed='true'] { color: #8FE3A7; border-color: #4f8a60; }
+.ks-src-sota[aria-pressed='true'] { color: #F5B56B; border-color: #8a6538; }
+.ks-from-pota .ks-call { color: #8FE3A7; }
+.ks-from-sota .ks-call { color: #F5B56B; }
+.ks-badge { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .04em; padding: 1px 4px; border-radius: 3px; margin-right: 5px; vertical-align: 1px; }
+.ks-badge-pota { background: #1d3b29; color: #8FE3A7; }
+.ks-badge-sota { background: #3b2b17; color: #F5B56B; }
