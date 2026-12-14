@@ -1072,8 +1072,11 @@
         buildAudio();
         const antenna = $('.rsp-antenna', panel);
         if (antenna && !refs.antennas.contains(antenna)) move(antenna, refs.antennas);
+        const loop = $('.k2aam-loop', panel);
+        if (loop && !refs.antennas.contains(loop)) move(loop, refs.antennas);
         const sectionIds = new Set(['openwebrx-section-modes', 'openwebrx-section-controls',
-            'openwebrx-section-settings', 'openwebrx-section-display', 'plugin-section-rsp_antenna']);
+            'openwebrx-section-settings', 'openwebrx-section-display', 'plugin-section-rsp_antenna',
+            'plugin-section-k2aam_loop']);
         all(':scope > .openwebrx-section-divider', panel).forEach(heading => {
             if (sectionIds.has(heading.id)) return;
             const content = heading.nextElementSibling;
@@ -1150,7 +1153,8 @@
         refs.modeTrigger.textContent = (currentMode ? currentMode.name : selectedMode.toUpperCase() || 'Mode') + ' ▴';
         refs.modeTrigger.disabled = !connected;
         const ant = $('.rsp-antenna', refs.antennas);
-        refs.antennas.hidden = !ant || ant.hidden;
+        const loop = $('.k2aam-loop', refs.antennas);
+        refs.antennas.hidden = (!ant || ant.hidden) && (!loop || loop.hidden);
         const status = ant && $('.rsp-antenna-status', ant);
         refs.antennaStatus.textContent = ant && !ant.hidden && status ? status.textContent : '';
         refs.antennaStatus.title = 'Current receiver antenna. ' + refs.antennaStatus.textContent;

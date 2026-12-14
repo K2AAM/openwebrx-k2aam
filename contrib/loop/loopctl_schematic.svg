@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" font-size="12">
+<rect width="900" height="640" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="bold" fill="#111" font-family="Helvetica,Arial,sans-serif">loopctl — ESP32 → opto-isolated J102 driver for the LZ1AQ AAA-1C control board</text>
+<rect x="40" y="90" width="150" height="400" rx="6" fill="#e6f1fb" stroke="#185fa5" stroke-width="1"/>
+<text x="115.0" y="108" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">ESP32 DevKit</text>
+<text x="115.0" y="126" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Wi-Fi · http://loopctl.local</text>
+<rect x="790" y="90" width="90" height="400" rx="6" fill="#e1f5ee" stroke="#0f6e56" stroke-width="1"/>
+<text x="835.0" y="108" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">J102</text>
+<text x="835.0" y="126" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">control board</text>
+<text x="184" y="150" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 16</text>
+<line x1="190" y1="150" x2="230" y2="150" stroke="#222" stroke-width="1.2"/>
+<circle cx="230" cy="150" r="2.5" fill="#222"/>
+<rect x="244.0" y="144" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="262" y="136" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">220 Ω</text>
+<line x1="230" y1="150" x2="244" y2="150" stroke="#222" stroke-width="1.2"/>
+<line x1="280" y1="150" x2="300" y2="150" stroke="#222" stroke-width="1.2"/>
+<line x1="230" y1="150" x2="230" y2="164" stroke="#222" stroke-width="1.2"/>
+<rect x="224" y="164" width="12" height="24" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="214" y="176" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1k</text>
+<polygon points="224,190 236,190 230,202" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="224" y1="202" x2="236" y2="202" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="188" x2="230" y2="190" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="202" x2="230" y2="208" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="236" y1="190" x2="241" y2="185" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="239" y1="194" x2="244" y2="189" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="230" y1="208" x2="230" y2="216" stroke="#222" stroke-width="1.2"/>
+<line x1="221" y1="216" x2="239" y2="216" stroke="#222" stroke-width="1.2"/>
+<line x1="224" y1="220" x2="236" y2="220" stroke="#222" stroke-width="1.2"/>
+<line x1="227" y1="224" x2="233" y2="224" stroke="#222" stroke-width="1.2"/>
+<rect x="300" y="135" width="70" height="60" rx="6" fill="#f3f1ea" stroke="#666" stroke-width="1"/>
+<polygon points="314,157 326,157 320,169" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="314" y1="169" x2="326" y2="169" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="150" x2="320" y2="157" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="169" x2="320" y2="180" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="300" y1="150" x2="320" y2="150" stroke="#222" stroke-width="1.2"/>
+<line x1="300" y1="180" x2="320" y2="180" stroke="#222" stroke-width="1.2"/>
+<line x1="328" y1="161" x2="334" y2="165" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="328" y1="167" x2="334" y2="171" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="346" y1="155" x2="346" y2="175" stroke="#222" stroke-width="1.6"/>
+<line x1="346" y1="161" x2="358" y2="150" stroke="#222" stroke-width="1.2"/>
+<line x1="346" y1="169" x2="358" y2="180" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="150" x2="370" y2="150" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="180" x2="370" y2="180" stroke="#222" stroke-width="1.2"/>
+<polygon points="352,175 358,180 350,180" fill="#222"/>
+<text x="303" y="143" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1</text>
+<text x="303" y="189" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">2</text>
+<text x="362" y="143" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">4</text>
+<text x="362" y="189" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">3</text>
+<text x="335" y="123" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">U1 PC817</text>
+<line x1="300" y1="180" x2="290" y2="180" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="180" x2="290" y2="180" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="180" x2="290" y2="188" stroke="#222" stroke-width="1.2"/>
+<line x1="281" y1="188" x2="299" y2="188" stroke="#222" stroke-width="1.2"/>
+<line x1="284" y1="192" x2="296" y2="192" stroke="#222" stroke-width="1.2"/>
+<line x1="287" y1="196" x2="293" y2="196" stroke="#222" stroke-width="1.2"/>
+<line x1="370" y1="150" x2="790" y2="150" stroke="#222" stroke-width="1.2"/>
+<text x="798" y="150" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">1</text>
+<text x="812" y="150" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">A+B</text>
+<line x1="370" y1="180" x2="740" y2="180" stroke="#222" stroke-width="1.2"/>
+<circle cx="740" cy="180" r="2.5" fill="#222"/>
+<text x="184" y="240" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 17</text>
+<line x1="190" y1="240" x2="230" y2="240" stroke="#222" stroke-width="1.2"/>
+<circle cx="230" cy="240" r="2.5" fill="#222"/>
+<rect x="244.0" y="234" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="262" y="226" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">220 Ω</text>
+<line x1="230" y1="240" x2="244" y2="240" stroke="#222" stroke-width="1.2"/>
+<line x1="280" y1="240" x2="300" y2="240" stroke="#222" stroke-width="1.2"/>
+<line x1="230" y1="240" x2="230" y2="254" stroke="#222" stroke-width="1.2"/>
+<rect x="224" y="254" width="12" height="24" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="214" y="266" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1k</text>
+<polygon points="224,280 236,280 230,292" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="224" y1="292" x2="236" y2="292" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="278" x2="230" y2="280" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="292" x2="230" y2="298" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="236" y1="280" x2="241" y2="275" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="239" y1="284" x2="244" y2="279" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="230" y1="298" x2="230" y2="306" stroke="#222" stroke-width="1.2"/>
+<line x1="221" y1="306" x2="239" y2="306" stroke="#222" stroke-width="1.2"/>
+<line x1="224" y1="310" x2="236" y2="310" stroke="#222" stroke-width="1.2"/>
+<line x1="227" y1="314" x2="233" y2="314" stroke="#222" stroke-width="1.2"/>
+<rect x="300" y="225" width="70" height="60" rx="6" fill="#f3f1ea" stroke="#666" stroke-width="1"/>
+<polygon points="314,247 326,247 320,259" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="314" y1="259" x2="326" y2="259" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="240" x2="320" y2="247" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="259" x2="320" y2="270" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="300" y1="240" x2="320" y2="240" stroke="#222" stroke-width="1.2"/>
+<line x1="300" y1="270" x2="320" y2="270" stroke="#222" stroke-width="1.2"/>
+<line x1="328" y1="251" x2="334" y2="255" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="328" y1="257" x2="334" y2="261" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="346" y1="245" x2="346" y2="265" stroke="#222" stroke-width="1.6"/>
+<line x1="346" y1="251" x2="358" y2="240" stroke="#222" stroke-width="1.2"/>
+<line x1="346" y1="259" x2="358" y2="270" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="240" x2="370" y2="240" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="270" x2="370" y2="270" stroke="#222" stroke-width="1.2"/>
+<polygon points="352,265 358,270 350,270" fill="#222"/>
+<text x="303" y="233" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1</text>
+<text x="303" y="279" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">2</text>
+<text x="362" y="233" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">4</text>
+<text x="362" y="279" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">3</text>
+<text x="335" y="213" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">U2 PC817</text>
+<line x1="300" y1="270" x2="290" y2="270" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="270" x2="290" y2="270" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="270" x2="290" y2="278" stroke="#222" stroke-width="1.2"/>
+<line x1="281" y1="278" x2="299" y2="278" stroke="#222" stroke-width="1.2"/>
+<line x1="284" y1="282" x2="296" y2="282" stroke="#222" stroke-width="1.2"/>
+<line x1="287" y1="286" x2="293" y2="286" stroke="#222" stroke-width="1.2"/>
+<line x1="370" y1="240" x2="790" y2="240" stroke="#222" stroke-width="1.2"/>
+<text x="798" y="240" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">2</text>
+<text x="812" y="240" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Loop B</text>
+<line x1="370" y1="270" x2="740" y2="270" stroke="#222" stroke-width="1.2"/>
+<circle cx="740" cy="270" r="2.5" fill="#222"/>
+<text x="184" y="330" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 18</text>
+<line x1="190" y1="330" x2="230" y2="330" stroke="#222" stroke-width="1.2"/>
+<circle cx="230" cy="330" r="2.5" fill="#222"/>
+<rect x="244.0" y="324" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="262" y="316" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">220 Ω</text>
+<line x1="230" y1="330" x2="244" y2="330" stroke="#222" stroke-width="1.2"/>
+<line x1="280" y1="330" x2="300" y2="330" stroke="#222" stroke-width="1.2"/>
+<line x1="230" y1="330" x2="230" y2="344" stroke="#222" stroke-width="1.2"/>
+<rect x="224" y="344" width="12" height="24" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="214" y="356" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1k</text>
+<polygon points="224,370 236,370 230,382" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="224" y1="382" x2="236" y2="382" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="368" x2="230" y2="370" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="382" x2="230" y2="388" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="236" y1="370" x2="241" y2="365" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="239" y1="374" x2="244" y2="369" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="230" y1="388" x2="230" y2="396" stroke="#222" stroke-width="1.2"/>
+<line x1="221" y1="396" x2="239" y2="396" stroke="#222" stroke-width="1.2"/>
+<line x1="224" y1="400" x2="236" y2="400" stroke="#222" stroke-width="1.2"/>
+<line x1="227" y1="404" x2="233" y2="404" stroke="#222" stroke-width="1.2"/>
+<rect x="300" y="315" width="70" height="60" rx="6" fill="#f3f1ea" stroke="#666" stroke-width="1"/>
+<polygon points="314,337 326,337 320,349" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="314" y1="349" x2="326" y2="349" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="330" x2="320" y2="337" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="349" x2="320" y2="360" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="300" y1="330" x2="320" y2="330" stroke="#222" stroke-width="1.2"/>
+<line x1="300" y1="360" x2="320" y2="360" stroke="#222" stroke-width="1.2"/>
+<line x1="328" y1="341" x2="334" y2="345" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="328" y1="347" x2="334" y2="351" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="346" y1="335" x2="346" y2="355" stroke="#222" stroke-width="1.6"/>
+<line x1="346" y1="341" x2="358" y2="330" stroke="#222" stroke-width="1.2"/>
+<line x1="346" y1="349" x2="358" y2="360" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="330" x2="370" y2="330" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="360" x2="370" y2="360" stroke="#222" stroke-width="1.2"/>
+<polygon points="352,355 358,360 350,360" fill="#222"/>
+<text x="303" y="323" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1</text>
+<text x="303" y="369" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">2</text>
+<text x="362" y="323" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">4</text>
+<text x="362" y="369" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">3</text>
+<text x="335" y="303" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">U3 PC817</text>
+<line x1="300" y1="360" x2="290" y2="360" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="360" x2="290" y2="360" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="360" x2="290" y2="368" stroke="#222" stroke-width="1.2"/>
+<line x1="281" y1="368" x2="299" y2="368" stroke="#222" stroke-width="1.2"/>
+<line x1="284" y1="372" x2="296" y2="372" stroke="#222" stroke-width="1.2"/>
+<line x1="287" y1="376" x2="293" y2="376" stroke="#222" stroke-width="1.2"/>
+<line x1="370" y1="330" x2="790" y2="330" stroke="#222" stroke-width="1.2"/>
+<text x="798" y="330" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">3</text>
+<text x="812" y="330" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Loop A</text>
+<line x1="370" y1="360" x2="740" y2="360" stroke="#222" stroke-width="1.2"/>
+<circle cx="740" cy="360" r="2.5" fill="#222"/>
+<text x="184" y="420" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 19</text>
+<line x1="190" y1="420" x2="230" y2="420" stroke="#222" stroke-width="1.2"/>
+<circle cx="230" cy="420" r="2.5" fill="#222"/>
+<rect x="244.0" y="414" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="262" y="406" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">220 Ω</text>
+<line x1="230" y1="420" x2="244" y2="420" stroke="#222" stroke-width="1.2"/>
+<line x1="280" y1="420" x2="300" y2="420" stroke="#222" stroke-width="1.2"/>
+<line x1="230" y1="420" x2="230" y2="434" stroke="#222" stroke-width="1.2"/>
+<rect x="224" y="434" width="12" height="24" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="214" y="446" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1k</text>
+<polygon points="224,460 236,460 230,472" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="224" y1="472" x2="236" y2="472" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="458" x2="230" y2="460" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="230" y1="472" x2="230" y2="478" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="236" y1="460" x2="241" y2="455" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="239" y1="464" x2="244" y2="459" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="230" y1="478" x2="230" y2="486" stroke="#222" stroke-width="1.2"/>
+<line x1="221" y1="486" x2="239" y2="486" stroke="#222" stroke-width="1.2"/>
+<line x1="224" y1="490" x2="236" y2="490" stroke="#222" stroke-width="1.2"/>
+<line x1="227" y1="494" x2="233" y2="494" stroke="#222" stroke-width="1.2"/>
+<rect x="300" y="405" width="70" height="60" rx="6" fill="#f3f1ea" stroke="#666" stroke-width="1"/>
+<polygon points="314,427 326,427 320,439" fill="none" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="314" y1="439" x2="326" y2="439" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="420" x2="320" y2="427" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="320" y1="439" x2="320" y2="450" stroke="#d85a30" stroke-width="1.2"/>
+<line x1="300" y1="420" x2="320" y2="420" stroke="#222" stroke-width="1.2"/>
+<line x1="300" y1="450" x2="320" y2="450" stroke="#222" stroke-width="1.2"/>
+<line x1="328" y1="431" x2="334" y2="435" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="328" y1="437" x2="334" y2="441" stroke="#d85a30" stroke-width="0.8"/>
+<line x1="346" y1="425" x2="346" y2="445" stroke="#222" stroke-width="1.6"/>
+<line x1="346" y1="431" x2="358" y2="420" stroke="#222" stroke-width="1.2"/>
+<line x1="346" y1="439" x2="358" y2="450" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="420" x2="370" y2="420" stroke="#222" stroke-width="1.2"/>
+<line x1="358" y1="450" x2="370" y2="450" stroke="#222" stroke-width="1.2"/>
+<polygon points="352,445 358,450 350,450" fill="#222"/>
+<text x="303" y="413" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">1</text>
+<text x="303" y="459" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">2</text>
+<text x="362" y="413" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">4</text>
+<text x="362" y="459" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">3</text>
+<text x="335" y="393" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">U4 PC817</text>
+<line x1="300" y1="450" x2="290" y2="450" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="450" x2="290" y2="450" stroke="#222" stroke-width="1.2"/>
+<line x1="290" y1="450" x2="290" y2="458" stroke="#222" stroke-width="1.2"/>
+<line x1="281" y1="458" x2="299" y2="458" stroke="#222" stroke-width="1.2"/>
+<line x1="284" y1="462" x2="296" y2="462" stroke="#222" stroke-width="1.2"/>
+<line x1="287" y1="466" x2="293" y2="466" stroke="#222" stroke-width="1.2"/>
+<line x1="370" y1="420" x2="790" y2="420" stroke="#222" stroke-width="1.2"/>
+<text x="798" y="420" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">4</text>
+<text x="812" y="420" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Vert</text>
+<line x1="370" y1="450" x2="740" y2="450" stroke="#222" stroke-width="1.2"/>
+<circle cx="740" cy="450" r="2.5" fill="#222"/>
+<line x1="740" y1="180" x2="740" y2="478" stroke="#222" stroke-width="1.2"/>
+<line x1="740" y1="478" x2="790" y2="478" stroke="#222" stroke-width="1.2"/>
+<text x="798" y="478" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">6</text>
+<text x="812" y="478" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">0 V</text>
+<text x="798" y="455" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">5</text>
+<text x="812" y="455" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">n/c</text>
+<text x="184" y="470" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GND</text>
+<line x1="190" y1="470" x2="210" y2="470" stroke="#222" stroke-width="1.2"/>
+<line x1="210" y1="470" x2="210" y2="478" stroke="#222" stroke-width="1.2"/>
+<line x1="201" y1="478" x2="219" y2="478" stroke="#222" stroke-width="1.2"/>
+<line x1="204" y1="482" x2="216" y2="482" stroke="#222" stroke-width="1.2"/>
+<line x1="207" y1="486" x2="213" y2="486" stroke="#222" stroke-width="1.2"/>
+<text x="115.0" y="476" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">USB 5 V in</text>
+<text x="20" y="540" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Opto input side (ESP32 ground) and output side (J102 pin 6 = control-board 0 V) share no ground: the optos are the only link.</text>
+<text x="20" y="560" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">PC817 pins: 1 anode, 2 cathode, 3 emitter, 4 collector. GPIO high → opto on → J102 line pulled to 0 V (same as a closed switch).</text>
+<text x="20" y="580" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Firmware only ever drives one GPIO high; "all off" for 15 ms between modes. Toggle switches may stay wired in parallel as override.</text>
+<text x="20" y="600" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">J102 pins: 1 A+B · 2 loop B · 3 loop A · 4 vert · 5 unused · 6 0 V (v1.10 control board, Fig. 6).</text>
+</svg>

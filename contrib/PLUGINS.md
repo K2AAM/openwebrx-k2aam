@@ -10,6 +10,7 @@ load is decided by `htdocs/plugins/receiver/init.js`; none is forced by the fork
 | `rig_skin` | The original RIG skin by SV1DOD / HB9ISH, pinned at 0.10.20 and unmodified. See its `PROVENANCE.md`. | — |
 | `ale` | ALE message panel, bank scanner controls, reception log and CSV export. | This fork's ALE backend |
 | `rsp_antenna` | Antenna buttons for an RSPdx. | This fork's antenna handler and a config file |
+| `k2aam_loop` | Vert / Loop A / Loop B / A+B buttons for an LZ1AQ AAA-1C, via the `loopctl` Wi-Fi controller. See `contrib/loop/`. | `owrx/loop_control.py` and `/etc/openwebrx/loop-controller.json` |
 
 ## Community plugins
 
