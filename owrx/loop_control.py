@@ -23,11 +23,12 @@ MODES = ('vert', 'A', 'B', 'AB')
 DEFAULT_LABELS = {'vert': 'Vert', 'A': 'Loop A', 'B': 'Loop B', 'AB': 'A+B'}
 STATE_TTL = 2.0          # seconds a fetched controller state is reused for polls
 HTTP_TIMEOUT = 1.5       # seconds; the controller is on the LAN
+ERROR_TTL = 10.0         # seconds a failed fetch is reused, so an offline controller doesn't stall every poll
 
 _lock = threading.RLock()
 _log = logging.getLogger(__name__)
 _listeners = weakref.WeakSet()      # clients that asked at least once
-_cache = {'state': None, 'at': 0.0, 'last_change': float('-inf')}
+_cache = {'state': None, 'at': 0.0, 'last_change': float('-inf'), 'error': None, 'error_at': float('-inf')}
 
 
 class LoopError(Exception):
@@ -92,9 +93,17 @@ def _fetch(config, force=False):
     now = time.monotonic()
     if not force and _cache['state'] and now - _cache['at'] < STATE_TTL:
         return _cache['state']
-    body = _request(config, 'GET')
+    if not force and _cache['error'] and now - _cache['error_at'] < ERROR_TTL:
+        raise LoopError(_cache['error'])
+    try:
+        body = _request(config, 'GET')
+    except LoopError as exc:
+        _cache['error'] = str(exc)
+        _cache['error_at'] = time.monotonic()
+        raise
     _cache['state'] = body
     _cache['at'] = now
+    _cache['error'] = None
     return body
 
 
@@ -161,6 +170,7 @@ def handle_loop_message(client, message):
             if mode != current and time.monotonic() - _cache['last_change'] < cooldown:
                 raise LoopError('Wait %g seconds between mode changes.' % cooldown)
             body = _request(config, 'POST', {'set': mode})
+            _cache['error'] = None
             _cache['state'] = body
             _cache['at'] = time.monotonic()
             if mode != current:

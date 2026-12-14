@@ -73,7 +73,8 @@ class LoopControlTests(unittest.TestCase):
         self.original = lc.CONFIG_PATH
         lc.CONFIG_PATH = self.path
         self.addCleanup(setattr, lc, 'CONFIG_PATH', self.original)
-        lc._cache.update({'state': None, 'at': 0.0, 'last_change': float('-inf')})
+        lc._cache.update({'state': None, 'at': 0.0, 'last_change': float('-inf'),
+                          'error': None, 'error_at': float('-inf')})
         FakeController.mode, FakeController.token, FakeController.posts = 'A', '', []
         self.client = Client()
 
@@ -145,6 +146,25 @@ class LoopControlTests(unittest.TestCase):
         self.assertTrue(state['supported'])
         self.assertFalse(state['ready'])
         self.assertIn('not reachable', state['error'])
+
+    def test_controller_down_is_not_retried_by_every_poll(self):
+        self.configure(url='http://127.0.0.1:1')
+        calls = []
+        real = lc._request
+        lc._request = lambda *a, **k: calls.append(1) or real(*a, **k)
+        self.addCleanup(setattr, lc, '_request', real)
+        for _ in range(5):
+            self.assertIn('not reachable', self.get(Client())['error'])
+        self.assertEqual(len(calls), 1)
+
+    def test_recovers_after_error_ttl(self):
+        self.configure(url='http://127.0.0.1:1')
+        self.get()
+        self.configure()
+        lc._cache['error_at'] -= lc.ERROR_TTL
+        state = self.get()
+        self.assertTrue(state['ready'])
+        self.assertNotIn('error', state)
 
 
 if __name__ == '__main__':
