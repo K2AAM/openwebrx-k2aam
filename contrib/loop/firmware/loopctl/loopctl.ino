@@ -28,7 +28,7 @@
 #include <ArduinoOTA.h>
 #endif
 
-static const char* FW_VERSION = "1.0";
+static const char* FW_VERSION = "1.1";
 
 struct Mode { const char* name; int pin; const char* label; };
 static const Mode MODES[] = {
@@ -166,21 +166,40 @@ static void handleRoot() {
 // ---------------------------------------------------------------------------
 // Wi-Fi
 // ---------------------------------------------------------------------------
+static void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+    Serial.printf("[loopctl] disconnected, reason %d\n", info.wifi_sta_disconnected.reason);
+  else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP)
+    Serial.printf("[loopctl] connected: %s  rssi %d dBm  http://%s.local/\n",
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI(), HOSTNAME);
+}
+
+static void startMdns() {
+  MDNS.end();
+  if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+}
+
 static void connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);              // no modem power-save: some APs drop dozing clients (reason 34)
+  WiFi.setTxPower(WIFI_TX_POWER);    // SuperMini antenna fix, see config.h
+  WiFi.onEvent(onWifiEvent);
+#if SCAN_ON_BOOT
+  Serial.println("[loopctl] scanning...");
+  int n = WiFi.scanNetworks();
+  for (int i = 0; i < n; i++)
+    Serial.printf("  %-24s ch%2d  %4d dBm  enc %d\n", WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i), (int)WiFi.encryptionType(i));
+  WiFi.scanDelete();
+#endif
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("[loopctl] connecting to %s", WIFI_SSID);
   unsigned long t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) { delay(250); Serial.print('.'); }
   Serial.println();
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[loopctl] %s  http://%s.local/\n", WiFi.localIP().toString().c_str(), HOSTNAME);
-    if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
-  } else {
-    Serial.println("[loopctl] no Wi-Fi yet, will keep trying in the background");
-  }
+  if (WiFi.status() == WL_CONNECTED) startMdns();
+  else Serial.printf("[loopctl] not connected yet (status %d); will keep trying\n", (int)WiFi.status());
 }
 
 void setup() {
@@ -216,10 +235,22 @@ void loop() {
 #if ENABLE_OTA
   ArduinoOTA.handle();
 #endif
-  // The core auto-reconnects; just re-register mDNS when we come back.
   static bool wasUp = false;
+  static unsigned long downSince = 0;
   bool up = WiFi.status() == WL_CONNECTED;
-  if (up && !wasUp) { MDNS.end(); if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80); }
+  if (up) {
+    if (!wasUp) startMdns();         // back online: re-register loopctl.local
+    downSince = 0;
+  } else {
+    if (!downSince) downSince = millis();
+    else if (millis() - downSince > 20000) {   // auto-reconnect is stuck: start over
+      Serial.println("[loopctl] forcing reconnect");
+      WiFi.disconnect(true);
+      delay(200);
+      WiFi.begin(WIFI_SSID, WIFI_PASS);
+      downSince = millis();
+    }
+  }
   wasUp = up;
   delay(2);
 }

@@ -1,11 +1,23 @@
-// loopctl configuration. Copy to config.h (this file) and edit.
+// loopctl configuration - edit this file, then upload loopctl.ino.
 
 #pragma once
 
 // ---- Wi-Fi ----------------------------------------------------------------
+// Must be a 2.4 GHz network (every ESP32 is 2.4 GHz only). WPA2 is safest.
 #define WIFI_SSID      "your-ssid"
 #define WIFI_PASS      "your-password"
 #define HOSTNAME       "loopctl"        // reachable as http://loopctl.local
+
+// Radio settings for the ESP32-C3 SuperMini. Its ceramic antenna is badly
+// matched on many batches: at full power the AP drops it (reason 34 / 204).
+// 8.5 dBm is the setting that stays connected on most boards; 11 and 13 may
+// work on yours - raise it one step at a time and watch the serial monitor.
+// Options: WIFI_POWER_2dBm, WIFI_POWER_5dBm, WIFI_POWER_8_5dBm, WIFI_POWER_11dBm,
+//          WIFI_POWER_13dBm, WIFI_POWER_15dBm, WIFI_POWER_17dBm, WIFI_POWER_19_5dBm
+#define WIFI_TX_POWER  WIFI_POWER_8_5dBm
+
+// Print a scan of visible networks at boot (handy while setting up; adds ~2 s).
+#define SCAN_ON_BOOT   1
 
 // ---- API token -------------------------------------------------------------
 // Leave empty ("") to accept any caller on the LAN. If set, every POST must
