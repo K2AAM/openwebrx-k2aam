@@ -4,6 +4,10 @@ This fork is installed as its own `openwebrx` package. The receiver plugins it s
 skin, interface chooser, ALE) are enabled in `htdocs/plugins/receiver/init.js`; see
 [plugins](PLUGINS.md).
 
+The quick way is [`contrib/setup.sh`](SETUP.md): one script that does everything on this page on a
+fresh Debian install and updates the receiver when run again. The steps below are the same thing by
+hand.
+
 To replace stock OpenWebRX+ on a receiver you cannot reach in person, follow
 [MIGRATE.md](MIGRATE.md) instead; it adds backups and an automatic rollback.
 
