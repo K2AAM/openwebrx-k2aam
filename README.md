@@ -4,7 +4,7 @@ K2AAM fork of OpenWebRX+
 This fork tracks upstream OpenWebRX+ and adds:
 
 - **Receiver plugins** (browser side, optional, chosen in `htdocs/plugins/receiver/init.js`): a compact dock interface, a pinned copy of the original RIG skin, an interface chooser, the ALE panel and scanner, and RSPdx antenna buttons.
-- **Two server-side additions**, the only changes to OpenWebRX+ core: a receive-only ALE backend (ALE 2G mode, decoder chain, bank scanner, reception log) and an RSPdx antenna handler.
+- **Three server-side additions**, the only changes to OpenWebRX+ core: a receive-only ALE backend (ALE 2G mode, decoder chain, bank scanner, reception log), an RSPdx antenna handler, and a per-listener [noise blanker](htdocs/plugins/receiver/k2aam_nr/README.md#noise-blanker-08) for impulse noise.
 
 **Setting up or updating a receiver** takes one file. On Debian 13 or 12, as your normal user:
 

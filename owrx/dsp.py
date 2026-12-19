@@ -283,6 +283,9 @@ class ClientDemodulatorChain(Chain):
     def setNrThreshold(self, nrThreshold: int) -> None:
         self.clientAudioChain.setNrThreshold(nrThreshold)
 
+    def setNoiseBlanker(self, mode: int, threshold: float) -> bool:
+        return self.selector.setNoiseBlanker(mode, threshold)
+
     def setSquelchLevel(self, level: float) -> None:
         if level == self.squelchLevel:
             return
@@ -466,6 +469,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             "audio_service_id": "int",
             "nr_enabled": "bool",
             "nr_threshold": "int",
+            "nb_mode": "int",
+            "nb_threshold": "num",
             "rig_transmit": "bool",
         }
         self.localProps = PropertyValidator(PropertyLayer().filter(*validators.keys()), validators)
@@ -502,7 +507,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 hd_output_rate=48000,
                 digital_voice_codecserver="",
                 nr_enabled=False,
-                nr_threshold=0
+                nr_threshold=0,
+                nb_mode=0,
+                nb_threshold=12
             ).readonly()
         )
 
@@ -565,6 +572,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             self.props.wireProperty("secondary_offset_freq", self.chain.setSecondaryFrequencyOffset),
             self.props.wireProperty("nr_enabled", self.chain.setNrEnabled),
             self.props.wireProperty("nr_threshold", self.chain.setNrThreshold),
+            self.props.wireProperty("nb_mode", self._updateNoiseBlanker),
+            self.props.wireProperty("nb_threshold", self._updateNoiseBlanker),
         ]
 
         # wire power level output
@@ -887,6 +896,13 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         buffer = Buffer(self.chain.getSecondaryFftOutputFormat())
         self.chain.setSecondaryFftWriter(buffer)
         self.wireOutput("secondary_fft", buffer)
+
+    def _updateNoiseBlanker(self, *args):
+        # K2AAM noise blanker; both properties arrive through the k2aam_nb message
+        try:
+            self.chain.setNoiseBlanker(int(self.props["nb_mode"]), float(self.props["nb_threshold"]))
+        except Exception:
+            logger.exception("could not change the noise blanker")
 
     def setLowCut(self, lowCut: Union[float, PropertyDeletion]):
         self.chain.setLowCut(None if lowCut is PropertyDeleted else lowCut)

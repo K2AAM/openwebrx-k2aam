@@ -371,6 +371,25 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                         if self.stack["allow_center_freq_changes"] and self._allowed(params) and freq >= 0:
                             self.sdr.setCenterFreq(freq)
 
+                elif message["type"] == "k2aam_nb":
+                    # K2AAM noise blanker, per listener: {"mode": 0 off | 1 channel | 2 wide, "threshold": dB}.
+                    # A message type of its own, so a stock server simply ignores it.
+                    from csdr.module import noiseblanker
+                    params = message.get("params", {})
+                    mode = params.get("mode", 0)
+                    threshold = params.get("threshold", 12)
+                    if type(mode) is not int or mode not in (0, 1, 2) or not noiseblanker.available():
+                        mode = 0
+                    if type(threshold) not in (int, float) or not 3 <= threshold <= 40:
+                        threshold = 12
+                    settings = {"nb_mode": mode, "nb_threshold": threshold}
+                    self.connectionProperties.update(settings)
+                    if self.dsp:
+                        self.getDsp().setProperties(settings)
+                    self.write_config({"k2aam_nb": {
+                        "supported": noiseblanker.available(), "mode": mode, "threshold": threshold
+                    }})
+
                 elif message["type"] == "connectionproperties":
                     if "params" in message:
                         self.connectionProperties.update(message["params"])
