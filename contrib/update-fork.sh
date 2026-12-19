@@ -33,7 +33,7 @@ if [ "$FINISH" = 1 ]; then
     git merge --ff-only -q "$BRANCH"
     git push origin master
     git branch -d "$BRANCH"
-    echo "master is now $(git log --oneline -1) and pushed. Other servers: git pull --ff-only, build, install."
+    echo "master is now $(git log --oneline -1) and pushed. Other servers: run contrib/setup.sh (it pulls, builds, installs and restarts)."
     exit 0
 fi
 

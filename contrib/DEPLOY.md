@@ -47,6 +47,9 @@ sudo systemctl restart openwebrx
 
 ## Updating
 
+`contrib/setup.sh` does this, keeps the previous build, and puts it back if the new one does not
+start. By hand:
+
 ```bash
 cd openwebrx-k2aam && git pull --ff-only
 dpkg-buildpackage -us -uc -b

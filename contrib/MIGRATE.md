@@ -185,3 +185,5 @@ you want it back on stock.
   `sudo apt install build-essential`, clone the repository, then the "ALE decoder binary" step in
   [DEPLOY.md](DEPLOY.md). Skip this if the receiver is short on CPU.
 - Leave `/root/owrx-rollback` in place until the receiver has run for a few days.
+- From here on, update the receiver with `contrib/setup.sh` from a clone of the fork; see
+  [SETUP.md](SETUP.md). Its first run there has no earlier build to fall back to; later runs do.

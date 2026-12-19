@@ -6,6 +6,15 @@ This fork tracks upstream OpenWebRX+ and adds:
 - **Receiver plugins** (browser side, optional, chosen in `htdocs/plugins/receiver/init.js`): a compact dock interface, a pinned copy of the original RIG skin, an interface chooser, the ALE panel and scanner, and RSPdx antenna buttons.
 - **Two server-side additions**, the only changes to OpenWebRX+ core: a receive-only ALE backend (ALE 2G mode, decoder chain, bank scanner, reception log) and an RSPdx antenna handler.
 
+**Setting up or updating a receiver** takes one file. On Debian 13 or 12, as your normal user:
+
+```bash
+wget https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
+bash k2aam-sdr-setup.sh
+```
+
+Run the same file again to update. Details and options are in **[setup](contrib/SETUP.md)**.
+
 See **[plugins](contrib/PLUGINS.md)**, **[deploying on a receiver](contrib/DEPLOY.md)**, **[replacing stock on a remote receiver](contrib/MIGRATE.md)**, **[ALE](contrib/ale/README.md)**, the **[antenna switcher](contrib/antenna/README.md)** and the **[roadmap](contrib/ROADMAP.md)**.
 
 Upstream project documentation follows.

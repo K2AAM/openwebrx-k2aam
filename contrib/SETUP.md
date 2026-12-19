@@ -1,22 +1,39 @@
-# One script for a receiver: `contrib/setup.sh`
+# Setting up and updating a receiver
 
-Sets up a K2AAM OpenWebRX+ receiver on a fresh Debian install, and updates one that is already
-running. It is safe to run again at any time: it only does what is missing or out of date.
+One script sets up a K2AAM OpenWebRX+ receiver on a fresh Debian install and updates one that is
+already running. It is safe to run again at any time: it only does what is missing or out of date.
+
+## A new receiver, in one file
+
+1. Download the SDRplay API installer for Linux from <https://www.sdrplay.com/downloads/> and leave
+   it in your Downloads folder.
+2. As your normal user, not root:
+
+   ```bash
+   wget https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
+   bash k2aam-sdr-setup.sh
+   ```
+
+   No `wget`? `curl -fsSLO` with the same address does the same.
+
+   It installs git, downloads the fork into `~/openwebrx-k2aam`, finds the SDRplay installer and
+   runs `contrib/setup.sh`. You type your password and answer SDRplay's licence prompt.
+3. Create the admin user: `sudo openwebrx admin adduser admin`.
+4. Open `http://<the receiver>:8073/settings`, add the RSPdx as an SDRplay device with its
+   profiles, and change the magic key.
+5. Run `bash k2aam-sdr-setup.sh` again. It now writes the antenna switcher config for that SDR.
+
+The script prints steps 3 to 5 as reminders when it finishes. To update later, run the same file
+again, or `contrib/setup.sh` from the clone; they do the same thing.
+
+On a Debian install where you set a root password, `sudo` is not there yet. The script stops and
+prints the fix: as root run `apt install sudo && usermod -aG sudo YOURUSER`, then log out and back in.
+
+## From an existing clone
 
 ```bash
-sudo apt install -y git
-git clone https://github.com/K2AAM/openwebrx-k2aam.git
-cd openwebrx-k2aam
-contrib/setup.sh
+cd ~/openwebrx-k2aam && contrib/setup.sh
 ```
-
-Or hand someone the single file `contrib/k2aam-sdr-setup.sh`. Run with `bash k2aam-sdr-setup.sh`, it
-installs git, downloads the fork into `~/openwebrx-k2aam`, picks up an SDRplay API installer left in
-`~/Downloads`, and runs `contrib/setup.sh`. Running the same file again updates the receiver.
-
-Run it as your normal user. It calls `sudo` itself. On a Debian install where you set a root
-password, `sudo` is not there yet: as root run `apt install sudo && usermod -aG sudo YOURUSER`, then
-log out and back in.
 
 Supported: Debian 13 and 12, Ubuntu 24.04 and 22.04 (amd64 or arm64). Linux Mint is mapped to the
 Ubuntu release it is built on; that path is untested.
@@ -58,9 +75,9 @@ added in the web settings (or a backup has been restored). Until then the script
 again afterwards. With exactly one SDRplay device it writes ports A, B and C with plain labels.
 Edit the file to rename the buttons or drop a port. An existing file is never changed.
 
-## Reinstalling a receiver
+## Carrying settings over a reinstall
 
-On the old system, before wiping it:
+Only needed when the same SDR and profiles are coming back. On the old system, before wiping it:
 
 ```bash
 contrib/setup.sh backup            # writes ~/owrx-backup-HOST-DATE.tgz
@@ -70,10 +87,10 @@ scp ~/owrx-backup-*.tgz you@another-box:      # copy it OFF the machine
 The file holds settings, profiles, users, bookmarks and `/etc/openwebrx`. It contains password
 hashes and the magic key, so treat it as private.
 
-On the new system: get the machine back on the network the way you normally reach it, clone, then
+On the new system, set it up as above (steps 1 and 2), then:
 
 ```bash
-contrib/setup.sh --sdrplay-api ~/Downloads/SDRplay_RSP_API-Linux-<version>.run
+cd ~/openwebrx-k2aam
 contrib/setup.sh restore ~/owrx-backup-HOST-DATE.tgz
 contrib/setup.sh                   # lines the antenna switcher up with the restored settings
 ```

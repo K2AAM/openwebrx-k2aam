@@ -3,6 +3,8 @@
 #
 #   bash k2aam-sdr-setup.sh
 #
+#   wget https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
+#
 # Before the first run on a new machine, download the SDRplay API installer for Linux from
 # https://www.sdrplay.com/downloads/ and leave it in your Downloads folder. This script finds it.
 #
