@@ -10,6 +10,10 @@ cd openwebrx-k2aam
 contrib/setup.sh
 ```
 
+Or hand someone the single file `contrib/k2aam-sdr-setup.sh`. Run with `bash k2aam-sdr-setup.sh`, it
+installs git, downloads the fork into `~/openwebrx-k2aam`, picks up an SDRplay API installer left in
+`~/Downloads`, and runs `contrib/setup.sh`. Running the same file again updates the receiver.
+
 Run it as your normal user. It calls `sudo` itself. On a Debian install where you set a root
 password, `sudo` is not there yet: as root run `apt install sudo && usermod -aG sudo YOURUSER`, then
 log out and back in.
