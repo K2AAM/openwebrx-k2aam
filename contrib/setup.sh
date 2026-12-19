@@ -253,16 +253,19 @@ step_source() {
         warn "could not fetch $branch from GitHub (no network, or the branch is not there); building the checkout as it is"
         return
     fi
+    # Compare with what was just fetched, not with origin/$branch: a clone that only tracks one
+    # branch (git clone --single-branch or --depth) has no origin/<other branch> to compare with.
+    local tip; tip=$(g rev-parse FETCH_HEAD)
     dirty=$(g status --porcelain --untracked-files=no)
-    ahead=$(g rev-list --count "origin/$branch..HEAD")
-    behind=$(g rev-list --count "HEAD..origin/$branch")
+    ahead=$(g rev-list --count "$tip..HEAD")
+    behind=$(g rev-list --count "HEAD..$tip")
     if [ "$behind" = 0 ]; then
         note "up to date with GitHub"
     elif [ -n "$dirty" ] || [ "$ahead" != 0 ]; then
         warn "GitHub has $behind newer commit(s), but this checkout has local changes or commits; not pulling. Building the checkout as it is"
     else
         local before; before=$(g rev-parse HEAD)
-        g merge -q --ff-only "origin/$branch"
+        g merge -q --ff-only "$tip"
         note "pulled $behind commit(s): now at $(g rev-parse --short HEAD)"
         if [ "${K2AAM_REEXEC:-0}" != 1 ] && ! g diff --quiet "$before" HEAD -- contrib/setup.sh; then
             note "this script changed; starting the new version"
@@ -626,7 +629,8 @@ cmd_status() {
         note "$REPO on $branch at $(g rev-parse --short HEAD), version $(fork_version)"
         [ -z "$(g status --porcelain --untracked-files=no)" ] || note "has local changes"
         if [ "$branch" != HEAD ] && g fetch -q origin "$branch" 2>/dev/null; then
-            note "GitHub: $(g rev-list --count "HEAD..origin/$branch") newer commit(s), $(g rev-list --count "origin/$branch..HEAD") local commit(s) not pushed"
+            local tip; tip=$(g rev-parse FETCH_HEAD)
+            note "GitHub: $(g rev-list --count "HEAD..$tip") newer commit(s), $(g rev-list --count "$tip..HEAD") local commit(s) not pushed"
         else
             note "GitHub: could not check (no network, or this branch is not on GitHub)"
         fi
