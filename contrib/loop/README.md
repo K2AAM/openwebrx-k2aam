@@ -78,7 +78,7 @@ check (0.2 mm, OSH Park minimum is 0.152), keeps traces out from under the DC-DC
 every net is one piece. Open it in KiCad and run DRC once more before ordering.
 
 v3 takes its power from the control board's 13.8 V on the harness, so the unit needs no USB supply.
-A Traco **TMR 2-1211** (9-18 V in, 5 V 400 mA out, 1600 VDC isolation) makes the DevKitC's 5 V, so the
+A Traco **TMR 1211** (TMR 2 series) (9-18 V in, 5 V 400 mA out, 1600 VDC isolation) makes the DevKitC's 5 V, so the
 ESP32 still shares no ground with the control board: the converter and the optos are the only links
 across the dashed isolation line on the silkscreen. Input side: PTC fuse, 1N5819 reverse-polarity
 diode, then the filter from Traco's TMR 2 EMC note (100 µF bulk, 22 µF 1812 MLCC, 3.3 µH). Output side:
@@ -99,7 +99,7 @@ Bill of materials:
 | --- | --- | --- |
 | J1 | 2 x 1x19 female header, 2.54 mm | socket for the DevKitC, rows 25.4 mm apart |
 | U1-U4 | PC817 (or PC817B/C) | DIP-4 opto-coupler |
-| U5 | Traco TMR 2-1211 | SIP-8 isolated DC-DC, 9-18 V in, 5 V out |
+| U5 | Traco TMR 1211 (TMR 2 series; TMR 2-1211E also fits) | SIP-8 isolated DC-DC, 9-18 V in, 5 V out |
 | R1-R4 | 220 Ω 1/4 W axial | opto LED current (~9 mA); standing |
 | R5-R8 | 1 kΩ 1/4 W axial | indicator LEDs; standing |
 | D1-D4 | 3 mm LED | stand them on ~12 mm leads (or spacers) so the domes reach the lid holes |
