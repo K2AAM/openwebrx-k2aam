@@ -8,13 +8,13 @@
 #define WIFI_PASS      "your-password"
 #define HOSTNAME       "loopctl"        // reachable as http://loopctl.local
 
-// Radio settings for the ESP32-C3 SuperMini. Its ceramic antenna is badly
-// matched on many batches: at full power the AP drops it (reason 34 / 204).
-// 8.5 dBm is the setting that stays connected on most boards; 11 and 13 may
-// work on yours - raise it one step at a time and watch the serial monitor.
+// Transmit power. 19.5 dBm (full) suits the ESP32-DevKitC-32UE on the v2/v3
+// PCBs with an external antenna. On the old ESP32-C3 SuperMini, whose ceramic
+// antenna is badly matched on many batches, full power gets it dropped by the
+// AP (reason 34 / 204): use WIFI_POWER_8_5dBm there and raise it a step at a time.
 // Options: WIFI_POWER_2dBm, WIFI_POWER_5dBm, WIFI_POWER_8_5dBm, WIFI_POWER_11dBm,
 //          WIFI_POWER_13dBm, WIFI_POWER_15dBm, WIFI_POWER_17dBm, WIFI_POWER_19_5dBm
-#define WIFI_TX_POWER  WIFI_POWER_8_5dBm
+#define WIFI_TX_POWER  WIFI_POWER_19_5dBm
 
 // Print a scan of visible networks at boot (handy while setting up; adds ~2 s).
 #define SCAN_ON_BOOT   1

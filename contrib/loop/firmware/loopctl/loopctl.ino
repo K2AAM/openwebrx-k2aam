@@ -184,7 +184,7 @@ static void connectWifi() {
   WiFi.setHostname(HOSTNAME);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);              // no modem power-save: some APs drop dozing clients (reason 34)
-  WiFi.setTxPower(WIFI_TX_POWER);    // SuperMini antenna fix, see config.h
+  WiFi.setTxPower(WIFI_TX_POWER);    // see config.h (full power on a DevKitC)
   WiFi.onEvent(onWifiEvent);
 #if SCAN_ON_BOOT
   Serial.println("[loopctl] scanning...");
