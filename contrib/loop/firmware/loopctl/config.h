@@ -29,18 +29,17 @@
 #define ENABLE_OTA     1
 #define OTA_PASSWORD   "loopctl"
 
-// ---- GPIO map: matches the loopctl PCB (ESP32-C3 SuperMini socket).
-// Edge row of the SuperMini, USB end first: 5V GND 3V3 IO4 IO3 IO2 IO1 IO0.
-// If your module's pinout differs, change the numbers here - the board's
-// silkscreen tells you which physical pin feeds which channel.
-// (On a C3 avoid 2, 8, 9: strapping pins.)
-#define PIN_AB         4    // -> J102 pin 1  crossed-parallel A+B
-#define PIN_B          3    // -> J102 pin 2  loop B
-#define PIN_A          1    // -> J102 pin 3  loop A
-#define PIN_VERT       0    // -> J102 pin 4  vert (dipole)
+// ---- GPIO map: matches the loopctl v2 and v3 PCBs (ESP32-DevKitC socket).
+// Consecutive pins on the DevKitC's J3 row: IO19, IO18, (IO5 skipped: a
+// strapping pin), IO17, IO16. If you hand-wire another ESP32 board, use any
+// free output pins and change the numbers here. Avoid the strapping pins
+// (0, 2, 5, 12, 15), the flash pins (6-11) and the input-only pins (34-39).
+#define PIN_AB         19   // -> J102 pin 1  crossed-parallel A+B
+#define PIN_B          18   // -> J102 pin 2  loop B
+#define PIN_A          17   // -> J102 pin 3  loop A
+#define PIN_VERT       16   // -> J102 pin 4  vert (dipole)
 
-// Arduino IDE: board "ESP32C3 Dev Module", USB CDC On Boot = Enabled
-// (so Serial prints over the USB-C port), Flash Mode = DIO if uploads fail.
+// Arduino IDE / arduino-cli: board "ESP32 Dev Module" (esp32:esp32:esp32).
 
 // Outputs are active-HIGH (GPIO sources current into the opto LED).
 // Set to 0 if you wire the optos to be sunk instead.

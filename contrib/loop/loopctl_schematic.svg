@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" font-size="12">
-<rect width="900" height="640" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="880" viewBox="0 0 900 880" font-size="12">
+<rect width="900" height="880" fill="#ffffff"/>
 <text x="20" y="28" font-size="16" font-weight="bold" fill="#111" font-family="Helvetica,Arial,sans-serif">loopctl — ESP32 → opto-isolated J102 driver for the LZ1AQ AAA-1C control board</text>
 <rect x="40" y="90" width="150" height="400" rx="6" fill="#e6f1fb" stroke="#185fa5" stroke-width="1"/>
-<text x="115.0" y="108" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">ESP32 DevKit</text>
+<text x="115.0" y="108" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">ESP32-DevKitC</text>
 <text x="115.0" y="126" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Wi-Fi · http://loopctl.local</text>
 <rect x="790" y="90" width="90" height="400" rx="6" fill="#e1f5ee" stroke="#0f6e56" stroke-width="1"/>
 <text x="835.0" y="108" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">J102</text>
 <text x="835.0" y="126" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">control board</text>
-<text x="184" y="150" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 16</text>
+<text x="184" y="150" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">IO19</text>
 <line x1="190" y1="150" x2="230" y2="150" stroke="#222" stroke-width="1.2"/>
 <circle cx="230" cy="150" r="2.5" fill="#222"/>
 <rect x="244.0" y="144" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
@@ -58,7 +58,7 @@
 <text x="812" y="150" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">A+B</text>
 <line x1="370" y1="180" x2="740" y2="180" stroke="#222" stroke-width="1.2"/>
 <circle cx="740" cy="180" r="2.5" fill="#222"/>
-<text x="184" y="240" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 17</text>
+<text x="184" y="240" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">IO18</text>
 <line x1="190" y1="240" x2="230" y2="240" stroke="#222" stroke-width="1.2"/>
 <circle cx="230" cy="240" r="2.5" fill="#222"/>
 <rect x="244.0" y="234" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
@@ -109,7 +109,7 @@
 <text x="812" y="240" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Loop B</text>
 <line x1="370" y1="270" x2="740" y2="270" stroke="#222" stroke-width="1.2"/>
 <circle cx="740" cy="270" r="2.5" fill="#222"/>
-<text x="184" y="330" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 18</text>
+<text x="184" y="330" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">IO17</text>
 <line x1="190" y1="330" x2="230" y2="330" stroke="#222" stroke-width="1.2"/>
 <circle cx="230" cy="330" r="2.5" fill="#222"/>
 <rect x="244.0" y="324" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
@@ -160,7 +160,7 @@
 <text x="812" y="330" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Loop A</text>
 <line x1="370" y1="360" x2="740" y2="360" stroke="#222" stroke-width="1.2"/>
 <circle cx="740" cy="360" r="2.5" fill="#222"/>
-<text x="184" y="420" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">GPIO 19</text>
+<text x="184" y="420" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif">IO16</text>
 <line x1="190" y1="420" x2="230" y2="420" stroke="#222" stroke-width="1.2"/>
 <circle cx="230" cy="420" r="2.5" fill="#222"/>
 <rect x="244.0" y="414" width="36" height="12" fill="none" stroke="#222" stroke-width="1.2"/>
@@ -223,9 +223,83 @@
 <line x1="201" y1="478" x2="219" y2="478" stroke="#222" stroke-width="1.2"/>
 <line x1="204" y1="482" x2="216" y2="482" stroke="#222" stroke-width="1.2"/>
 <line x1="207" y1="486" x2="213" y2="486" stroke="#222" stroke-width="1.2"/>
-<text x="115.0" y="476" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">USB 5 V in</text>
+<text x="115.0" y="440" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">5 V from U5 (or USB)</text>
 <text x="20" y="540" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Opto input side (ESP32 ground) and output side (J102 pin 6 = control-board 0 V) share no ground: the optos are the only link.</text>
 <text x="20" y="560" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">PC817 pins: 1 anode, 2 cathode, 3 emitter, 4 collector. GPIO high → opto on → J102 line pulled to 0 V (same as a closed switch).</text>
 <text x="20" y="580" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Firmware only ever drives one GPIO high; "all off" for 15 ms between modes. Toggle switches may stay wired in parallel as override.</text>
 <text x="20" y="600" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">J102 pins: 1 A+B · 2 loop B · 3 loop A · 4 vert · 5 unused · 6 0 V (v1.10 control board, Fig. 6).</text>
+<text x="20" y="620" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">IO numbers match the loopctl v3 PCB and firmware/loopctl/config.h (PIN_* defines). v3 PCB is for the DevKitC-32UE (u.FL, external antenna).</text>
+<text x="20" y="650" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold" font-size="14">Power (v3): control-board 13.8 V → isolated 5 V for the DevKitC</text>
+<rect x="20" y="690" width="70" height="125" fill="#e1f5ee" stroke="#0f6e56" stroke-width="1.2"/>
+<text x="55" y="705" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">J4</text>
+<text x="55" y="723" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">1 +13.8 V</text>
+<text x="55" y="782" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">2, 7  0 V</text>
+<line x1="90" y1="715" x2="115" y2="715" stroke="#222" stroke-width="1.2"/>
+<rect x="115" y="708" width="40" height="14" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="135" y="735" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">F1 PTC 0.5 A</text>
+<line x1="155" y1="715" x2="180" y2="715" stroke="#222" stroke-width="1.2"/>
+<polygon points="180,708 180,722 194,715" fill="none" stroke="#222" stroke-width="1.2"/>
+<line x1="194" y1="708" x2="194" y2="722" stroke="#222" stroke-width="1.2"/>
+<text x="187" y="697" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">D5 1N5819</text>
+<line x1="194" y1="715" x2="330" y2="715" stroke="#222" stroke-width="1.2"/>
+<line x1="220" y1="715" x2="220" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="211" y1="743" x2="229" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="211" y1="749" x2="229" y2="749" stroke="#222" stroke-width="1.2"/>
+<line x1="220" y1="749" x2="220" y2="790" stroke="#222" stroke-width="1.2"/>
+<circle cx="220" cy="715" r="2.5" fill="#222"/>
+<text x="234" y="746" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10"></text>
+<text x="208" y="767" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">C2 100 µF 25 V</text>
+<line x1="285" y1="715" x2="285" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="276" y1="743" x2="294" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="276" y1="749" x2="294" y2="749" stroke="#222" stroke-width="1.2"/>
+<line x1="285" y1="749" x2="285" y2="790" stroke="#222" stroke-width="1.2"/>
+<circle cx="285" cy="715" r="2.5" fill="#222"/>
+<text x="299" y="746" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10"></text>
+<text x="287" y="697" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">C1 22 µF 1812</text>
+<path d="M 330 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<path d="M 342 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<path d="M 354 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="348" y="697" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">L1 3.3 µH</text>
+<line x1="366" y1="715" x2="400" y2="715" stroke="#222" stroke-width="1.2"/>
+<line x1="90" y1="790" x2="400" y2="790" stroke="#222" stroke-width="1.2"/>
+<rect x="400" y="670" width="130" height="145" fill="#fdf3e3" stroke="#a86b13" stroke-width="1.2"/>
+<text x="465" y="685" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">U5 TMR 2-1211</text>
+<text x="465" y="701" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">9–18 V → 5 V 400 mA</text>
+<text x="406" y="715" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-size="10">2 +Vin</text>
+<text x="406" y="790" text-anchor="start" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-size="10">1 −Vin</text>
+<text x="524" y="715" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-size="10">+Vout 6</text>
+<text x="524" y="790" text-anchor="end" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-size="10">−Vout 7</text>
+<text x="406" y="752" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">3 Remote: open</text>
+<text x="524" y="752" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">isolated</text>
+<line x1="465" y1="653" x2="465" y2="669" stroke="#888" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="465" y1="816" x2="465" y2="832" stroke="#888" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="530" y1="715" x2="560" y2="715" stroke="#222" stroke-width="1.2"/>
+<path d="M 560 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<path d="M 572 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<path d="M 584 715 a 6 6 0 0 1 12 0" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="578" y="697" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">L2 3.3 µH</text>
+<line x1="596" y1="715" x2="720" y2="715" stroke="#222" stroke-width="1.2"/>
+<line x1="630" y1="715" x2="630" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="621" y1="743" x2="639" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="621" y1="749" x2="639" y2="749" stroke="#222" stroke-width="1.2"/>
+<line x1="630" y1="749" x2="630" y2="790" stroke="#222" stroke-width="1.2"/>
+<circle cx="630" cy="715" r="2.5" fill="#222"/>
+<text x="616" y="746" text-anchor="end" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">C3 100 µF</text>
+<line x1="690" y1="715" x2="690" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="681" y1="743" x2="699" y2="743" stroke="#222" stroke-width="1.2"/>
+<line x1="681" y1="749" x2="699" y2="749" stroke="#222" stroke-width="1.2"/>
+<line x1="690" y1="749" x2="690" y2="790" stroke="#222" stroke-width="1.2"/>
+<circle cx="690" cy="715" r="2.5" fill="#222"/>
+<text x="704" y="746" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">C4 100 nF</text>
+<polygon points="735,708 735,722 749,715" fill="none" stroke="#222" stroke-width="1.2"/>
+<line x1="749" y1="708" x2="749" y2="722" stroke="#222" stroke-width="1.2"/>
+<text x="742" y="697" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">D6 1N5819</text>
+<line x1="749" y1="715" x2="790" y2="715" stroke="#222" stroke-width="1.2"/>
+<line x1="530" y1="790" x2="790" y2="790" stroke="#222" stroke-width="1.2"/>
+<rect x="790" y="690" width="90" height="125" fill="#e6f1fb" stroke="#185fa5" stroke-width="1.2"/>
+<text x="835" y="705" text-anchor="middle" dominant-baseline="central" fill="#111" font-family="Helvetica,Arial,sans-serif" font-weight="bold">DevKitC</text>
+<text x="835" y="723" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">J2-19 5V</text>
+<text x="835" y="782" text-anchor="middle" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif" font-size="10">GND (J3-1)</text>
+<text x="20" y="850" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Left of the dashed line is the control board's 0 V; right of it is ESP32 ground. D6 stops USB and the converter fighting when both are plugged in.</text>
+<text x="20" y="870" text-anchor="start" dominant-baseline="central" fill="#555" font-family="Helvetica,Arial,sans-serif">Input filter per Traco's TMR 2 EMC note (class B, 12 V models). D5 blocks reverse polarity; F1 resets itself. Keep traces out from under U5.</text>
 </svg>
