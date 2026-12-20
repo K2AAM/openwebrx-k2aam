@@ -20,6 +20,6 @@ test_unconfigured_is_not_supported (test_loop_control.LoopControlTests.test_unco
 test_unknown_mode_rejected (test_loop_control.LoopControlTests.test_unknown_mode_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 19 tests in 0.523s
+Ran 19 tests in 0.522s
 
 OK

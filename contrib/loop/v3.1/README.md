@@ -1,20 +1,26 @@
-# K2AAM LoopCTL v3.1.2 — prototype review release
+# K2AAM LoopCTL v3.1.3 — prototype review release
 
 A Wi-Fi controlled, galvanically isolated mode interface for the LZ1AQ AAA-1C receiving loop. Preserve all three original mode switches, and select physical LOCAL or remote control from OpenWebRX+. This revision is separate from v3.0; do not mix v3.0 wiring, BOM, firmware or enclosure with this PCB.
 
 **Status: design checks passed; not yet built, RF-tested, or fabrication-approved.** All hardware fits require verification. No display is fitted or provisioned; front-panel status LED and web diagnostics provide feedback without adding another potential noise source.
 
-## v3.1.2 changes
-- Firmware 1.2.1: Wi-Fi TX power is re-applied after each association, and the forced `WiFi.reconnect()` now happens only after 60 s continuously offline (`WIFI_FORCE_RECONNECT_MS`), so it no longer cuts off the core's own auto-reconnect attempts.
-- Bring-up step 1.5: floating-common check. With SW4 in REMOTE, no two J102 mode lines may connect through the original switch network in any S1/S2/S3 position.
-- PCB, schematic, BOM and enclosure are unchanged from v3.1.1.
+## v3.1.3 changes
+Merges the two v3.1.2 branches into one release:
+- From the v3.1.2 published to GitHub: firmware 1.2.1 (Wi-Fi TX power re-applied after each association; forced `WiFi.reconnect()` only after 60 s continuously offline, `WIFI_FORCE_RECONNECT_MS`) and bring-up step 1.5, the floating-common check.
+- From the v3.1.2 lid-label package: new lid lettering and the consolidated, audited BOM workbook (below).
+- PCB, schematic and electrical design remain v3.1.1.
+
+## Lid engraving and consolidated BOM (from the v3.1.2 lid-label package)
+- Main lid marking changed to two centered engraved lines: "LZ1AQ Loop Controller" above "K2AAM". All mounting geometry, openings, switch/indicator labels and 0.6 mm engraving depth are unchanged.
+- Main lid STL and editable enclosure source changed; consolidated and audited the purchase BOM. Use the v3.1.2 lid in this package with the existing base, service cover and coupon. The PCB and electronics remain v3.1.1 (firmware is 1.2.1, see above); original fit-check and electrical reports remain applicable. Use the new consolidated BOM.
+- Physical printing, fit and finish are still pending. No manufacture authorization.
 
 ## v3.1.1 mechanical corrections
 - J5 moved two 2.54 mm pitches left (5.08 mm); J5-2/J4-7 pin centers are now 7.62 mm apart.
 - TP3 moved to x12, y6 mm, outside the installed DevKitC outline. J7 moved down 9 mm to y34.5, clear of the nominal board and reserved USB service-cable corridor.
 - Mating housing and USB planning envelopes are on the non-fabrication User.Drawings layer and in the 1:1 fit-check PDF. Actual dry fit is still required.
 - Added three MTA-02 mating housings and six additional matching crimp terminals to the DigiKey accessories list.
-- PCB outline, all pin numbers/nets, firmware, schematic circuit and enclosure geometry are unchanged from v3.1. Reuse the v3.1 STLs in this kit.
+- PCB outline, all pin numbers/nets, firmware, schematic circuit and enclosure geometry are unchanged from v3.1. Reuse the supplied compatible base, cover, and coupon STLs; the v3.1.2 main lid is the lettering-only update.
 
 ## What's new (v3.1 baseline)
 - TMR 3-1211, 5V 600mA converter, vendor-specified TMR3 input filter (18uH/2.2uF) + output LC/bulk decoupling.
@@ -34,7 +40,7 @@ A Wi-Fi controlled, galvanically isolated mode interface for the LZ1AQ AAA-1C re
 - `docs/MECHANICAL_REVIEW.md`: dimensions, assumptions and fit procedure.
 - `pcb/fabrication_review_only/`: copper, soldermask, silk, board outline and PTH/NPTH drill exports. Do not send for fabrication until footprint/body/orientation and harness review is complete. Native files were saved by KiCad 10; older KiCad versions may not read them.
 - `enclosure/loopctl_v31.scad`: editable OpenSCAD source; base/lid/cover/coupon STL files.
-- `bom/`: DigiKey PCB and accessories CSVs (one unit), optional original replacement switch list, ordering notes.
+- `bom/`: One consolidated workbook for a complete unit, with a DigiKey import worksheet and local/reuse/printing checklist, plus ordering notes.
 - `docs/WIRING_AND_OVERRIDE.md`: exact wiring and override return topology.
 - `docs/BRINGUP_AND_RF_TEST.md`: staged hardware and software checklist.
 - `validation/`: real DRC/ERC reports, simulation/test outputs.

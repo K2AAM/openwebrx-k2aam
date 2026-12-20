@@ -1,8 +1,8 @@
 # LZ1AQ loop mode control
 
-> **New: LoopCTL v3.1.2 (prototype design, not yet built)** lives in [`v3.1/`](v3.1/): PhotoMOS outputs,
+> **New: LoopCTL v3.1.3 (prototype design, not yet built)** lives in [`v3.1/`](v3.1/): PhotoMOS outputs,
 > isolated TMR 3 supply, a physical LOCAL/REMOTE selector that keeps the original LZ1AQ switches, and
-> firmware 1.2.1. Project page: https://k2aam.github.io/openwebrx-k2aam/loopctl/ .
+> firmware 1.2.1, an engraved lid and a consolidated BOM workbook. Project page: https://k2aam.github.io/openwebrx-k2aam/loopctl/ .
 > v3.1 is a separate board revision; don't mix its wiring, BOM, firmware or enclosure with the v3.0 files
 > below. Everything outside `v3.1/` describes the v3.0 controller that is currently built.
 

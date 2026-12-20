@@ -1,4 +1,4 @@
 loopctl_v31_base.stl: 10740 triangles, 0 boundary/nonmanifold edges, 1 connected shell(s), dimensions (129.0, 137.0, 44.0) mm
 loopctl_v31_coupon.stl: 9380 triangles, 0 boundary/nonmanifold edges, 1 connected shell(s), dimensions (82.0, 28.5, 9.0) mm
 loopctl_v31_cover.stl: 4568 triangles, 0 boundary/nonmanifold edges, 1 connected shell(s), dimensions (56.0, 35.0, 2.4) mm
-loopctl_v31_lid.stl: 32064 triangles, 0 boundary/nonmanifold edges, 1 connected shell(s), dimensions (129.0, 137.0, 6.0) mm
+loopctl_v31_lid.stl: 35176 triangles, 0 boundary/nonmanifold edges, 1 connected shell(s), dimensions (129.0, 137.0, 6.0) mm

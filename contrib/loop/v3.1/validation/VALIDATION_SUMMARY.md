@@ -23,4 +23,4 @@ KiCad default rules are used, including the library/parity checks shown in the r
 The legacy TCK-044 input inductor was changed to TCK-046 and C1 changed to 2.2uF to match Traco's suggested 12V input model filter; vendor inductors retained instead of an unqualified shielded replacement. The 220uF extra bulk capacitance resides before JP1 so it is not connected directly to USB when JP1 is removed. The added SW4 center-OFF is intentionally not antenna power OFF on AAA-1C. Physical display intentionally omitted.
 
 
-**v3.1.2:** firmware 1.2.1 (Wi-Fi TX power re-applied on connect; forced reconnect after 60 s offline). Server tests and host firmware smoke test re-run. Still not compiled against the real Espressif core.
+**v3.1.3:** firmware 1.2.1 restored (Wi-Fi TX power re-applied on connect; forced reconnect after 60 s offline) on top of the v3.1.2 lid lettering and consolidated BOM. Server tests and host firmware smoke test re-run. Still not compiled against the real Espressif core.

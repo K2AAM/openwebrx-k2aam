@@ -1,4 +1,4 @@
-// LoopCTL v3.1 prototype enclosure. mm; OpenSCAD 2021+.
+// LoopCTL v3.1.2 prototype enclosure (label-only revision). mm; OpenSCAD 2021+.
 // openscad -o base.stl -D 'part="base"' loopctl_v31.scad (repeat lid, cover, coupon)
 // Printed bodies are untested with physical parts. Coupon first.
 part = "base";
@@ -76,7 +76,8 @@ module lid(){
     label("A+B / B",99,13,2.4,2.7);
     label("SW4",18,35,2.4,2.2);label("S1",45,35,2.4,2.2);
     label("S2",72,35,2.4,2.2);label("S3",99,35,2.4,2.2);
-    label("K2AAM  LOOPCTL v3.1",60,57,2.4,3.5);
+    label("LZ1AQ Loop Controller",60,63,2.4,4.3);
+    label("K2AAM",60,54.5,2.4,3.5);
     label("STATUS",32,72.8,2.4,2.5);
     for(i=[0:3])label(["VERT","A","B","A+B"][i],leds[i][0],72.8,2.4,2.4);
     label("LOOP MODE (REMOTE)",93,85.5,2.4,2.3);

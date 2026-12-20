@@ -1,0 +1,11 @@
+# Consolidated BOM quantity audit — v3.1.2
+- 36 populated schematic references matched exactly to purchase groups (including J1 module and JP1 header); 5 bare plated test pads are not purchased components.
+- J1: 1 DevKitC-32UE plus 2 19-pin female headers; JP1: 1 of 4 two-pin headers plus 1 shunt.
+- 4 PhotoMOS relays, 1 converter, 4 × 220Ω, 5 × 1k (4 PCB + R13 panel), 4 × 47k, 5 green LEDs (4 PCB + D7 panel).
+- C1–C5: 5 capacitors total, C2/C3 share a 100uF 25V part; C3 is rated above the schematic's 10V minimum.
+- 1 × seven-position housing, 3 × two-position housings, 13 terminals (seven plus six).
+- 4 manual selector switches in a new build: 1 center-off DPDT, 1 DPDT on-on and 2 SPDT on-on (one unused throw each). Last 2 DigiKey lines are optional replacements.
+- 6 lid screws, 6 inserts, 7 PCB mounting screws, 2 hatch screws, 4 light pipes as checked against SCAD geometry.
+- 33 unique DigiKey order lines, 75 purchase units (including tape roll, assemblies, optional replacement switches and 6 M3 lid screws). Exact build quantities, no intentional spares.
+- 28 additional local/reuse/workshop/fabrication checklist lines, including mutually exclusive original/replacement switch choices.
+- Catalog identification checked against indexed product listings. Live stock, actual fit, fabrication and RF testing are not validated. Review order before checkout.

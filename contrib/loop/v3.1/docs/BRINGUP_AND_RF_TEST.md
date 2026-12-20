@@ -1,4 +1,4 @@
-# LoopCTL v3.1.2 prototype bring-up
+# LoopCTL v3.1.3 prototype bring-up
 
 **Design review only. No hardware validation has occurred.** Use a current-limited regulated bench supply first. Do not connect an SDR or antenna until the control outputs and power supply pass.
 
