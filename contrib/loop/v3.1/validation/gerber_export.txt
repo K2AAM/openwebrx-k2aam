@@ -1,0 +1,7 @@
+Plotted to 'fabrication_review_only/loopctl-F_Cu.gtl'.
+Plotted to 'fabrication_review_only/loopctl-B_Cu.gbl'.
+Plotted to 'fabrication_review_only/loopctl-F_Silkscreen.gto'.
+Plotted to 'fabrication_review_only/loopctl-B_Silkscreen.gbo'.
+Plotted to 'fabrication_review_only/loopctl-F_Mask.gts'.
+Plotted to 'fabrication_review_only/loopctl-B_Mask.gbs'.
+Plotted to 'fabrication_review_only/loopctl-Edge_Cuts.gm1'.

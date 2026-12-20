@@ -1,0 +1,1 @@
+PASS: boot local, remote debounce/restore, no-op, auth, valid change, cooldown, local rejection, physical interruption during break, NVS failure reporting

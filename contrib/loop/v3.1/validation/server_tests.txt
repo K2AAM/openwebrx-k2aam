@@ -1,0 +1,25 @@
+test_admin_lock (test_loop_control.LoopControlTests.test_admin_lock) ... ok
+test_broadcast_after_sdr_change (test_loop_control.LoopControlTests.test_broadcast_after_sdr_change) ... ok
+test_config_identity_invalidates_cache (test_loop_control.LoopControlTests.test_config_identity_invalidates_cache) ... ok
+test_controller_down (test_loop_control.LoopControlTests.test_controller_down) ... ok
+test_controller_down_is_not_retried_by_every_poll (test_loop_control.LoopControlTests.test_controller_down_is_not_retried_by_every_poll) ... ok
+test_cooldown (test_loop_control.LoopControlTests.test_cooldown) ... ok
+test_get_reports_controller_state (test_loop_control.LoopControlTests.test_get_reports_controller_state) ... ok
+test_invalid_cooldown (test_loop_control.LoopControlTests.test_invalid_cooldown) ... Invalid loop controller configuration: cooldown must be a finite number in 0..3600
+ok
+test_key_access (test_loop_control.LoopControlTests.test_key_access) ... ok
+test_local_override (test_loop_control.LoopControlTests.test_local_override) ... ok
+test_recovers_after_error_ttl (test_loop_control.LoopControlTests.test_recovers_after_error_ttl) ... ok
+test_request_id_ack_only_origin (test_loop_control.LoopControlTests.test_request_id_ack_only_origin) ... ok
+test_same_mode_no_post (test_loop_control.LoopControlTests.test_same_mode_no_post) ... ok
+test_sdr_ids_restrict_visibility (test_loop_control.LoopControlTests.test_sdr_ids_restrict_visibility) ... ok
+test_set_switches_and_broadcasts (test_loop_control.LoopControlTests.test_set_switches_and_broadcasts) ... ok
+test_stale_last_commanded_not_selected (test_loop_control.LoopControlTests.test_stale_last_commanded_not_selected) ... ok
+test_token_forwarded (test_loop_control.LoopControlTests.test_token_forwarded) ... ok
+test_unconfigured_is_not_supported (test_loop_control.LoopControlTests.test_unconfigured_is_not_supported) ... ok
+test_unknown_mode_rejected (test_loop_control.LoopControlTests.test_unknown_mode_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.523s
+
+OK

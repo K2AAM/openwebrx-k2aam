@@ -1,0 +1,10 @@
+{
+  "url": "http://loopctl.local",
+  "token": "",
+  "access": "key",
+  "cooldown": 2,
+  "locked": false,
+  "allow_legacy": false,
+  "sdr_ids": [],
+  "labels": {"vert":"Vert","A":"Loop A","B":"Loop B","AB":"A+B"}
+}

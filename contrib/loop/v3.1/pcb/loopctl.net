@@ -1,0 +1,4618 @@
+(export
+	(version "E")
+	(design
+		(source "/workspace/scratch/69a4803dcfd3/loopctl_v3_1_1/pcb/loopctl.kicad_sch")
+		(date "2026-12-20T02:24:03")
+		(tool "Eeschema 10.0.8")
+		(sheet
+			(number "1")
+			(name "/")
+			(tstamps "/")
+			(title_block
+				(title "LoopCTL v3.1.1 — isolated LZ1AQ controller")
+				(company "K2AAM")
+				(rev "3.1.1")
+				(date)
+				(source "loopctl.kicad_sch")
+				(comment
+					(number "1")
+					(value "Prototype - see wiring and validation notes")
+				)
+				(comment
+					(number "2")
+					(value "")
+				)
+				(comment
+					(number "3")
+					(value "")
+				)
+				(comment
+					(number "4")
+					(value "")
+				)
+				(comment
+					(number "5")
+					(value "")
+				)
+				(comment
+					(number "6")
+					(value "")
+				)
+				(comment
+					(number "7")
+					(value "")
+				)
+				(comment
+					(number "8")
+					(value "")
+				)
+				(comment
+					(number "9")
+					(value "")
+				)
+			)
+		)
+	)
+	(components
+		(comp
+			(ref "C1")
+			(value "2.2uF 25V X7R 1206")
+			(footprint "loopctl:C1_C_1206")
+			(fields
+				(field
+					(name "Footprint") "loopctl:C1_C_1206")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "C1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "aed31f34-921b-445f-b80a-7855d91f2f7d")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C2")
+			(value "100uF 25V")
+			(footprint "loopctl:C2_CP_radial_D6.3_P2.5")
+			(fields
+				(field
+					(name "Footprint") "loopctl:C2_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "C2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "bf4bf9ca-3b49-48cd-8338-a129ad27c04f")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C3")
+			(value "100uF 10V")
+			(footprint "loopctl:C3_CP_radial_D6.3_P2.5")
+			(fields
+				(field
+					(name "Footprint") "loopctl:C3_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "C3_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "20575ea4-a1fc-4e2c-b7ef-c5ea857e496d")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C4")
+			(value "100nF")
+			(footprint "loopctl:C4_C_disc_P5.08")
+			(fields
+				(field
+					(name "Footprint") "loopctl:C4_C_disc_P5.08")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "C4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "da41ac7c-dd02-4533-a311-9b4f0abc4494")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C5")
+			(value "220uF 10V")
+			(footprint "loopctl:C5_CP_radial_D6.3_P2.5")
+			(fields
+				(field
+					(name "Footprint") "loopctl:C5_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "C5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "76b92bf1-aea1-4151-8492-fb93ceeaf9e7")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D1")
+			(value "LED 3mm")
+			(footprint "loopctl:D1_LED_3mm")
+			(fields
+				(field
+					(name "Footprint") "loopctl:D1_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "D1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "29709db1-9951-4e09-abfe-6534e66960e1")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D2")
+			(value "LED 3mm")
+			(footprint "loopctl:D2_LED_3mm")
+			(fields
+				(field
+					(name "Footprint") "loopctl:D2_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "D2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "4d55fb01-fa63-47b9-81a5-fb04ddc1f427")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D3")
+			(value "LED 3mm")
+			(footprint "loopctl:D3_LED_3mm")
+			(fields
+				(field
+					(name "Footprint") "loopctl:D3_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "D3_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "15155cd1-efae-4fe8-9ebb-64813c38f044")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D4")
+			(value "LED 3mm")
+			(footprint "loopctl:D4_LED_3mm")
+			(fields
+				(field
+					(name "Footprint") "loopctl:D4_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "D4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "254990b2-7b01-413a-b38e-0b7484999d7d")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D5")
+			(value "1N5819")
+			(footprint "loopctl:D5_D_DO-41_P10.16")
+			(fields
+				(field
+					(name "Footprint") "loopctl:D5_D_DO-41_P10.16")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "D5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "3d62da86-14e8-47b0-a149-d80545b1505a")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "F1")
+			(value "PTC 0.5A")
+			(footprint "loopctl:F1_PTC_radial_P5.08")
+			(fields
+				(field
+					(name "Footprint") "loopctl:F1_PTC_radial_P5.08")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "F1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "a1d00687-1c71-45e0-8fa9-bd49f9116dc2")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J1")
+			(value "ESP32-DevKitC-32UE")
+			(footprint "loopctl:J1_DevKitC_2x19_W25.4")
+			(fields
+				(field
+					(name "Footprint") "loopctl:J1_DevKitC_2x19_W25.4")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "J1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "e60571f1-dd2f-45af-842e-bc2bc7c07b2b")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "8")
+						)
+						(pin
+							(num "9")
+						)
+						(pin
+							(num "10")
+						)
+						(pin
+							(num "11")
+						)
+						(pin
+							(num "12")
+						)
+						(pin
+							(num "13")
+						)
+						(pin
+							(num "14")
+						)
+						(pin
+							(num "15")
+						)
+						(pin
+							(num "16")
+						)
+						(pin
+							(num "17")
+						)
+						(pin
+							(num "18")
+						)
+						(pin
+							(num "19")
+						)
+						(pin
+							(num "20")
+						)
+						(pin
+							(num "21")
+						)
+						(pin
+							(num "22")
+						)
+						(pin
+							(num "23")
+						)
+						(pin
+							(num "24")
+						)
+						(pin
+							(num "25")
+						)
+						(pin
+							(num "26")
+						)
+						(pin
+							(num "27")
+						)
+						(pin
+							(num "28")
+						)
+						(pin
+							(num "29")
+						)
+						(pin
+							(num "30")
+						)
+						(pin
+							(num "31")
+						)
+						(pin
+							(num "32")
+						)
+						(pin
+							(num "33")
+						)
+						(pin
+							(num "34")
+						)
+						(pin
+							(num "35")
+						)
+						(pin
+							(num "36")
+						)
+						(pin
+							(num "37")
+						)
+						(pin
+							(num "38")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J4")
+			(value "harness")
+			(footprint "loopctl:J4_PinHeader_1x7")
+			(fields
+				(field
+					(name "Footprint") "loopctl:J4_PinHeader_1x7")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "J4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "d1788d0e-affc-42f4-97c6-4ecc9402f13a")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J5")
+			(value "REMOTE RETURN")
+			(footprint "loopctl:J5_PinHeader_1x2")
+			(fields
+				(field
+					(name "Footprint") "loopctl:J5_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "J5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "a2469b72-c1a7-4f27-998d-0d6136bfc7a9")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J6")
+			(value "REMOTE SENSE")
+			(footprint "loopctl:J6_PinHeader_1x2")
+			(fields
+				(field
+					(name "Footprint") "loopctl:J6_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "J6_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "2635f98f-b712-4048-bc60-a579e4c10d32")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J7")
+			(value "STATUS LED")
+			(footprint "loopctl:J7_PinHeader_1x2")
+			(fields
+				(field
+					(name "Footprint") "loopctl:J7_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "J7_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "52f53fa3-0f8c-4f4b-bc31-4e250caaac36")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "JP1")
+			(value "RUN / USB")
+			(footprint "loopctl:JP1_PinHeader_1x2")
+			(fields
+				(field
+					(name "Footprint") "loopctl:JP1_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "JP1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "d86c90a3-10d7-4202-8e2f-fed00bf17181")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "L1")
+			(value "18uH TCK-046")
+			(footprint "loopctl:L1_TCK-046")
+			(fields
+				(field
+					(name "Footprint") "loopctl:L1_TCK-046")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "L1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "441d35e1-e804-4d43-b241-9dd1017add54")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "L2")
+			(value "3.3uH TCK-044")
+			(footprint "loopctl:L2_TCK-044")
+			(fields
+				(field
+					(name "Footprint") "loopctl:L2_TCK-044")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "L2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "806980b1-0e4a-4cf0-bc82-87fe76c125d3")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R1")
+			(value "220")
+			(footprint "loopctl:R1_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R1_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "2b0570fd-c68d-42dd-8cf1-a53325a6fd8a")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R2")
+			(value "220")
+			(footprint "loopctl:R2_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R2_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "513434d4-e4ac-4925-9c0c-cbe2de4b881a")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R3")
+			(value "220")
+			(footprint "loopctl:R3_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R3_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R3_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "47fb4c45-3478-4c88-840b-5c8adda66c2b")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R4")
+			(value "220")
+			(footprint "loopctl:R4_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R4_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "7b0ab682-ec1a-4e10-b8e1-3bc51ccd2fda")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R5")
+			(value "1k")
+			(footprint "loopctl:R5_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R5_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "f1bcd9f3-417a-481a-85a8-63527219db87")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R6")
+			(value "1k")
+			(footprint "loopctl:R6_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R6_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R6_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "bc18db61-97c4-4495-991b-500617dc8719")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R7")
+			(value "1k")
+			(footprint "loopctl:R7_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R7_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R7_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "eb82df0e-18ee-46ca-8c3d-936ba3c1e56c")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R8")
+			(value "1k")
+			(footprint "loopctl:R8_R_axial_7.62_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R8_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R8_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "a81da93f-f117-48d2-88ba-b11bd8330db4")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R9")
+			(value "47k")
+			(footprint "loopctl:R9_R_1206_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R9_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R9_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "56d3db6e-0853-49f6-b959-0a222f86c95a")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R10")
+			(value "47k")
+			(footprint "loopctl:R10_R_1206_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R10_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R10_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "2481b508-c4bb-4795-a1d0-47042b932a11")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R11")
+			(value "47k")
+			(footprint "loopctl:R11_R_1206_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R11_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R11_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "389bd1bf-3dd7-481c-a2c7-0e87ad637e1b")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R12")
+			(value "47k")
+			(footprint "loopctl:R12_R_1206_vertical")
+			(fields
+				(field
+					(name "Footprint") "loopctl:R12_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "R12_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "beac3deb-9052-48df-8a9d-3c8ec114e54e")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "TP1")
+			(value "P13V8")
+			(footprint "loopctl:TP1_TestPoint")
+			(fields
+				(field
+					(name "Footprint") "loopctl:TP1_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "TP1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "7835d3a8-f6d8-421c-8e7f-82a1dbe309b3")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "TP2")
+			(value "5V")
+			(footprint "loopctl:TP2_TestPoint")
+			(fields
+				(field
+					(name "Footprint") "loopctl:TP2_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "TP2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "3d190035-bbac-46ae-a254-ed198e3b10f7")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "TP3")
+			(value "3V3")
+			(footprint "loopctl:TP3_TestPoint")
+			(fields
+				(field
+					(name "Footprint") "loopctl:TP3_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "TP3_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "8095244b-3cff-472c-8008-c6c933fbfe2f")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "TP4")
+			(value "GND")
+			(footprint "loopctl:TP4_TestPoint")
+			(fields
+				(field
+					(name "Footprint") "loopctl:TP4_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "TP4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "6cdb9f31-a33e-4463-a3c9-52335a698dd7")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "TP5")
+			(value "CB0V")
+			(footprint "loopctl:TP5_TestPoint")
+			(fields
+				(field
+					(name "Footprint") "loopctl:TP5_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "TP5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "25e9ae12-2aa3-43b0-9dcc-07bef550b584")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U1")
+			(value "AQY212EH")
+			(footprint "loopctl:U1_DIP-4_W7.62_rot")
+			(fields
+				(field
+					(name "Footprint") "loopctl:U1_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "U1_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "9cc2c70d-2502-4d79-97a2-7d5573b356b7")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U2")
+			(value "AQY212EH")
+			(footprint "loopctl:U2_DIP-4_W7.62_rot")
+			(fields
+				(field
+					(name "Footprint") "loopctl:U2_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "U2_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "c6c4db2e-5b41-49c9-88e2-5aa780462375")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U3")
+			(value "AQY212EH")
+			(footprint "loopctl:U3_DIP-4_W7.62_rot")
+			(fields
+				(field
+					(name "Footprint") "loopctl:U3_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "U3_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "0d9fa1ff-8e4d-496f-af9c-f78c1a440f58")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U4")
+			(value "AQY212EH")
+			(footprint "loopctl:U4_DIP-4_W7.62_rot")
+			(fields
+				(field
+					(name "Footprint") "loopctl:U4_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "U4_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "bdc13921-f4c7-4b59-a52b-9b7361b1ad14")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U5")
+			(value "TMR 3-1211")
+			(footprint "loopctl:U5_SIP-8_TMR3")
+			(fields
+				(field
+					(name "Footprint") "loopctl:U5_SIP-8_TMR3")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "LoopCTL")
+				(part "U5_Circuit")
+				(description "")
+			)
+			(property
+				(name "Sheetname")
+				(value "loopctl")
+			)
+			(property
+				(name "Sheetfile")
+				(value "loopctl.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "161e16f6-0671-4316-98de-4ae75d955907")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "8")
+						)
+					)
+				)
+			)
+		)
+	)
+	(groups)
+	(variants)
+	(libparts
+		(libpart
+			(lib "LoopCTL")
+			(part "C1_Circuit")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "2.2uF 25V X7R 1206")
+				(field
+					(name "Footprint") "loopctl:C1_C_1206")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "C2_Circuit")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "100uF 25V")
+				(field
+					(name "Footprint") "loopctl:C2_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "+")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "-")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "C3_Circuit")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "100uF 10V")
+				(field
+					(name "Footprint") "loopctl:C3_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "+")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "-")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "C4_Circuit")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "100nF")
+				(field
+					(name "Footprint") "loopctl:C4_C_disc_P5.08")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "C5_Circuit")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "220uF 10V")
+				(field
+					(name "Footprint") "loopctl:C5_CP_radial_D6.3_P2.5")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "+")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "-")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "D1_Circuit")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "LED 3mm")
+				(field
+					(name "Footprint") "loopctl:D1_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "K")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "D2_Circuit")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "LED 3mm")
+				(field
+					(name "Footprint") "loopctl:D2_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "K")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "D3_Circuit")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "LED 3mm")
+				(field
+					(name "Footprint") "loopctl:D3_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "K")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "D4_Circuit")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "LED 3mm")
+				(field
+					(name "Footprint") "loopctl:D4_LED_3mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "K")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "D5_Circuit")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "1N5819")
+				(field
+					(name "Footprint") "loopctl:D5_D_DO-41_P10.16")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "K")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "A")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "F1_Circuit")
+			(fields
+				(field
+					(name "Reference") "F")
+				(field
+					(name "Value") "PTC 0.5A")
+				(field
+					(name "Footprint") "loopctl:F1_PTC_radial_P5.08")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "J1_Circuit")
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "ESP32-DevKitC-32UE")
+				(field
+					(name "Footprint") "loopctl:J1_DevKitC_2x19_W25.4")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "3V3")
+					(type "power_out")
+				)
+				(pin
+					(num "2")
+					(name "EN")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "VP")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "VN")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "IO34")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "IO35")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "IO32")
+					(type "passive")
+				)
+				(pin
+					(num "8")
+					(name "IO33")
+					(type "passive")
+				)
+				(pin
+					(num "9")
+					(name "IO25")
+					(type "passive")
+				)
+				(pin
+					(num "10")
+					(name "IO26")
+					(type "passive")
+				)
+				(pin
+					(num "11")
+					(name "IO27")
+					(type "passive")
+				)
+				(pin
+					(num "12")
+					(name "IO14")
+					(type "passive")
+				)
+				(pin
+					(num "13")
+					(name "IO12")
+					(type "passive")
+				)
+				(pin
+					(num "14")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "15")
+					(name "IO13")
+					(type "passive")
+				)
+				(pin
+					(num "16")
+					(name "D2")
+					(type "passive")
+				)
+				(pin
+					(num "17")
+					(name "D3")
+					(type "passive")
+				)
+				(pin
+					(num "18")
+					(name "CMD")
+					(type "passive")
+				)
+				(pin
+					(num "19")
+					(name "5V")
+					(type "power_in")
+				)
+				(pin
+					(num "20")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "21")
+					(name "IO23")
+					(type "input")
+				)
+				(pin
+					(num "22")
+					(name "IO22")
+					(type "passive")
+				)
+				(pin
+					(num "23")
+					(name "TX")
+					(type "passive")
+				)
+				(pin
+					(num "24")
+					(name "RX")
+					(type "passive")
+				)
+				(pin
+					(num "25")
+					(name "IO21")
+					(type "output")
+				)
+				(pin
+					(num "26")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "27")
+					(name "IO19")
+					(type "output")
+				)
+				(pin
+					(num "28")
+					(name "IO18")
+					(type "output")
+				)
+				(pin
+					(num "29")
+					(name "IO5")
+					(type "passive")
+				)
+				(pin
+					(num "30")
+					(name "IO17")
+					(type "output")
+				)
+				(pin
+					(num "31")
+					(name "IO16")
+					(type "output")
+				)
+				(pin
+					(num "32")
+					(name "IO4")
+					(type "passive")
+				)
+				(pin
+					(num "33")
+					(name "IO0")
+					(type "passive")
+				)
+				(pin
+					(num "34")
+					(name "IO2")
+					(type "passive")
+				)
+				(pin
+					(num "35")
+					(name "IO15")
+					(type "passive")
+				)
+				(pin
+					(num "36")
+					(name "D1")
+					(type "passive")
+				)
+				(pin
+					(num "37")
+					(name "D0")
+					(type "passive")
+				)
+				(pin
+					(num "38")
+					(name "CLK")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "J4_Circuit")
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "harness")
+				(field
+					(name "Footprint") "loopctl:J4_PinHeader_1x7")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "+13V8")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "0V")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "J102-1_A+B")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "J102-2_B")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "J102-3_A")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "J102-4_VERT")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "J102-6_0V")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "J5_Circuit")
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "REMOTE RETURN")
+				(field
+					(name "Footprint") "loopctl:J5_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "REMOTE_COM")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "CB0V")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "J6_Circuit")
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "REMOTE SENSE")
+				(field
+					(name "Footprint") "loopctl:J6_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "REMOTE_SENSE")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "GND")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "J7_Circuit")
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "STATUS LED")
+				(field
+					(name "Footprint") "loopctl:J7_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "STATUS_GPIO")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "GND")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "JP1_Circuit")
+			(fields
+				(field
+					(name "Reference") "JP")
+				(field
+					(name "Value") "RUN / USB")
+				(field
+					(name "Footprint") "loopctl:JP1_PinHeader_1x2")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "L1_Circuit")
+			(fields
+				(field
+					(name "Reference") "L")
+				(field
+					(name "Value") "18uH TCK-046")
+				(field
+					(name "Footprint") "loopctl:L1_TCK-046")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "L2_Circuit")
+			(fields
+				(field
+					(name "Reference") "L")
+				(field
+					(name "Value") "3.3uH TCK-044")
+				(field
+					(name "Footprint") "loopctl:L2_TCK-044")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R10_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "47k")
+				(field
+					(name "Footprint") "loopctl:R10_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R11_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "47k")
+				(field
+					(name "Footprint") "loopctl:R11_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R12_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "47k")
+				(field
+					(name "Footprint") "loopctl:R12_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R1_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "220")
+				(field
+					(name "Footprint") "loopctl:R1_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R2_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "220")
+				(field
+					(name "Footprint") "loopctl:R2_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R3_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "220")
+				(field
+					(name "Footprint") "loopctl:R3_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R4_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "220")
+				(field
+					(name "Footprint") "loopctl:R4_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R5_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "1k")
+				(field
+					(name "Footprint") "loopctl:R5_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R6_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "1k")
+				(field
+					(name "Footprint") "loopctl:R6_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R7_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "1k")
+				(field
+					(name "Footprint") "loopctl:R7_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R8_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "1k")
+				(field
+					(name "Footprint") "loopctl:R8_R_axial_7.62_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "R9_Circuit")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "47k")
+				(field
+					(name "Footprint") "loopctl:R9_R_1206_vertical")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "TP1_Circuit")
+			(fields
+				(field
+					(name "Reference") "TP")
+				(field
+					(name "Value") "P13V8")
+				(field
+					(name "Footprint") "loopctl:TP1_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "TP2_Circuit")
+			(fields
+				(field
+					(name "Reference") "TP")
+				(field
+					(name "Value") "5V")
+				(field
+					(name "Footprint") "loopctl:TP2_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "TP3_Circuit")
+			(fields
+				(field
+					(name "Reference") "TP")
+				(field
+					(name "Value") "3V3")
+				(field
+					(name "Footprint") "loopctl:TP3_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "TP4_Circuit")
+			(fields
+				(field
+					(name "Reference") "TP")
+				(field
+					(name "Value") "GND")
+				(field
+					(name "Footprint") "loopctl:TP4_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "TP5_Circuit")
+			(fields
+				(field
+					(name "Reference") "TP")
+				(field
+					(name "Value") "CB0V")
+				(field
+					(name "Footprint") "loopctl:TP5_TestPoint")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "U1_Circuit")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "AQY212EH")
+				(field
+					(name "Footprint") "loopctl:U1_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "LED_A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "LED_K")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "CONTACT")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "CONTACT")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "U2_Circuit")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "AQY212EH")
+				(field
+					(name "Footprint") "loopctl:U2_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "LED_A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "LED_K")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "CONTACT")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "CONTACT")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "U3_Circuit")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "AQY212EH")
+				(field
+					(name "Footprint") "loopctl:U3_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "LED_A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "LED_K")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "CONTACT")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "CONTACT")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "U4_Circuit")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "AQY212EH")
+				(field
+					(name "Footprint") "loopctl:U4_DIP-4_W7.62_rot")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "LED_A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "LED_K")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "CONTACT")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "CONTACT")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "LoopCTL")
+			(part "U5_Circuit")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "TMR 3-1211")
+				(field
+					(name "Footprint") "loopctl:U5_SIP-8_TMR3")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "-VIN")
+					(type "power_in")
+				)
+				(pin
+					(num "2")
+					(name "+VIN")
+					(type "power_in")
+				)
+				(pin
+					(num "3")
+					(name "REMOTE")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "NC")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "+VOUT")
+					(type "power_out")
+				)
+				(pin
+					(num "7")
+					(name "-VOUT")
+					(type "power_out")
+				)
+				(pin
+					(num "8")
+					(name "NC")
+					(type "passive")
+				)
+			)
+		)
+	)
+	(libraries
+		(library
+			(logical "LoopCTL")
+			(uri "${KIPRJMOD}/loopctl.kicad_sym")
+		)
+	)
+	(nets
+		(net
+			(code "1")
+			(name "3V3")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "1")
+				(pinfunction "3V3_1")
+				(pintype "power_out")
+			)
+			(node
+				(ref "TP3")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "2")
+			(name "5V")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "19")
+				(pinfunction "5V_19")
+				(pintype "power_in")
+			)
+			(node
+				(ref "JP1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "TP2")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "3")
+			(name "ANODE_A")
+			(class "Default")
+			(node
+				(ref "R2")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "1")
+				(pinfunction "LED_A_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "4")
+			(name "ANODE_AB")
+			(class "Default")
+			(node
+				(ref "R4")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "1")
+				(pinfunction "LED_A_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "5")
+			(name "ANODE_B")
+			(class "Default")
+			(node
+				(ref "R3")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "1")
+				(pinfunction "LED_A_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "6")
+			(name "ANODE_V")
+			(class "Default")
+			(node
+				(ref "R1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "1")
+				(pinfunction "LED_A_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "7")
+			(name "CB0V")
+			(class "Default")
+			(node
+				(ref "C1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C2")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J4")
+				(pin "2")
+				(pinfunction "0V_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J4")
+				(pin "7")
+				(pinfunction "J102-6_0V_7")
+				(pintype "passive")
+			)
+			(node
+				(ref "J5")
+				(pin "2")
+				(pinfunction "CB0V_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "TP5")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U5")
+				(pin "1")
+				(pinfunction "-VIN_1")
+				(pintype "power_in")
+			)
+		)
+		(net
+			(code "8")
+			(name "GND")
+			(class "Default")
+			(node
+				(ref "C3")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C4")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C5")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "D1")
+				(pin "2")
+				(pinfunction "K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "D2")
+				(pin "2")
+				(pinfunction "K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "D3")
+				(pin "2")
+				(pinfunction "K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "D4")
+				(pin "2")
+				(pinfunction "K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "14")
+				(pinfunction "GND_14")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "20")
+				(pinfunction "GND_20")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "26")
+				(pinfunction "GND_26")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J6")
+				(pin "2")
+				(pinfunction "GND_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J7")
+				(pin "2")
+				(pinfunction "GND_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R10")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R11")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R12")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R9")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "TP4")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "2")
+				(pinfunction "LED_K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "2")
+				(pinfunction "LED_K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "2")
+				(pinfunction "LED_K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "2")
+				(pinfunction "LED_K_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U5")
+				(pin "7")
+				(pinfunction "-VOUT_7")
+				(pintype "power_out")
+			)
+		)
+		(net
+			(code "9")
+			(name "IO_A")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "30")
+				(pinfunction "IO17_30")
+				(pintype "output")
+			)
+			(node
+				(ref "R10")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R2")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R6")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "10")
+			(name "IO_AB")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "27")
+				(pinfunction "IO19_27")
+				(pintype "output")
+			)
+			(node
+				(ref "R12")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R4")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R8")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "11")
+			(name "IO_B")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "28")
+				(pinfunction "IO18_28")
+				(pintype "output")
+			)
+			(node
+				(ref "R11")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R3")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R7")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "12")
+			(name "IO_V")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "31")
+				(pinfunction "IO16_31")
+				(pintype "output")
+			)
+			(node
+				(ref "R1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R5")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R9")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "13")
+			(name "J102_1")
+			(class "Default")
+			(node
+				(ref "J4")
+				(pin "3")
+				(pinfunction "J102-1_A+B_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "4")
+				(pinfunction "CONTACT_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "14")
+			(name "J102_2")
+			(class "Default")
+			(node
+				(ref "J4")
+				(pin "4")
+				(pinfunction "J102-2_B_4")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "4")
+				(pinfunction "CONTACT_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "15")
+			(name "J102_3")
+			(class "Default")
+			(node
+				(ref "J4")
+				(pin "5")
+				(pinfunction "J102-3_A_5")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "4")
+				(pinfunction "CONTACT_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "16")
+			(name "J102_4")
+			(class "Default")
+			(node
+				(ref "J4")
+				(pin "6")
+				(pinfunction "J102-4_VERT_6")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "4")
+				(pinfunction "CONTACT_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "17")
+			(name "LEDA_A")
+			(class "Default")
+			(node
+				(ref "D2")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R6")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "18")
+			(name "LEDA_AB")
+			(class "Default")
+			(node
+				(ref "D4")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R8")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "19")
+			(name "LEDA_B")
+			(class "Default")
+			(node
+				(ref "D3")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R7")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "20")
+			(name "LEDA_V")
+			(class "Default")
+			(node
+				(ref "D1")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R5")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "21")
+			(name "P13V8")
+			(class "Default")
+			(node
+				(ref "F1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "J4")
+				(pin "1")
+				(pinfunction "+13V8_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "TP1")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "22")
+			(name "P_D")
+			(class "Default")
+			(node
+				(ref "C1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "C2")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "D5")
+				(pin "1")
+				(pinfunction "K_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "L1")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "23")
+			(name "P_F")
+			(class "Default")
+			(node
+				(ref "D5")
+				(pin "2")
+				(pinfunction "A_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "F1")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "24")
+			(name "REMOTE_COM")
+			(class "Default")
+			(node
+				(ref "J5")
+				(pin "1")
+				(pinfunction "REMOTE_COM_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "3")
+				(pinfunction "CONTACT_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "3")
+				(pinfunction "CONTACT_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "3")
+				(pinfunction "CONTACT_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "3")
+				(pinfunction "CONTACT_3")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "25")
+			(name "REMOTE_SENSE")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "21")
+				(pinfunction "IO23_21")
+				(pintype "input")
+			)
+			(node
+				(ref "J6")
+				(pin "1")
+				(pinfunction "REMOTE_SENSE_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "26")
+			(name "STATUS_GPIO")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "25")
+				(pinfunction "IO21_25")
+				(pintype "output")
+			)
+			(node
+				(ref "J7")
+				(pin "1")
+				(pinfunction "STATUS_GPIO_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "27")
+			(name "VIN_F")
+			(class "Default")
+			(node
+				(ref "L1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U5")
+				(pin "2")
+				(pinfunction "+VIN_2")
+				(pintype "power_in")
+			)
+		)
+		(net
+			(code "28")
+			(name "VOUT")
+			(class "Default")
+			(node
+				(ref "L2")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U5")
+				(pin "6")
+				(pinfunction "+VOUT_6")
+				(pintype "power_out")
+			)
+		)
+		(net
+			(code "29")
+			(name "VOUT_F")
+			(class "Default")
+			(node
+				(ref "C3")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "C4")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "C5")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "L2")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "30")
+			(name "unconnected-(J1-CLK-Pad38)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "38")
+				(pinfunction "CLK_38")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "31")
+			(name "unconnected-(J1-CMD-Pad18)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "18")
+				(pinfunction "CMD_18")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "32")
+			(name "unconnected-(J1-D0-Pad37)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "37")
+				(pinfunction "D0_37")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "33")
+			(name "unconnected-(J1-D1-Pad36)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "36")
+				(pinfunction "D1_36")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "34")
+			(name "unconnected-(J1-D2-Pad16)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "16")
+				(pinfunction "D2_16")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "35")
+			(name "unconnected-(J1-D3-Pad17)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "17")
+				(pinfunction "D3_17")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "36")
+			(name "unconnected-(J1-EN-Pad2)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "2")
+				(pinfunction "EN_2")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "37")
+			(name "unconnected-(J1-IO0-Pad33)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "33")
+				(pinfunction "IO0_33")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "38")
+			(name "unconnected-(J1-IO2-Pad34)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "34")
+				(pinfunction "IO2_34")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "39")
+			(name "unconnected-(J1-IO4-Pad32)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "32")
+				(pinfunction "IO4_32")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "40")
+			(name "unconnected-(J1-IO5-Pad29)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "29")
+				(pinfunction "IO5_29")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "41")
+			(name "unconnected-(J1-IO12-Pad13)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "13")
+				(pinfunction "IO12_13")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "42")
+			(name "unconnected-(J1-IO13-Pad15)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "15")
+				(pinfunction "IO13_15")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "43")
+			(name "unconnected-(J1-IO14-Pad12)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "12")
+				(pinfunction "IO14_12")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "44")
+			(name "unconnected-(J1-IO15-Pad35)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "35")
+				(pinfunction "IO15_35")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "45")
+			(name "unconnected-(J1-IO22-Pad22)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "22")
+				(pinfunction "IO22_22")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "46")
+			(name "unconnected-(J1-IO25-Pad9)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "9")
+				(pinfunction "IO25_9")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "47")
+			(name "unconnected-(J1-IO26-Pad10)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "10")
+				(pinfunction "IO26_10")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "48")
+			(name "unconnected-(J1-IO27-Pad11)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "11")
+				(pinfunction "IO27_11")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "49")
+			(name "unconnected-(J1-IO32-Pad7)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "7")
+				(pinfunction "IO32_7")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "50")
+			(name "unconnected-(J1-IO33-Pad8)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "8")
+				(pinfunction "IO33_8")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "51")
+			(name "unconnected-(J1-IO34-Pad5)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "5")
+				(pinfunction "IO34_5")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "52")
+			(name "unconnected-(J1-IO35-Pad6)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "6")
+				(pinfunction "IO35_6")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "53")
+			(name "unconnected-(J1-RX-Pad24)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "24")
+				(pinfunction "RX_24")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "54")
+			(name "unconnected-(J1-TX-Pad23)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "23")
+				(pinfunction "TX_23")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "55")
+			(name "unconnected-(J1-VN-Pad4)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "4")
+				(pinfunction "VN_4")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "56")
+			(name "unconnected-(J1-VP-Pad3)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "3")
+				(pinfunction "VP_3")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "57")
+			(name "unconnected-(U5-NC-Pad5)")
+			(class "Default")
+			(node
+				(ref "U5")
+				(pin "5")
+				(pinfunction "NC_5")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "58")
+			(name "unconnected-(U5-NC-Pad8)")
+			(class "Default")
+			(node
+				(ref "U5")
+				(pin "8")
+				(pinfunction "NC_8")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "59")
+			(name "unconnected-(U5-REMOTE-Pad3)")
+			(class "Default")
+			(node
+				(ref "U5")
+				(pin "3")
+				(pinfunction "REMOTE_3")
+				(pintype "passive+no_connect")
+			)
+		)
+	)
+)
