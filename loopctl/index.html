@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LoopCTL v3.1.2 — Wi-Fi mode control for the LZ1AQ AAA-1C loop · K2AAM</title>
+<title>LoopCTL v3.1.3 — Wi-Fi mode control for the LZ1AQ AAA-1C loop · K2AAM</title>
 <meta name="description" content="LoopCTL: an isolated, Wi-Fi controlled mode interface for the LZ1AQ AAA-1C receiving loop, driven from OpenWebRX+. Keeps the original switches with a physical LOCAL/REMOTE selector.">
 <style>
 :root{
@@ -54,6 +54,7 @@ p{margin:10px 0}
 figure{margin:22px 0 0}
 figure img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:#0e0d0b}
 figcaption{font-size:14px;color:var(--dim);margin-top:8px}
+figure.narrow{max-width:480px}
 .diagram{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
 .diagram svg{display:block;min-width:640px;width:100%;height:auto}
 table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
@@ -83,11 +84,12 @@ footer{padding:34px 0 50px;color:var(--dim);font-size:14px}
 <header class="hero">
   <div class="wrap">
     <div class="call">K2AAM · openwebrx-k2aam · contrib/loop</div>
-    <h1>LoopCTL<span class="v">v3.1.2</span></h1>
+    <h1>LoopCTL<span class="v">v3.1.3</span></h1>
     <p class="lede">An isolated Wi-Fi mode controller for the <strong>LZ1AQ AAA-1C</strong> active receiving loop. Listeners pick Vert, Loop A, Loop B or A+B right from the OpenWebRX+ receiver page. The original front-panel switches still work through a physical LOCAL/REMOTE selector.</p>
     <div class="status"><i></i> PROTOTYPE DESIGN · NOT YET BUILT OR RF TESTED</div>
     <div class="btns">
-      <a class="btn primary" href="files/LoopCTL_v3.1.2_Prototype_Kit.zip">Download kit (.zip, 1.4 MB)</a>
+      <a class="btn primary" href="files/LoopCTL_v3.1.3_Prototype_Kit.zip">Download kit (.zip, 1.5 MB)</a>
+      <a class="btn" href="files/LoopCTL_v3.1.3_Complete_BOM.xlsx">BOM workbook (.xlsx)</a>
       <a class="btn" href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop/v3.1">Source on GitHub</a>
       <a class="btn" href="files/loopctl_schematic.pdf">Schematic (PDF)</a>
       <a class="btn" href="files/LoopCTL_v3.1.1_1to1_Fit_Check.pdf">1:1 fit check (PDF)</a>
@@ -190,7 +192,10 @@ footer{padding:34px 0 50px;color:var(--dim);font-size:14px}
         <tr><td>F1, D5</td><td>0.5 A PTC, 1N5819</td><td>Protects the controller and guards against reverse polarity</td></tr>
       </tbody>
     </table></div>
-    <p>DigiKey BOMs, ordering notes, the OpenSCAD enclosure (base, lid, service cover, fit coupon) and review-only Gerbers are all <a href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop/v3.1">in the repo</a>.</p>
+    <h3>Enclosure</h3>
+    <figure class="narrow"><img src="img/lid.png" alt="Engraved lid: LZ1AQ Loop Controller and K2AAM centered, switch labels SW4, S1, S2, S3 with LOCAL/REMOTE, VERT/LOOP, B/A and A+B/B, status and loop-mode light pipes, and the USB service hatch." loading="lazy" width="605" height="648"><figcaption>Main lid, rendered from the v3.1.3 STL. Lettering is engraved 0.6 mm deep, and the opening at the rear is the USB/JP1 service hatch. The 44 mm tall base, service cover and fit coupon are unchanged from v3.1.</figcaption></figure>
+    <h3>Ordering</h3>
+    <p>The <a href="files/LoopCTL_v3.1.3_Complete_BOM.xlsx">BOM workbook</a> has two tabs. <b>DigiKey Import</b> has 33 lines for one complete unit: map column A to the part number and B to quantity, and delete the two optional switch lines if you're reusing the originals. <b>Build Checklist</b> covers local, reused and printed items. Every schematic reference is reconciled in <a href="https://github.com/K2AAM/openwebrx-k2aam/blob/loopctl/contrib/loop/v3.1/validation/BOM_quantity_audit.md">BOM_quantity_audit.md</a>. The OpenSCAD source, STLs and review-only Gerbers are <a href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop/v3.1">in the repo</a>.</p>
   </div>
 </section>
 
@@ -237,7 +242,7 @@ POST /mode?set=A|B|AB|vert
         <tr><td>Server tests against a fake controller</td><td class="ok">19 / 19 pass</td></tr>
         <tr><td>Host C++ test of the sketch with mocked Arduino I/O</td><td class="ok">Pass</td></tr>
         <tr><td>Plugin JavaScript syntax</td><td class="ok">Pass</td></tr>
-        <tr><td>Enclosure STL mesh checks</td><td class="ok">Manifold, one shell each</td></tr>
+        <tr><td>Enclosure STL mesh checks (including the new lid)</td><td class="ok">Manifold, one shell each</td></tr>
         <tr><td>Compile against the real Espressif Arduino core</td><td class="pend">Not yet</td></tr>
         <tr><td>Mechanical fit (1:1 print, real housings, DevKitC, USB plug)</td><td class="pend">Pending</td></tr>
         <tr><td>Bench power, switching and override tests</td><td class="pend">Pending</td></tr>
@@ -273,6 +278,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32 firmware/loopctl</pre>
     <div class="kicker">History</div>
     <h2>Versions</h2>
     <div class="timeline">
+      <div><b>v3.1.3</b> · Engraved lid ("LZ1AQ Loop Controller" / "K2AAM") and a consolidated, audited BOM workbook that replaces the three CSVs. Firmware 1.2.1 and step 1.5 carried forward.</div>
       <div><b>v3.1.2</b> · Firmware 1.2.1 (Wi-Fi TX power re-applied on connect, slower forced reconnect) and bring-up step 1.5. PCB unchanged.</div>
       <div><b>v3.1.1</b> · Mechanical fixes: J5 moved clear of J4, TP3 out from under the module, J7 out of the USB cable path. Adds the 1:1 fit-check PDF.</div>
       <div><b>v3.1</b> · New board revision: DevKitC-32UE, PhotoMOS outputs, TMR 3 with vendor filter, SW4 LOCAL/REMOTE selector, larger enclosure, firmware 1.2.</div>
