@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoopCTL v3.1.2 — Wi-Fi mode control for the LZ1AQ AAA-1C loop · K2AAM</title>
+<meta name="description" content="LoopCTL: an isolated, Wi-Fi controlled mode interface for the LZ1AQ AAA-1C receiving loop, driven from OpenWebRX+. Keeps the original switches with a physical LOCAL/REMOTE selector.">
+<style>
+:root{
+  --bg:#14120f; --panel:#1c1916; --panel2:#24201b; --line:#3a332b;
+  --text:#e9e1d4; --dim:#a89d8c; --amber:#ffb347; --amber2:#ff8f1f;
+  --green:#7fd18b; --red:#ff7a6b; --blue:#8ab8ff;
+  --mono:ui-monospace,"SFMono-Regular","JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--sans)}
+a{color:var(--amber)}
+a:hover{color:var(--amber2)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header.hero{border-bottom:1px solid var(--line);background:
+  radial-gradient(1200px 400px at 85% -10%,rgba(255,143,31,.16),transparent 60%),
+  linear-gradient(180deg,#1a1713,var(--bg))}
+.hero .wrap{padding-top:44px;padding-bottom:40px}
+.call{font:600 13px/1 var(--mono);letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+h1{font:700 clamp(36px,7vw,64px)/1.02 var(--sans);margin:14px 0 6px;letter-spacing:-.02em}
+h1 .v{font:500 .42em var(--mono);color:var(--amber);vertical-align:.55em;margin-left:.3em;letter-spacing:0}
+.lede{font-size:clamp(17px,2.3vw,20px);color:var(--text);max-width:44em;margin:10px 0 22px}
+.status{display:inline-flex;gap:10px;align-items:center;font:600 13px var(--mono);color:#1a1300;background:var(--amber);border-radius:4px;padding:6px 10px;margin-bottom:22px}
+.status i{width:8px;height:8px;border-radius:50%;background:#1a1300;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.status i{animation:none}}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-block;text-decoration:none;font:600 15px var(--sans);padding:11px 16px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1300}
+.btn:hover{border-color:var(--amber);color:var(--text)}
+.btn.primary:hover{background:var(--amber2);color:#1a1300}
+nav.toc{position:sticky;top:0;z-index:5;background:rgba(20,18,15,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:18px;overflow-x:auto;padding-top:10px;padding-bottom:10px;white-space:nowrap}
+nav.toc a{font:500 13px var(--mono);color:var(--dim);text-decoration:none;text-transform:uppercase;letter-spacing:.08em}
+nav.toc a:hover{color:var(--amber)}
+section{padding:52px 0;border-bottom:1px solid var(--line)}
+h2{font:700 28px/1.2 var(--sans);margin:0 0 6px;letter-spacing:-.01em}
+.kicker{font:600 12px var(--mono);color:var(--amber);letter-spacing:.16em;text-transform:uppercase;margin-bottom:6px}
+h3{font:650 18px var(--sans);margin:26px 0 8px}
+p{margin:10px 0}
+.dim{color:var(--dim)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px}
+.card h3{margin:0 0 6px;font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:15px}
+.card .tag{font:600 11px var(--mono);color:var(--amber);letter-spacing:.12em;text-transform:uppercase}
+figure{margin:22px 0 0}
+figure img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:#0e0d0b}
+figcaption{font-size:14px;color:var(--dim);margin-top:8px}
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+.diagram svg{display:block;min-width:640px;width:100%;height:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 12px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+td code,p code,li code{font:14px var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.tablewrap{overflow-x:auto}
+.ok{color:var(--green);font-weight:600}
+.pend{color:var(--amber);font-weight:600}
+.no{color:var(--red);font-weight:600}
+pre{background:#0e0d0b;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;font:14px/1.5 var(--mono);color:#e6dccb}
+ol.steps{padding-left:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:4px 0 12px 44px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:2px;width:30px;height:30px;border-radius:50%;border:1px solid var(--amber);color:var(--amber);font:600 14px/28px var(--mono);text-align:center}
+.warn{border-left:3px solid var(--amber);background:rgba(255,179,71,.07);padding:12px 14px;border-radius:0 6px 6px 0;margin:18px 0}
+.timeline{border-left:2px solid var(--line);margin:18px 0 0 6px;padding-left:20px}
+.timeline div{position:relative;margin-bottom:18px}
+.timeline div::before{content:"";position:absolute;left:-27px;top:7px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--amber)}
+.timeline b{font-family:var(--mono);color:var(--amber)}
+footer{padding:34px 0 50px;color:var(--dim);font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="call">K2AAM · openwebrx-k2aam · contrib/loop</div>
+    <h1>LoopCTL<span class="v">v3.1.2</span></h1>
+    <p class="lede">An isolated Wi-Fi mode controller for the <strong>LZ1AQ AAA-1C</strong> active receiving loop. Listeners pick Vert, Loop A, Loop B or A+B right from the OpenWebRX+ receiver page. The original front-panel switches still work through a physical LOCAL/REMOTE selector.</p>
+    <div class="status"><i></i> PROTOTYPE DESIGN · NOT YET BUILT OR RF TESTED</div>
+    <div class="btns">
+      <a class="btn primary" href="files/LoopCTL_v3.1.2_Prototype_Kit.zip">Download kit (.zip, 1.4 MB)</a>
+      <a class="btn" href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop/v3.1">Source on GitHub</a>
+      <a class="btn" href="files/loopctl_schematic.pdf">Schematic (PDF)</a>
+      <a class="btn" href="files/LoopCTL_v3.1.1_1to1_Fit_Check.pdf">1:1 fit check (PDF)</a>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap">
+    <a href="#overview">Overview</a><a href="#override">Override</a><a href="#hardware">Hardware</a>
+    <a href="#software">Software</a><a href="#status">Status</a><a href="#build">Build</a><a href="#history">History</a>
+  </div>
+</nav>
+
+<main>
+<section id="overview">
+  <div class="wrap">
+    <div class="kicker">Overview</div>
+    <h2>Remote antenna modes without giving up the knobs</h2>
+    <p class="dim">The AAA-1C selects its mode by pulling one of four J102 control lines low. LoopCTL does the same with solid-state PhotoMOS contacts on their own floating return. A panel switch decides whether that return or the original switches' return is connected, so the two can never fight.</p>
+    <div class="grid3">
+      <div class="card"><div class="tag">Isolation</div><h3>Two ground domains</h3><p>The ESP32 runs from a TMR 3-1211 isolated converter with Traco's Class B input filter. The station 0 V and ESP ground never meet on the board.</p></div>
+      <div class="card"><div class="tag">Outputs</div><h3>PhotoMOS, not optos</h3><p>Four AQY212EH relays switch in both directions with no polarity or saturation voltage to worry about. 47k pulldowns hold them off while the ESP32 boots.</p></div>
+      <div class="card"><div class="tag">Override</div><h3>LOCAL · OFF · REMOTE</h3><p>A DPDT center-off selector switches the return path on one pole and tells the firmware which way it's set on the other. In LOCAL, the original S1/S2/S3 work even with the ESP32 pulled.</p></div>
+      <div class="card"><div class="tag">Receiver</div><h3>OpenWebRX+ plugin</h3><p>A server-side proxy keeps the controller off the internet. Mode changes are broadcast to every listener, with Magic Key access, an admin lock and per-SDR visibility.</p></div>
+      <div class="card"><div class="tag">Firmware</div><h3>Boring on purpose</h3><p>Commands are idempotent and switching is break-before-make. The last mode is saved and restored after a power cycle. Writes are refused until an API token is set, and OTA is off by default.</p></div>
+      <div class="card"><div class="tag">Quiet</div><h3>No display</h3><p>A status LED and a web diagnostics page give feedback without adding another noise source next to a receiving antenna.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="override">
+  <div class="wrap">
+    <div class="kicker">How the override works</div>
+    <h2>One return path at a time</h2>
+    <p class="dim">The mode lines go to both the original switches and the PhotoMOS contacts. What changes is which <em>return</em> is grounded. SW4 pole A picks the return, and pole B separately tells GPIO23 when REMOTE is selected.</p>
+    <div class="diagram" role="img" aria-label="Override topology: J102 mode lines feed both the original switches and the PhotoMOS contacts; SW4 pole A connects either the original switch common or the PhotoMOS common to CB0V; SW4 pole B senses REMOTE on GPIO23.">
+<svg viewBox="0 0 900 360" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13">
+  <defs><marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="4" fill="#ffb347"/></marker></defs>
+  <rect x="20" y="30" width="150" height="190" rx="6" fill="#24201b" stroke="#3a332b"/>
+  <text x="95" y="54" fill="#e9e1d4" text-anchor="middle" font-weight="700">LZ1AQ J102</text>
+  <g fill="#a89d8c"><text x="36" y="88">1  A+B</text><text x="36" y="120">2  B</text><text x="36" y="152">3  A</text><text x="36" y="184">4  Vert</text><text x="36" y="210">6  0 V</text></g>
+  <g stroke="#ffb347" stroke-width="2" fill="none">
+    <path d="M170 84 H300"/><path d="M170 116 H300"/><path d="M170 148 H300"/><path d="M170 180 H300"/>
+    <path d="M300 84 H560"/><path d="M300 116 H560"/><path d="M300 148 H560"/><path d="M300 180 H560"/>
+  </g>
+  <g fill="#ffb347"><circle cx="300" cy="84" r="4"/><circle cx="300" cy="116" r="4"/><circle cx="300" cy="148" r="4"/><circle cx="300" cy="180" r="4"/></g>
+  <rect x="250" y="236" width="140" height="56" rx="6" fill="#24201b" stroke="#3a332b"/>
+  <text x="320" y="260" fill="#e9e1d4" text-anchor="middle" font-weight="700">S1 / S2 / S3</text>
+  <text x="320" y="278" fill="#a89d8c" text-anchor="middle">original switches</text>
+  <path d="M300 84 V236" stroke="#ffb347" stroke-width="2" stroke-dasharray="4 4"/>
+  <rect x="560" y="64" width="150" height="136" rx="6" fill="#24201b" stroke="#3a332b"/>
+  <text x="635" y="88" fill="#e9e1d4" text-anchor="middle" font-weight="700">U1–U4</text>
+  <text x="635" y="106" fill="#a89d8c" text-anchor="middle">AQY212EH</text>
+  <text x="635" y="124" fill="#a89d8c" text-anchor="middle">PhotoMOS</text>
+  <text x="635" y="184" fill="#8ab8ff" text-anchor="middle">◂ GPIO16–19</text>
+  <path d="M710 132 H780 V250" stroke="#7fd18b" stroke-width="2" fill="none"/>
+  <text x="790" y="200" fill="#7fd18b">REMOTE_COM</text>
+  <path d="M320 292 V320 H470" stroke="#e9e1d4" stroke-width="2" fill="none"/>
+  <text x="330" y="314" fill="#a89d8c">local common</text>
+  <rect x="470" y="236" width="230" height="100" rx="6" fill="#1c1916" stroke="#ffb347"/>
+  <text x="585" y="258" fill="#ffb347" text-anchor="middle" font-weight="700">SW4 pole A</text>
+  <text x="490" y="284" fill="#e9e1d4">LOCAL</text><text x="568" y="284" fill="#a89d8c">OFF</text><text x="626" y="284" fill="#e9e1d4">REMOTE</text>
+  <text x="585" y="320" fill="#a89d8c" text-anchor="middle">common → CB0V (J102-6)</text>
+  <path d="M780 250 V300 H700" stroke="#7fd18b" stroke-width="2" fill="none"/>
+  <path d="M170 210 H215 V345 H585 V336" stroke="#e9e1d4" stroke-width="2" fill="none" stroke-dasharray="2 4"/>
+  <text x="20" y="20" fill="#a89d8c">SW4 pole B (separate): REMOTE closes GPIO23 to ESP GND · LOCAL and OFF leave it open</text>
+</svg>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>SW4</th><th>Original switches</th><th>PhotoMOS return</th><th>GPIO23 sense</th><th>Antenna</th></tr></thead>
+      <tbody>
+        <tr><td><b>LOCAL</b></td><td>grounded, active</td><td>open</td><td>high</td><td>whatever S1/S2/S3 select</td></tr>
+        <tr><td><b>Center OFF</b></td><td>open</td><td>open</td><td>high</td><td>no line asserted (AAA-1C defaults to dipole)</td></tr>
+        <tr><td><b>REMOTE</b></td><td>open</td><td>grounded</td><td>low</td><td>last commanded mode, restored after a 50 ms debounce</td></tr>
+      </tbody>
+    </table></div>
+    <p class="dim">Center OFF is not antenna power off. The indicator LEDs show the <em>commanded</em> remote mode only; there's no RF relay readback.</p>
+  </div>
+</section>
+
+<section id="hardware">
+  <div class="wrap">
+    <div class="kicker">Hardware</div>
+    <h2>84 × 74 mm, two layers, through-hole friendly</h2>
+    <p class="dim">The carrier takes a socketed ESP32-DevKitC-32UE (WROOM-32UE with an external antenna through an SMA bulkhead). The isolation barrier runs across the middle of the board, between the PhotoMOS LED and contact sides.</p>
+    <figure><img src="img/pcb.png" alt="LoopCTL v3.1.1 PCB preview: DevKitC carrier at top right, TMR 3 converter and filter at left, four PhotoMOS relays across the isolation line, harness connector J4 at bottom right." loading="lazy" width="1320" height="1200"><figcaption>PCB preview (pre-fill trace view). Red is F.Cu and blue is B.Cu. The dashed line marks isolation, and orange outlines are mechanical planning allowances.</figcaption></figure>
+    <figure><a href="files/loopctl_schematic.pdf"><img src="img/schematic-1.png" alt="LoopCTL v3.1.1 schematic: isolated 13.8 V to 5 V power, DevKitC and harness connectors, four PhotoMOS channels for Vert, Loop A, Loop B and A+B." loading="lazy" width="2573" height="1819"></a><figcaption>Schematic, KiCad 10. Tap for the PDF.</figcaption></figure>
+    <h3>Key parts</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Ref</th><th>Part</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>U5</td><td>Traco TMR 3-1211</td><td>9–18 V in, isolated 5 V / 600 mA</td></tr>
+        <tr><td>L1, C1</td><td>TCK-046 18 µH, 2.2 µF X7R 1206</td><td>Traco's suggested Class B input filter for 12 V TMR 3 models</td></tr>
+        <tr><td>L2, C3–C5</td><td>TCK-044 3.3 µH, 100 µF, 100 nF, 220 µF</td><td>Output LC and bulk; C5 sits on the converter side of JP1</td></tr>
+        <tr><td>U1–U4</td><td>Panasonic AQY212EH</td><td>60 V / 550 mA PhotoMOS, about 9 mA LED drive through 220 Ω</td></tr>
+        <tr><td>J1</td><td>ESP32-DevKitC-32UE</td><td>GPIO16/17/18/19 outputs, GPIO23 sense, GPIO21 status (none are strapping pins)</td></tr>
+        <tr><td>JP1</td><td>RUN / USB jumper</td><td>Remove it to flash over USB with 13.8 V disconnected</td></tr>
+        <tr><td>SW4</td><td>C&amp;K 7203 DPDT ON-OFF-ON</td><td>Return-path selector plus REMOTE sense</td></tr>
+        <tr><td>F1, D5</td><td>0.5 A PTC, 1N5819</td><td>Protects the controller and guards against reverse polarity</td></tr>
+      </tbody>
+    </table></div>
+    <p>DigiKey BOMs, ordering notes, the OpenSCAD enclosure (base, lid, service cover, fit coupon) and review-only Gerbers are all <a href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop/v3.1">in the repo</a>.</p>
+  </div>
+</section>
+
+<section id="software">
+  <div class="wrap">
+    <div class="kicker">Software</div>
+    <h2>Firmware 1.2.1 and the OpenWebRX+ side</h2>
+    <div class="two">
+      <div>
+        <h3>Controller API</h3>
+<pre>GET  /mode      state + diagnostics (JSON)
+GET  /health    same, for monitoring
+GET  /          phone-sized service page
+POST /mode?set=A|B|AB|vert
+     header  X-Token: &lt;24+ char token&gt;</pre>
+        <p class="dim">Responses: 401 bad token, 409 physical LOCAL override, 429 cooldown (2 s), 400 unknown mode. Tokens never go in URLs, and there's no wildcard CORS. It's plain HTTP, so keep it on a trusted LAN.</p>
+      </div>
+      <div>
+        <h3>What's new in 1.2.1</h3>
+        <ul>
+          <li>Wi-Fi TX power is re-applied after every association, since some cores reset it inside <code>begin()</code>.</li>
+          <li>The forced <code>WiFi.reconnect()</code> now waits for 60 s offline (<code>WIFI_FORCE_RECONNECT_MS</code>), so it no longer cuts off the core's own auto-reconnect.</li>
+        </ul>
+        <h3>Server &amp; plugin</h3>
+        <ul>
+          <li><code>owrx/loop_control.py</code> handles <code>getloopmode</code>, <code>setloopmode</code> and <code>setlooplock</code>.</li>
+          <li>Requires the Magic Key by default. The admin lock can be set at runtime or made permanent in config.</li>
+          <li>Includes stale-state handling, a per-controller cache and per-SDR visibility.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="status">
+  <div class="wrap">
+    <div class="kicker">Validation</div>
+    <h2>What's been checked, and what hasn't</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Check</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>KiCad 10 ERC</td><td class="ok">0 errors, 0 warnings</td></tr>
+        <tr><td>KiCad 10 DRC + schematic/PCB parity</td><td class="ok">0 violations, 0 unconnected</td></tr>
+        <tr><td>Server tests against a fake controller</td><td class="ok">19 / 19 pass</td></tr>
+        <tr><td>Host C++ test of the sketch with mocked Arduino I/O</td><td class="ok">Pass</td></tr>
+        <tr><td>Plugin JavaScript syntax</td><td class="ok">Pass</td></tr>
+        <tr><td>Enclosure STL mesh checks</td><td class="ok">Manifold, one shell each</td></tr>
+        <tr><td>Compile against the real Espressif Arduino core</td><td class="pend">Not yet</td></tr>
+        <tr><td>Mechanical fit (1:1 print, real housings, DevKitC, USB plug)</td><td class="pend">Pending</td></tr>
+        <tr><td>Bench power, switching and override tests</td><td class="pend">Pending</td></tr>
+        <tr><td>RF noise performance</td><td class="pend">Pending</td></tr>
+        <tr><td>Manufacturing release</td><td class="no">Not authorized: Gerbers are for review only</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <div class="kicker">Build</div>
+    <h2>Getting from kit to antenna</h2>
+    <ol class="steps">
+      <li><b>Dry-fit first.</b> Print the <a href="files/LoopCTL_v3.1.1_1to1_Fit_Check.pdf">1:1 fit check</a> at 100% and measure the 50 mm bar. Place the real DevKitC, crimp housings and USB plug on it. See <a href="https://github.com/K2AAM/openwebrx-k2aam/blob/loopctl/contrib/loop/v3.1/docs/MECHANICAL_REVIEW.md">MECHANICAL_REVIEW.md</a>.</li>
+      <li><b>Wire the override.</b> Follow <a href="https://github.com/K2AAM/openwebrx-k2aam/blob/loopctl/contrib/loop/v3.1/docs/WIRING_AND_OVERRIDE.md">WIRING_AND_OVERRIDE.md</a>. Join both original switch returns on the switch side, never at J102.</li>
+      <li><b>Run the staged bring-up.</b> <a href="https://github.com/K2AAM/openwebrx-k2aam/blob/loopctl/contrib/loop/v3.1/docs/BRINGUP_AND_RF_TEST.md">BRINGUP_AND_RF_TEST.md</a> covers unpowered checks, the supply on a current-limited bench supply, switching into resistors, and the RF A/B comparison.</li>
+      <li><b>Configure &amp; flash.</b> Set the Wi-Fi details and a random 24+ character <code>API_TOKEN</code> in <code>config.h</code>. Board: <em>ESP32 Dev Module</em>. Remove JP1 and disconnect 13.8 V before connecting USB.</li>
+      <li><b>Hook up OpenWebRX+.</b> Copy the example config to <code>/etc/openwebrx/loop-controller.json</code>, add <code>loop_control.py</code> and the <code>k2aam_loop</code> plugin, and route the three message types in the WebSocket dispatcher.</li>
+    </ol>
+    <div class="warn"><b>New bring-up step 1.5, the floating-common check.</b> With the harness on the original switches and SW4 in REMOTE, step S1/S2/S3 through every position. Check each pair of J102 pins 1–4 (six pairs): none may show continuity. If any do, a remote command would assert a second line too.</div>
+<pre># software checks
+PYTHONPATH=server python3 -m unittest discover -s tests -v
+node --check server/htdocs/plugins/receiver/k2aam_loop/k2aam_loop.js
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/loopctl</pre>
+    <p class="dim">This is low-voltage receive equipment. Isolation here is for noise and ground-loop control, not mains safety. Never connect it to mains or a transmitter's RF output.</p>
+  </div>
+</section>
+
+<section id="history">
+  <div class="wrap">
+    <div class="kicker">History</div>
+    <h2>Versions</h2>
+    <div class="timeline">
+      <div><b>v3.1.2</b> · Firmware 1.2.1 (Wi-Fi TX power re-applied on connect, slower forced reconnect) and bring-up step 1.5. PCB unchanged.</div>
+      <div><b>v3.1.1</b> · Mechanical fixes: J5 moved clear of J4, TP3 out from under the module, J7 out of the USB cable path. Adds the 1:1 fit-check PDF.</div>
+      <div><b>v3.1</b> · New board revision: DevKitC-32UE, PhotoMOS outputs, TMR 3 with vendor filter, SW4 LOCAL/REMOTE selector, larger enclosure, firmware 1.2.</div>
+      <div><b>v3.0</b> · First built controller: ESP32-C3 SuperMini, four PC817 optos, TMR 1211. Its files are in <a href="https://github.com/K2AAM/openwebrx-k2aam/tree/loopctl/contrib/loop"><code>contrib/loop/</code></a> outside <code>v3.1/</code>. Don't mix v3.0 and v3.1 parts.</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    LoopCTL is part of <a href="https://github.com/K2AAM/openwebrx-k2aam">K2AAM/openwebrx-k2aam</a>, an OpenWebRX+ fork. LZ1AQ and AAA-1C are Chavdar Levkov's designs. LoopCTL is an independent add-on and isn't affiliated with him. 73 de K2AAM.
+  </div>
+</footer>
+</body>
+</html>
