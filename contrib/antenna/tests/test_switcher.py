@@ -116,5 +116,99 @@ class SwitcherTests(unittest.TestCase):
         self.assertIn('not running', self.set('Antenna C')['error'])
 
 
+class LabelSettingTests(SwitcherTests):
+    """Labels set in the SDR device settings (web admin) instead of the JSON file."""
+
+    def label(self, text):
+        self.source.props.addLayer(1, PropertyLayer(antenna_labels=text))
+
+    def test_labels_in_settings_enable_the_switcher_without_a_file(self):
+        self.label('Loop, Longwire, Dummy load')
+        state = self.get()
+        self.assertTrue(state['supported'])
+        self.assertEqual(state['antennas'], [
+            {'value': 'Antenna A', 'label': 'Loop'},
+            {'value': 'Antenna B', 'label': 'Longwire'},
+            {'value': 'Antenna C', 'label': 'Dummy load'}])
+        self.assertEqual(self.set('Antenna B')['selected'], 'Antenna B')
+
+    def test_an_empty_name_hides_that_port(self):
+        self.label('Loop,,Longwire')
+        state = self.get()
+        self.assertEqual([a['value'] for a in state['antennas']], ['Antenna A', 'Antenna C'])
+        self.assertIn('error', self.set('Antenna B'))
+
+    def test_settings_win_over_the_file_and_the_file_still_sets_access(self):
+        self.configure(access='key', ports=('A', 'B', 'C'))
+        self.label('Only this')
+        state = self.get()
+        self.assertEqual(state['antennas'], [{'value': 'Antenna A', 'label': 'Only this'}])
+        self.assertEqual(state['access'], 'key')
+
+    def test_blank_setting_falls_back_to_the_file(self):
+        self.configure(ports=('A', 'C'))
+        self.label('  ')
+        self.assertEqual([a['label'] for a in self.get()['antennas']], ['A port', 'C port'])
+
+    def test_labels_never_enable_another_driver(self):
+        self.source.driver = 'rtl_sdr'
+        self.label('Loop')
+        self.assertFalse(self.get()['supported'])
+
+    def test_label_parsing(self):
+        parse = switcher.labels_to_antennas
+        self.assertEqual(parse('A1'), [{'value': 'Antenna A', 'label': 'A1'}])
+        self.assertEqual(parse(',,'), [])
+        self.assertEqual(parse('x, y,'), parse('x,y'))
+        with self.assertRaises(ValueError): parse('a,b,c,d')
+        with self.assertRaises(ValueError): parse('x' * 81)
+
+
+class LabelFormTests(unittest.TestCase):
+    """The setting as the web admin form sees it, with the real form classes."""
+
+    @classmethod
+    def setUpClass(cls):
+        # the device form asks which decoders are installed, which needs the core config loaded
+        from owrx.config.core import CoreConfig
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        conf = Path(cls.tmp.name) / 'openwebrx.conf'
+        conf.write_text('[core]\ndata_directory = {0}\ntemporary_directory = {0}\n'.format(cls.tmp.name))
+        CoreConfig.load(conf)
+
+    def setUp(self):
+        from owrx.source.sdrplay import SdrplayDeviceDescription
+        self.description = SdrplayDeviceDescription()
+        self.input = [i for i in self.description.getDeviceInputs() if i.id == 'antenna_labels'][0]
+
+    def test_it_is_an_optional_device_setting_and_not_a_profile_setting(self):
+        self.assertIn('antenna_labels', self.description.getDeviceOptionalKeys())
+        self.assertNotIn('antenna_labels', self.description.getProfileOptionalKeys())
+        self.assertNotIn('antenna_labels', [i.id for i in self.description.getProfileInputs()])
+
+    def test_form_round_trip(self):
+        self.assertEqual(self.input.parse({'antenna_labels': [' Loop ,, Longwire ']}),
+                         {'antenna_labels': 'Loop ,, Longwire'})
+        html = self.input.render({'antenna_labels': 'Loop,,Longwire'}, {})
+        self.assertIn('value="Loop,,Longwire"', html)
+        self.assertIn('Antenna button labels', html)
+
+    def test_form_rejects_bad_values(self):
+        from owrx.form.error import ValidationError
+        for bad in ('a,b,c,d', ',,', 'x' * 81):
+            with self.assertRaises(ValidationError, msg=bad):
+                self.input.validate(self.input.parse({'antenna_labels': [bad]}))
+        self.input.validate(self.input.parse({'antenna_labels': ['Loop,,Longwire']}))
+
+    def test_the_driver_is_never_told_about_labels(self):
+        from owrx.source.sdrplay import SdrplaySource
+        source = SdrplaySource.__new__(SdrplaySource)
+        source.commandMapper = None
+        names = source.getEventNames()
+        self.assertIn('antenna', names)
+        self.assertNotIn('antenna_labels', names)
+
+
 if __name__ == '__main__':
     unittest.main()

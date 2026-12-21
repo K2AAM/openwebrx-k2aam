@@ -41,16 +41,27 @@ fi
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes in $REPO; commit or stash them first"
 git remote | grep -qx upstream || git remote add upstream "$UPSTREAM_URL"
 echo "Fetching upstream..."
-git fetch -q upstream --tags
-git fetch -q origin
+# Tags only. Fetching upstream's branches would create upstream/master, and in a clone that tracks a
+# single branch "git checkout master" would then quietly create a local master from UPSTREAM's code.
+git fetch -q upstream --no-tags '+refs/tags/*:refs/tags/*'
+# Ask for the fork's master by name, so this also works in a clone that tracks only one branch.
+git fetch -q origin '+refs/heads/master:refs/remotes/origin/master' || die "could not fetch the fork's master from origin"
 
 [ -n "$TAG" ] || TAG=$(git tag -l '[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -1)
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "no upstream tag $TAG"
 
-git checkout -q master
+if git rev-parse -q --verify refs/heads/master >/dev/null; then
+    # Decide before switching branches, so a wrong master never replaces the working tree.
+    git merge-base --is-ancestor master origin/master || git merge-base --is-ancestor origin/master master \
+        || die "the local master branch is not the fork's master (it has gone a different way from origin/master). Nothing was changed. If it holds no work of yours, fix it with: git branch -f master origin/master"
+    git checkout -q master
+else
+    git checkout -q -b master --no-track origin/master
+fi
 if [ "$(git rev-list --count master..origin/master)" != 0 ]; then
     git merge --ff-only -q origin/master || die "local master and origin/master have diverged"
 fi
+[ -f contrib/update-fork.sh ] || die "master here has no contrib/ folder, so it is not the fork's master. Fix it with: git checkout -B master origin/master"
 if git merge-base --is-ancestor "$TAG" master; then
     echo "Already up to date: upstream $TAG is merged into master ($(dpkg-parsechangelog -S Version))."
     exit 0

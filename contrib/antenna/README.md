@@ -14,6 +14,24 @@ hardware acknowledgment.
 
 ## Enable it on a receiver
 
+### In the web settings (the easy way)
+
+In the web admin, open **Settings → SDR devices and profiles**, pick the RSPdx, and under
+**Additional optional settings** add **Antenna button labels**. Type the names for ports A, B and C
+in that order, separated by commas:
+
+    Loop, Longwire, Dummy load
+
+Leave a name empty to hide that port's button: `Loop,,Longwire` shows buttons for A and C only.
+Apply, and listeners see the new names when they reload the page. Filling this in is also all it
+takes to turn the switcher on for that device; removing the setting falls back to the file below.
+
+### With the configuration file
+
+The file is still read, and is the only place to restrict switching to holders of the Magic Key
+(`"access": "key"`). When a device has **Antenna button labels** set, those names are used and the
+file's `antennas` list for it is ignored.
+
 Nothing is switchable until `/etc/openwebrx/antenna-switcher.json` exists. Find the OpenWebRX+
 device ID (the key under `sdrs`, not the SDRplay serial number):
 

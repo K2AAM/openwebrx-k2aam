@@ -4,8 +4,10 @@ The selected antenna is an in-memory source property overlay. Configured
 profiles and settings.json are never written by this module. The connector
 does not acknowledge hardware changes; state is the OWRX selection only.
 
-Nothing is switchable until CONFIG_PATH exists and lists a device; without
-it every request is answered "not supported". See contrib/antenna/README.md.
+A device is switchable when its "Antenna button labels" setting is filled in
+(SDR device settings in the web admin), or when CONFIG_PATH lists it. The
+setting wins when both are present. Otherwise every request is answered
+"not supported". See contrib/antenna/README.md.
 """
 
 import json
@@ -42,17 +44,54 @@ def _config():
         raise AntennaError('Antenna switcher configuration is unavailable.') from exc
 
 
+def labels_to_antennas(text):
+    """Turn the "Antenna button labels" setting into the antennas list.
+
+    The text names ports A, B and C in that order, separated by commas; an
+    empty name leaves that port without a button: "Loop,,Longwire" gives
+    buttons for A and C. Raises ValueError with a message for the admin.
+    """
+    names = [name.strip() for name in str(text).split(',')]
+    while names and not names[-1]:
+        names.pop()
+    if len(names) > len(PORTS):
+        raise ValueError('Give at most three names: one each for ports A, B and C.')
+    antennas = []
+    for port, name in zip(PORTS, names):
+        if not name:
+            continue
+        if len(name) > 80:
+            raise ValueError('Each name can be at most 80 characters.')
+        antennas.append({'value': port, 'label': name})
+    return antennas
+
+
+def _settings_device(source):
+    """The device entry made from the SDR's own settings, or None if the labels are not set."""
+    props = source.getProps()
+    text = props['antenna_labels'] if 'antenna_labels' in props else None
+    if not text or not str(text).strip():
+        return None
+    try:
+        antennas = labels_to_antennas(text)
+    except ValueError as exc:
+        raise AntennaError(str(exc)) from exc
+    return {'antennas': antennas} if antennas else None
+
+
 def _device_config(source, config):
     if source is None:
         return None
-    device = config['devices'].get(source.getId())
+    # Explicit driver check prevents this RSPdx port map reaching another SDR.
+    if not hasattr(source, 'getDriver') or source.getDriver() != 'sdrplay':
+        return None
+    device = _settings_device(source)
+    if device is None:
+        device = config['devices'].get(source.getId())
     if device is None:
         return None
     if not isinstance(device, dict):
         raise AntennaError('Invalid antenna device configuration.')
-    # Explicit device allowlist prevents this RSPdx port map reaching another SDR.
-    if not hasattr(source, 'getDriver') or source.getDriver() != 'sdrplay':
-        return None
     antennas = device.get('antennas')
     if not isinstance(antennas, list) or not 1 <= len(antennas) <= 3:
         raise AntennaError('Configure one to three antenna ports.')

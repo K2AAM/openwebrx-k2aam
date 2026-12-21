@@ -148,3 +148,18 @@ Runs the script against stand-ins for `apt-get`, `systemctl`, `curl` and the pac
 throwaway copy of the repository: fresh install, repeat run, update, rollback, failed build, newer
 dependencies, local edits, self-update, backup and restore. It does not build the real package or
 start a real receiver.
+
+## Copy profiles and plugins from one receiver to another
+
+`contrib/copy-station.sh` makes another receiver's SDR profiles, antenna switcher buttons and plugin
+list match the one it is run on. Run it on the receiver that has the profiles, and name the one to
+copy to:
+
+    bash contrib/copy-station.sh k2aam@100.92.112.108
+
+It needs ssh from one to the other and sudo on both. The other receiver keeps its own name, location,
+admin users, magic key and all other settings; its previous files are saved under
+`/var/lib/k2aam-setup/station-before-<date>/`. Add `--bookmarks` to copy the bookmarks as well, or
+`--dry-run` to see what would be sent. A radio serial number in the copied device is dropped, since it
+belongs to the other radio.
+
