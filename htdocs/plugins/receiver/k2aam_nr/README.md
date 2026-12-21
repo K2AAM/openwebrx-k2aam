@@ -140,3 +140,38 @@ data signals by design, so leave it off for those.
   and a few percent of one CPU core.
 
 How it was built and tested: `contrib/rnnoise/README.md`.
+
+## Noise blanker (0.8)
+
+The **NB** button removes impulse noise: clicks and buzz made of very short pulses. Unlike everything
+else in this plugin it runs on the server, because it has to work on the radio signal before the
+channel filter smears each pulse out. It needs the K2AAM fork; on any other server the button does
+not appear. It is per listener: your NB setting changes nobody else's audio.
+
+Click the button to step through:
+
+- **Off**
+- **NB**: looks at the signal near where you are tuned, after it has been narrowed down. Right for
+  slow pulses that are far apart: power lines, electric fences, ignition.
+- **NB W** (wide): looks at everything the SDR is receiving, at full sample rate, where a pulse is
+  only one or two samples long. This is the one that can cut fast switching-supply noise. A strong
+  signal anywhere in the SDR's bandwidth raises the level a pulse must exceed, so it can do less on
+  a band full of broadcast stations.
+
+A pulse is any sample more than 12 dB above the typical (median) level. Each one is replaced by a
+straight line between its neighbours. If more than 30% of a stretch would be replaced, that is not
+impulse noise and the blanker leaves it alone. From the console, `Plugins.k2aam_nr.setNB(2, 9)`
+selects wide mode with a 9 dB threshold (lower catches more, 3 to 40).
+
+What it does not do: steady hiss, carriers, or noise whose pulses run together. It also acts before
+the demodulator, so it changes what the decoders (FT8, HFDL and so on) receive from that listener's
+own channel. Background decoding services are not affected.
+
+On the server it is `csdr/module/noiseblanker.py`, a Python module using NumPy, placed in the
+Selector chain; no csdr or pycsdr changes. Measured cost in wide mode at 2 MS/s is about 3% of one
+core per listener using it. Without NumPy on the server (`python3-numpy`) NB is unavailable and
+everything else works as before.
+
+Tests: `python3 test/k2aam_nb/test_noiseblanker.py` runs it in a real pycsdr chain on synthetic
+signals.
+

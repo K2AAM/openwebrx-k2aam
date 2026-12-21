@@ -328,7 +328,6 @@ class RigControl():
             props.wireProperty("center_freq", self.setCenterFrequency),
             props.wireProperty("rig_enabled", self.setRigEnabled),
             props.wireProperty("rig_tx_enabled", self.setRigTxEnabled),
-            props.wireProperty("rig_transmit", self.setTransmit),
             props.wireProperty("mod", self.setDemodulator),
         ]
 
@@ -426,6 +425,16 @@ class RigControl():
         # Do not stop twice
         if self.rigctl is None:
             return
+        # Never leave the rig in transmit mode
+        if self.tx:
+            self.rigTx(False)
+            self.tx = False
+            # This has been our last command
+            try:
+                self.rigctl.stdin.close()
+                self.rigctl.wait(3)
+            except Exception:
+                pass
         # If Rigctl still running...
         if self.rigctl.poll() is None:
             # Try terminating Rigctl normally, kill if failed

@@ -91,6 +91,9 @@ class Selector(Chain):
         self.inputRate = inputRate
         self.outputRate = outputRate
         self.frequencyOffset = 0
+        # K2AAM noise blanker: 0 off, 1 channel (after decimation), 2 wide (before the shift)
+        self.noiseBlanker = None
+        self.nbMode = 0
 
         self.shift = Shift(0.0)
 
@@ -149,7 +152,11 @@ class Selector(Chain):
     def _enableBandpass(self):
         index = self.indexOf(lambda x: isinstance(x, Bandpass))
         if index < 0:
-            self.insert(2, self.bandpass)
+            # right after the decimation, and after the channel noise blanker if there is one
+            position = self.indexOf(self.decimation) + 1
+            if self.nbMode == 1 and self.noiseBlanker is not None:
+                position += 1
+            self.insert(position, self.bandpass)
 
     def _disableBandpass(self):
         index = self.indexOf(lambda x: isinstance(x, Bandpass))
@@ -164,6 +171,28 @@ class Selector(Chain):
             self._enableBandpass()
             scaled = [x / self.outputRate for x in self.bandpassCutoffs]
             self.bandpass.setBandpass(*scaled)
+
+    def setNoiseBlanker(self, mode: int, threshold: float) -> bool:
+        """mode 0 = off, 1 = channel, 2 = wide. Returns False if the blanker is unavailable."""
+        from csdr.module import noiseblanker
+        if mode not in (1, 2) or not noiseblanker.available():
+            mode = 0
+        if mode == self.nbMode:
+            if self.noiseBlanker is not None:
+                self.noiseBlanker.setThreshold(threshold)
+            return mode != 0 or noiseblanker.available()
+        if self.noiseBlanker is not None:
+            index = self.indexOf(self.noiseBlanker)
+            self.noiseBlanker = None
+            self.nbMode = 0
+            if index >= 0:
+                self.remove(index)
+        if mode != 0:
+            blanker = noiseblanker.NoiseBlanker(threshold, guard=2 if mode == 2 else 1)
+            self.insert(0 if mode == 2 else self.indexOf(self.decimation) + 1, blanker)
+            self.noiseBlanker = blanker
+            self.nbMode = mode
+        return True
 
     def setLowCut(self, lowCut: Union[float, None]) -> None:
         self.bandpassCutoffs[0] = lowCut

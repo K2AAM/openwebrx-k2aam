@@ -171,7 +171,8 @@ apt_update_once() {
 
 step_base() {
     say "Build tools"
-    local want=(git curl ca-certificates gnupg build-essential debhelper dh-python python3-all python3-setuptools) missing=() p
+    # python3-numpy: the noise blanker (csdr/module/noiseblanker.py) is unavailable without it
+    local want=(git curl ca-certificates gnupg build-essential debhelper dh-python python3-all python3-setuptools python3-numpy) missing=() p
     for p in "${want[@]}"; do is_installed "$p" || missing+=("$p"); done
     if [ ${#missing[@]} = 0 ]; then note "already installed"; return; fi
     note "installing: ${missing[*]}"

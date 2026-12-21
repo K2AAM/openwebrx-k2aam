@@ -23,6 +23,10 @@
  *     Voice   AI speech noise reduction (RNNoise 0.2) in SSB and AM; the
  *             slider blends in the original audio. Downloaded on first use.
  *     A/B     hold to hear the audio without NR, Notch or Peak
+ *     NB      noise blanker for impulse noise. Runs on the server (the K2AAM
+ *             fork), per listener, on the radio signal before the filter.
+ *             Click to step Off -> NB -> NB W (wide). Shown only when the
+ *             server has it.
  *
  * The EQ panel is built by createAudioPanel(); the K2AAM Dock shows it as
  * "Audio".
@@ -37,7 +41,7 @@
  * Enable with:  Plugins.load('k2aam_nr');  in plugins/receiver/init.js
  */
 
-Plugins.k2aam_nr._version = 0.71;
+Plugins.k2aam_nr._version = 0.8;
 
 // Modes where the audio is already clean, is music, or is not audio at all.
 // Everything is bypassed in these.
@@ -92,6 +96,13 @@ Plugins.k2aam_nr.init = function () {
     self.ab = false;
     self.family = null;
     self.memory = self.load('k2aam_nr_modes', {}) || {};
+    // Noise blanker (server side): 0 off, 1 channel, 2 wide
+    var nb = Number(self.load('k2aam_nr_nb', 0));
+    self.nb = nb === 1 || nb === 2 ? nb : 0;
+    self.nbThreshold = 12;
+    self.nbSupported = false;
+    self.nbSocket = null;
+    setInterval(function () { self.nbTick(); }, 1000);
     self.base = (self._script_loaded || 'static/plugins/receiver/k2aam_nr/k2aam_nr.js')
         .replace(/[^\/]*$/, '');
 
@@ -306,7 +317,7 @@ Plugins.k2aam_nr._apply = function () {
     var msg = { enabled: s.enabled, strength: s.strength, notch: s.notch, profile: s.profile,
                 tilt: s.tilt, bypass: s.ab };
     var key = JSON.stringify(msg) + s.bypass + s.notchAvailable + this.notch + s.peak + s.peakAvailable
-        + s.voiceAvailable + this.profile + this.voiceState + s.decoder;
+        + s.voiceAvailable + this.profile + this.voiceState + s.decoder + this.nb + this.nbSupported;
     var rebuilt = this.placeButtons();
     if (key === this.sent && !rebuilt) return;
 
@@ -347,6 +358,15 @@ Plugins.k2aam_nr._apply = function () {
                 ? 'Voice (AI) could not start (' + this.voiceState.slice(8) + '); the normal NR is used instead'
                 : 'Voice: AI speech noise reduction (RNNoise). Removes everything that is not speech. The NR slider blends in the original audio.');
     $('.k2aam-nr-ab').toggleClass('highlighted rd-active', s.ab).attr('aria-pressed', String(s.ab));
+    $('.k2aam-nr-nb')
+        .toggleClass('highlighted rd-active', this.nb > 0)
+        .attr('aria-pressed', String(this.nb > 0))
+        .text(this.nb === 2 ? 'NB W' : 'NB')
+        .attr('title', this.nb === 0
+            ? 'Noise blanker: off. Click for NB (pulses near the tuned signal), again for NB W (wide)'
+            : this.nb === 1
+                ? 'Noise blanker: NB. Removes slow clicks such as power-line or electric-fence noise. Click for NB W'
+                : 'Noise blanker: NB W. Works on the whole received band, so it can also cut fast switching noise. Click to turn off');
     $('.k2aam-nr-beacon')
         .toggleClass('highlighted rd-active', s.profile === 'beacon')
         .attr('aria-pressed', String(s.profile === 'beacon'))
@@ -372,19 +392,21 @@ Plugins.k2aam_nr.placeButtons = function () {
     var where = dockGroup ? 'dock' : ($stockLine.length ? 'stock' : '');
     var $box = $('.k2aam-nr-buttons');
 
-    if ($box.length && $box.attr('data-where') === where && $box[0].isConnected) return false;
+    if ($box.length && $box.attr('data-where') === where && $box[0].isConnected
+        && $box.attr('data-nb') === String(this.nbSupported)) return false;
     $('.k2aam-nr-line').remove();
     $box.remove();
     if (!where) return false;
 
     var kind = where === 'dock' ? 'rd-button' : 'openwebrx-button';
     $box = $(
-        '<div class="k2aam-nr-buttons" data-where="' + where + '">'
+        '<div class="k2aam-nr-buttons" data-where="' + where + '" data-nb="' + this.nbSupported + '">'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-notch">Notch</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-beacon">Beacon</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-voice">Voice</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-peak">Peak</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-ab" title="Hold to hear the audio without NR, Notch or Peak">A/B</button>'
+      + (this.nbSupported ? '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-nb">NB</button>' : '')
       + '</div>'
     );
     if (where === 'dock') {
@@ -397,6 +419,7 @@ Plugins.k2aam_nr.placeButtons = function () {
         self.setProfile(self.profile === 'beacon' ? 'normal' : 'beacon');
     });
     $box.find('.k2aam-nr-peak').on('click', function () { self.setPeak(!self.peak); });
+    $box.find('.k2aam-nr-nb').on('click', function () { self.setNB((self.nb + 1) % 3); });
     $box.find('.k2aam-nr-voice').on('click', function () {
         self.setProfile(self.profile === 'voice' ? 'normal' : 'voice');
         // turning Voice on implies wanting NR on
@@ -411,6 +434,50 @@ Plugins.k2aam_nr.placeButtons = function () {
     ab.on('keyup blur', function () { self.setAB(false); });
     ab.on('contextmenu', function (e) { e.preventDefault(); });
     return true;
+};
+
+// --- Noise blanker (server side, K2AAM fork) ---------------------------------
+// The browser only asks for it. A server without the feature ignores the
+// request and never answers, and the button then stays hidden.
+Plugins.k2aam_nr.setNB = function (mode, thresholdDb) {
+    this.nb = mode === 1 || mode === 2 ? mode : 0;
+    if (typeof thresholdDb === 'number' && thresholdDb >= 3 && thresholdDb <= 40) this.nbThreshold = thresholdDb;
+    this.store('k2aam_nr_nb', this.nb);
+    this.sendNB();
+    if (this.node) this.apply();
+};
+
+Plugins.k2aam_nr.sendNB = function () {
+    try {
+        if (typeof ws !== 'undefined' && ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({
+                'type': 'k2aam_nb',
+                'params': { 'mode': this.nb, 'threshold': this.nbThreshold }
+            }));
+        }
+    } catch (e) { /* not connected; nbTick sends it again on the next connection */ }
+};
+
+// Runs once a second: on every new connection, listen for the server's answer
+// and tell it what this listener wants.
+Plugins.k2aam_nr.nbTick = function () {
+    var self = this;
+    if (typeof ws === 'undefined' || !ws || ws.readyState !== 1 || ws === self.nbSocket) return;
+    self.nbSocket = ws;
+    ws.addEventListener('message', function (event) {
+        if (typeof event.data !== 'string' || event.data.indexOf('k2aam_nb') < 0) return;
+        try {
+            var data = JSON.parse(event.data);
+            var answer = data.type === 'config' && data.value && data.value.k2aam_nb;
+            if (!answer) return;
+            var supported = answer.supported === true;
+            if (supported !== self.nbSupported) {
+                self.nbSupported = supported;
+                if (self.node) self.apply();
+            }
+        } catch (e) { /* not ours */ }
+    });
+    self.sendNB();
 };
 
 Plugins.k2aam_nr.serverNrOff = function () {
