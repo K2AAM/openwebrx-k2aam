@@ -208,8 +208,8 @@ if [ "${K2AAM_COPY_TRANSPORT:-ssh}" = local ]; then
 else
     note "you may be asked for the other receiver's password, then for its sudo password"
     SSH=(-o ControlMaster=auto -o ControlPath="$SOCK" -o ControlPersist=120)
-    scp -q "${SSH[@]}" "$WORK/station.tgz" "$TARGET:/tmp/k2aam-station.tgz" \
-        || stop "could not reach $TARGET over ssh. Nothing was changed there."
+    scp -o LogLevel=ERROR "${SSH[@]}" "$WORK/station.tgz" "$TARGET:/tmp/k2aam-station.tgz" \
+        || stop "could not copy to $TARGET over ssh (the reason is on the line above). Nothing was changed there."
     ssh -t "${SSH[@]}" "$TARGET" "$REMOTE" || stop "the other receiver reported a problem; read the lines above"
 fi
 
