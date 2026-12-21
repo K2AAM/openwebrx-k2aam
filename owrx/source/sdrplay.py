@@ -1,5 +1,7 @@
 from owrx.source.soapy import SoapyConnectorSource, SoapyConnectorDeviceDescription
-from owrx.form.input import Input, CheckboxInput, DropdownInput, NumberInput, DropdownEnum
+from owrx.form.input import Input, CheckboxInput, DropdownInput, NumberInput, DropdownEnum, TextInput
+from owrx.form.input.validator import Validator
+from owrx.form.error import ValidationError
 from owrx.form.input.device import BiasTeeInput, GainInput
 from owrx.form.input.validator import Range, RangeValidator
 from typing import List
@@ -34,6 +36,16 @@ class IfModeOptions(DropdownEnum):
 
     def __str__(self):
         return self.value
+
+
+class AntennaLabelsValidator(Validator):
+    def validate(self, key, value) -> None:
+        from owrx.antenna_switcher import labels_to_antennas
+        try:
+            if not labels_to_antennas(value):
+                raise ValueError("Give at least one name, or remove this setting.")
+        except ValueError as e:
+            raise ValidationError(key, str(e))
 
 
 class SdrplayDeviceDescription(SoapyConnectorDeviceDescription):
@@ -85,12 +97,21 @@ class SdrplayDeviceDescription(SoapyConnectorDeviceDescription):
                 "IF gain reduction",
                 has_agc=self.hasAgc(),
             ),
+            TextInput(
+                "antenna_labels",
+                "Antenna button labels",
+                infotext="RSPdx and RSPdx-R2 only. Names for the antenna buttons on the receiver page, "
+                + "for ports A, B and C in that order, separated by commas. Leave a name empty to hide "
+                + "that port: <code>Loop,,Longwire</code> shows buttons for A and C. "
+                + "Listeners see the new names after reloading the page.",
+                validator=AntennaLabelsValidator(),
+            ),
         ]
 
     def getDeviceOptionalKeys(self):
         return super().getDeviceOptionalKeys() + [
             "bias_tee", "rf_notch", "dab_notch", "external_reference", "hdr_ctrl",
-            "if_mode", "rfgain_sel", "agc_setpoint"
+            "if_mode", "rfgain_sel", "agc_setpoint", "antenna_labels"
         ]
 
     def getProfileOptionalKeys(self):
