@@ -306,8 +306,12 @@ step_build() {
     [ -f "$built" ] || die "the build finished but $built is missing; log: $build/package.log"
     local contents p
     contents=$(dpkg-deb -c "$built")
+    printf '%s\n' "$contents" > "$build/contents.txt"
     for p in k2aam_dock k2aam_nr; do
-        printf '%s\n' "$contents" | grep -q "plugins/receiver/$p/" || die "the built package is missing the $p plugin"
+        # No pipe here: with pipefail, grep -q leaving at the first match kills the writer and
+        # the pipeline reports a failure even though the plugin was found.
+        grep -q "plugins/receiver/$p/" <<<"$contents" \
+            || die "the built package is missing the $p plugin; file list: $build/contents.txt"
     done
     DEB=$CACHE/debs/openwebrx_${version}_${commit:0:7}${dirty:+-local}.deb
     cp "$built" "$DEB"
@@ -671,7 +675,8 @@ cmd_restore() {
     allowed="^(${DATA#/}|${ETC#/}|${NOISE_DATA#/})(/|\$)"
     bad=$(tar -tzf "$file" | grep -Ev "$allowed" || true)
     [ -z "$bad" ] || die "this archive holds files outside the OpenWebRX+ folders; refusing it: $(echo "$bad" | head -3 | tr '\n' ' ')"
-    tar -tzf "$file" | grep -q '\.\./' && die "this archive holds unsafe paths; refusing it"
+    # grep reads to the end (no -q), so tar is never cut off and an unsafe path cannot slip through
+    if tar -tzf "$file" | grep '\.\./' >/dev/null; then die "this archive holds unsafe paths; refusing it"; fi
     local owner
     owner=$(as_root stat -c '%U:%G' "$DATA" 2>/dev/null || echo openwebrx:openwebrx)
     as_root systemctl stop openwebrx || true
