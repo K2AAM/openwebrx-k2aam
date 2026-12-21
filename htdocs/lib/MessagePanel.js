@@ -710,25 +710,25 @@ IsmMessagePanel.prototype.render = function() {
 IsmMessagePanel.prototype.formatAttr = function(msg, key) {
     return('<td class="attr" colspan="2">' +
         '<div style="border-bottom:1px dotted;">' +
-        '<span style="float:left;">' + key + '</span>' +
-        '<span style="float:right;word-break:break-all;">' + msg[key] + '</span>' +
+        '<span style="float:left;">' + Utils.htmlEscape(key) + '</span>' +
+        '<span style="float:right;word-break:break-all;">' + Utils.htmlEscape(msg[key]) + '</span>' +
         '</div></td>'
     );
 };
 
 IsmMessagePanel.prototype.pushMessage = function(msg) {
     // Get basic information, assume white color if missing
-    var address = msg.hasOwnProperty('id')? msg.id : '???';
-    var device  = msg.hasOwnProperty('model')? msg.model : '';
-    var tstamp  = msg.hasOwnProperty('timestamp')? Utils.HHMMSS(msg.timestamp) : '';
-    var color   = msg.hasOwnProperty('color')? msg.color : '#FFF';
+    var address = msg.id || '???';
+    var device  = msg.model || '';
+    var tstamp  = msg.timestamp? Utils.HHMMSS(msg.timestamp) : '';
+    var color   = msg.color || '#FFF';
 
     // Append message header (address, time, etc)
     var $b = $(this.el).find('tbody');
     $b.append($(
         '<tr>' +
-            '<td class="address">' + address + '</td>' +
-            '<td class="device">' + device + '</td>' +
+            '<td class="address">' + Utils.htmlEscape(address) + '</td>' +
+            '<td class="device">' + Utils.htmlEscape(device) + '</td>' +
             '<td class="timestamp" style="text-align:right;" colspan="2">' + tstamp + '</td>' +
         '</tr>'
     ).css('background-color', color).css('color', '#000'));
@@ -1114,7 +1114,7 @@ MeshtasticMessagePanel.prototype.formatAttr = function(data, key, prefix = '') {
         v = v.toFixed(0) + ' %';
         break;
     case 'temperature':
-        v = v.toFixed(1) + ' &deg;C';
+        v = v.toFixed(1) + ' °C';
         break;
     case 'barometric_pressure':
         v = v.toFixed(1) + ' hPa';
@@ -1129,8 +1129,8 @@ MeshtasticMessagePanel.prototype.formatAttr = function(data, key, prefix = '') {
     // Output regular values as they are
     return('<tr><td colspan="4">' +
         '<div style="border-bottom:1px dotted;">' +
-        '<span style="float:left;">' + prefix + key + '</span>' +
-        '<span style="float:right;word-break:break-all;">' + v + '</span>' +
+        '<span style="float:left;">' + Utils.htmlEscape(prefix + key) + '</span>' +
+        '<span style="float:right;word-break:break-all;">' + Utils.htmlEscape(v) + '</span>' +
         '</div></td></tr>'
     );
 };
@@ -1139,11 +1139,11 @@ MeshtasticMessagePanel.prototype.pushMessage = function(msg) {
     var bcolor = msg.color? msg.color : '#000';
     var fcolor = msg.color? '#000' : '#FFF';
     var tstamp = msg.timestamp? Utils.HHMMSS(msg.timestamp) : '';
-    var text   = msg.type || msg.longName || msg.comment || '';
+    var text   = Utils.htmlEscape(msg.type || msg.longName || msg.comment || '');
     var id     = this.makeAddr(msg.src);
-    var src    = Utils.linkToMap(id, msg.nickName || id);
+    var src    = Utils.linkToMap(id, Utils.htmlEscape(msg.nickName || id));
     var dst    = msg.dst == 0xFFFFFFFF? 'ALL'
-               : (msg.dstNickName || this.makeAddr(msg.dst));
+               : Utils.htmlEscape(msg.dstNickName || this.makeAddr(msg.dst));
 
     // Append report
     var $b = $(this.el).find('tbody');
