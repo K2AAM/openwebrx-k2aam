@@ -10,6 +10,8 @@
 # Copied:      the SDR devices with all their profiles, the antenna switcher
 #              buttons, and the plugin list (init.js).
 #              With --bookmarks, the bookmarks too.
+#              Antenna button labels set in the other receiver's own SDR
+#              settings are kept, since they describe its antennas.
 # Not copied:  the receiver's name, location and callsign, the admin users and
 #              passwords, the magic key, and every other setting. Those stay as
 #              they are on the other receiver.
@@ -36,7 +38,7 @@ for arg in "$@"; do
     case $arg in
         --bookmarks) BOOKMARKS=1 ;;
         --dry-run) DRY=1 ;;
-        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) stop "unknown option $arg" ;;
         *) [ -z "$TARGET" ] || stop "give one receiver to copy to, for example k2aam@100.92.112.108"; TARGET=$arg ;;
     esac
@@ -138,6 +140,18 @@ for key, dev in new_sdrs.items():
     if isinstance(dev, dict) and "serial" in str(dev.get("device", "")):
         note("%s: dropped the old radio's serial number (%s)" % (dev.get("name", key), dev["device"]))
         del dev["device"]
+
+# Antenna button labels describe what is plugged into THIS receiver's ports, so keep the ones
+# already set here when it is clear which device they belong to (one SDRplay on each side).
+def sdrplay(devices):
+    return [d for d in devices.values() if isinstance(d, dict) and d.get("type") == "sdrplay"]
+
+mine, theirs = sdrplay(settings.get("sdrs", {})), sdrplay(new_sdrs)
+kept_labels = False
+if len(mine) == 1 and len(theirs) == 1 and str(mine[0].get("antenna_labels", "")).strip():
+    theirs[0]["antenna_labels"] = mine[0]["antenna_labels"]
+    kept_labels = True
+    note("kept this receiver's own antenna button labels (%s)" % mine[0]["antenna_labels"])
 
 backup = os.path.join(STATE, "station-before-" + time.strftime("%Y%m%d-%H%M%S"))
 os.makedirs(backup, exist_ok=True)
