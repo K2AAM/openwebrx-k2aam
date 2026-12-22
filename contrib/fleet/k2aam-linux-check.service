@@ -1,0 +1,6 @@
+[Unit]
+Description=Look for Linux updates for the K2AAM Fleet page
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k2aam-update check

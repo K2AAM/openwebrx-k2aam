@@ -25,6 +25,9 @@ receiver page in your browser with **Ctrl+Shift+R** (**Cmd+Shift+R** on a Mac).
 Your settings, profiles, users and bookmarks are kept. If the new version does not start, the
 script puts the old one back by itself.
 
+**Several receivers?** The [Fleet page](contrib/fleet/README.md) shows them all on your phone or computer
+and updates them with one button.
+
 ## Install
 
 For a new machine with **Debian 13 or 12** (Ubuntu 24.04 and 22.04 also work) and an SDRplay radio.
@@ -117,6 +120,7 @@ A backup holds password hashes and the magic key, so keep it private. Copying to
 | [Setup](contrib/SETUP.md) | Every option of the install script, backups, copying a station |
 | [Plugins](contrib/PLUGINS.md) | What each plugin does and how to turn it off |
 | [Noise reduction](htdocs/plugins/receiver/k2aam_nr/README.md) | NR, Zero and the noise blanker in detail |
+| [Fleet page](contrib/fleet/README.md) | Status of all receivers and one-button updates, on the phone and the computer |
 | [Gain and S-meter](contrib/GAIN-AND-S-METER.md) | Setting the RSPdx gain and calibrating S-units, step by step |
 | [Meter and waterfall](htdocs/plugins/receiver/k2aam_scope/README.md) | Averaging, peak hold, signal details |
 | [Antenna switcher](contrib/antenna/README.md) | Naming ports, and limiting who may switch |

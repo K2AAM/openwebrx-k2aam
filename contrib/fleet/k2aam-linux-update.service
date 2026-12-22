@@ -1,0 +1,9 @@
+[Unit]
+Description=Install Linux updates on the K2AAM OpenWebRX+ receiver
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k2aam-update linux
+TimeoutStartSec=infinity

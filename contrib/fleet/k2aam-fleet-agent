@@ -1,0 +1,182 @@
+#!/usr/bin/python3 -I
+"""Answers the K2AAM Fleet page on one receiver. It knows six words and nothing else:
+status, log, update, linux, restart, reboot. The Fleet page's SSH key can only run this program."""
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import urllib.request
+
+SYSTEMCTL = "/usr/bin/systemctl"
+UPDATE = "/var/lib/k2aam-update"
+UNITS = ("k2aam-update.service", "k2aam-linux-update.service")
+CACHE = "/var/lib/k2aam-fleet/linux.json"
+
+
+def text(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def active(unit):
+    done = subprocess.run([SYSTEMCTL, "is-active", unit], capture_output=True, text=True)
+    return done.stdout.strip() or "unknown"
+
+
+def web(port, path):
+    for scheme in ("http", "https"):
+        try:
+            context = ssl._create_unverified_context() if scheme == "https" else None
+            with urllib.request.urlopen("%s://127.0.0.1:%s%s" % (scheme, port, path), timeout=4, context=context) as r:
+                return r.read(2000000)
+        except Exception:
+            pass
+    return None
+
+
+def temperature():
+    best = None
+    base = "/sys/class/thermal"
+    for zone in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        value = text("%s/%s/temp" % (base, zone)).strip()
+        kind = text("%s/%s/type" % (base, zone)).strip()
+        if value.lstrip("-").isdigit() and 0 < int(value) < 150000:
+            if kind in ("x86_pkg_temp", "cpu-thermal"):
+                return round(int(value) / 1000)
+            best = max(best or 0, round(int(value) / 1000))
+    return best
+
+
+def log_lines(count):
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text(UPDATE + "/log")).splitlines()[-count:]
+
+
+def update_state():
+    try:
+        state = json.loads(text(UPDATE + "/state.json"))
+    except ValueError:
+        return {"state": "never", "started": None, "finished": None, "step": "", "error": "", "notes": []}
+    if state["state"] == "running" and not any(active(u) in ("activating", "active") for u in UNITS):
+        state["state"] = "interrupted"
+    lines = log_lines(4000)
+    steps = [line[4:] for line in lines if line.startswith("==> ")]
+    state["step"] = steps[-1] if steps else ""
+    stopped = [line[9:] for line in lines if line.startswith("STOPPED: ")]
+    state["error"] = stopped[-1] if stopped else ""
+    state["notes"] = []
+    if "==> Needs your attention" in lines:
+        state["notes"] = [line.strip(" -") for line in lines[lines.index("==> Needs your attention") + 1:] if line.strip()]
+    return state
+
+
+def linux_updates():
+    """How many system updates wait. Asking apt takes a second, so the answer is kept until something changes."""
+    stamp = []
+    for path in ("/var/lib/apt/lists", "/var/lib/dpkg/status", "/etc/k2aam-linux.pref"):
+        try:
+            stamp.append(os.stat(path).st_mtime_ns)
+        except OSError:
+            stamp.append(0)
+    try:
+        old = json.loads(text(CACHE))
+        if old["stamp"] == stamp:
+            return old["count"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    try:
+        done = subprocess.run(["apt-get", "-s", "-o", "Dir::Etc::Preferences=/etc/k2aam-linux.pref", "-o", "Debug::NoLocking=1",
+                               "upgrade", "--with-new-pkgs"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode:
+        return None
+    count = len(re.findall(r"^Inst ", done.stdout, re.M))
+    try:
+        with open(CACHE + ".new", "w") as f:
+            json.dump({"stamp": stamp, "count": count}, f)
+        os.replace(CACHE + ".new", CACHE)
+    except OSError:
+        pass
+    return count
+
+
+def wants_reboot():
+    if os.path.exists("/run/reboot-required"):
+        return True
+    # A newer kernel of the same flavour (-amd64, -generic) than the one running
+    running = os.uname().release
+    flavour = running.rsplit("-", 1)[-1]
+    def key(release):
+        return [int(n) for n in re.findall(r"\d+", release)]
+    try:
+        kernels = [n[8:] for n in os.listdir("/boot") if n.startswith("vmlinuz-") and n.endswith("-" + flavour)]
+    except OSError:
+        return False
+    return running in kernels and max(map(key, kernels)) > key(running)
+
+
+def status():
+    conf = re.search(r"^\s*port\s*=\s*(\d+)", text("/etc/openwebrx/openwebrx.conf"), re.M)
+    port = conf.group(1) if conf else "8073"
+    installed = text("/var/lib/k2aam-setup/installed").split()
+    listeners = None
+    try:
+        listeners = json.loads(web(port, "/metrics.json"))["openwebrx"]["users"]
+    except (TypeError, KeyError, ValueError):
+        pass
+    memory = dict(re.findall(r"^(\w+):\s+(\d+)", text("/proc/meminfo"), re.M))
+    disk = shutil.disk_usage("/")
+    return {
+        "host": socket.gethostname(),
+        "version": installed[0] if installed else "",
+        "commit": installed[1] if len(installed) > 1 else "",
+        "service": active("openwebrx"),
+        "sdrplay": active("sdrplay"),
+        "web": web(port, "/status.json") is not None,
+        "listeners": listeners,
+        "uptime": int(float(text("/proc/uptime", "0").split()[0])),
+        "load": round(100 * os.getloadavg()[0] / (os.cpu_count() or 1)),
+        "temp": temperature(),
+        "memory": round(100 - 100 * int(memory.get("MemAvailable", 0)) / max(1, int(memory.get("MemTotal", 1)))),
+        "disk": round(100 * (disk.total - disk.free) / disk.total),
+        "reboot": wants_reboot(),
+        "linux": linux_updates(),
+        "update": update_state(),
+    }
+
+
+def privileged(*args):
+    done = subprocess.run(["/usr/bin/sudo", "-n", SYSTEMCTL, *args], capture_output=True, text=True)
+    return {"ok": done.returncode == 0, "error": done.stderr.strip()[-300:]}
+
+
+def main():
+    # As the SSH key's forced command, what the caller asked for arrives in the environment.
+    words = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).split()
+    word = words[-1] if words else ""
+    if word == "status":
+        answer = status()
+    elif word == "log":
+        answer = {"lines": log_lines(400)}
+    elif word == "update":
+        answer = privileged("start", "--no-block", "k2aam-update.service")
+    elif word == "linux":
+        answer = privileged("start", "--no-block", "k2aam-linux-update.service")
+    elif word in ("restart", "reboot"):
+        if update_state()["state"] == "running":
+            answer = {"ok": False, "error": "An update is running. Wait until it is finished."}
+        else:
+            answer = privileged("restart", "openwebrx.service") if word == "restart" else privileged("reboot")
+    else:
+        sys.exit("k2aam-fleet-agent: status, log, update, linux, restart or reboot")
+    print(json.dumps(answer))
+
+
+main()

@@ -490,6 +490,23 @@ step_noise() {
     fi
 }
 
+# The Fleet page's programs, on receivers that have them (contrib/fleet).
+step_fleet() {
+    local prefix=${K2AAM_FLEET_PREFIX:-/usr/local} f same=1
+    [ -x "$prefix/sbin/k2aam-update" ] || return 0
+    say "Fleet page"
+    cmp -s "$REPO/contrib/fleet/k2aam-update" "$prefix/sbin/k2aam-update" || same=0
+    cmp -s "$REPO/contrib/fleet/k2aam-fleet-agent" "$prefix/bin/k2aam-fleet-agent" || same=0
+    if [ -d "$prefix/lib/k2aam-fleet" ]; then
+        for f in fleet.py cli.py web/index.html web/app.js web/app.css; do
+            cmp -s "$REPO/contrib/fleet/$f" "$prefix/lib/k2aam-fleet/$f" || same=0
+        done
+    fi
+    if [ "$same" = 1 ]; then note "unchanged"; return 0; fi
+    if as_root bash "$REPO/contrib/fleet/fleet.sh" _refresh; then note "updated"
+    else warn "the Fleet page's programs could not be updated; run contrib/fleet/fleet.sh install or add again"; fi
+}
+
 step_restart() {
     say "OpenWebRX+ service"
     as_root systemctl enable openwebrx >/dev/null 2>&1 || true
@@ -598,6 +615,7 @@ cmd_setup() {
     step_antenna
     step_noise
     step_restart
+    step_fleet
     step_claude
 
     say "Done"

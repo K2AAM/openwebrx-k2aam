@@ -63,6 +63,28 @@ elif [ "$(git -C "$DIR" rev-parse --abbrev-ref HEAD)" = "$FALLBACK_BRANCH" ] \
     git -C "$DIR" checkout -q -B "$main" "origin/$main"
     echo "    switched to the $main branch"
 fi
+# A test branch that has since been merged gets no more updates. If nothing would be lost, go back to
+# the main branch. A branch with work of its own, here or on GitHub, is left alone.
+branch=$(git -C "$DIR" rev-parse --abbrev-ref HEAD)
+if [ "$branch" != "$main" ] && [ "$branch" != HEAD ] \
+    && [ -z "$(git -C "$DIR" status --porcelain --untracked-files=no)" ] \
+    && git -C "$DIR" fetch -q origin "$main" 2>/dev/null; then
+    tip=$(git -C "$DIR" rev-parse FETCH_HEAD); merged=1
+    git -C "$DIR" merge-base --is-ancestor HEAD "$tip" || merged=0
+    if git -C "$DIR" fetch -q origin "$branch" 2>/dev/null; then
+        git -C "$DIR" merge-base --is-ancestor FETCH_HEAD "$tip" || merged=0
+    fi
+    # local commits on the main branch would be lost too
+    if git -C "$DIR" rev-parse -q --verify "refs/heads/$main" >/dev/null; then
+        git -C "$DIR" merge-base --is-ancestor "$main" "$tip" || merged=0
+    fi
+    if [ "$merged" = 1 ]; then
+        git -C "$DIR" checkout -q -B "$main" "$tip"
+        echo "    $branch has been merged; switched to $main"
+    else
+        echo "    staying on the $branch branch, which is not merged into $main"
+    fi
+fi
 [ -f "$DIR/contrib/setup.sh" ] || stop "the setup script is not in the fork yet. Ask K2AAM."
 
 # Hand over the SDRplay API installer if it is not installed yet and one is lying around.
