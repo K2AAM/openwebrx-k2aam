@@ -199,7 +199,14 @@ Where the dial ends up:
 - **CW:** the tone is on the CW pitch, so the display shows the carrier's frequency.
 - **USB / LSB, bare carrier:** the dial is on the carrier, so its tone has dropped to zero.
 - **USB / LSB, voice:** the signal's middle is put in the middle of the filter. That is close, a
-  hundred hertz or two, and the last bit is by ear as on any radio.
+  few hundred hertz at best, and the last bit is by ear as on any radio. For the same reason, a
+  voice that is already within 500 Hz of where Zero would put it is left exactly where it is.
+
+In sideband the filter also holds voices and music, and a held note can stand out from the
+background as far as a carrier does. So by ear a tone only counts as a carrier there when it is one
+sharp line (12 dB above what lies 4 to 20 Hz either side of it) that stays put (the two halves of
+the measuring window agree on its frequency within 2.5 Hz). Voices fail both tests. CW mode skips
+them, because slow keying leaves gaps.
 - **AM, FM and other modes:** the signal is centred on the dial, to the nearest 10 Hz.
 
 The button shows how far the dial moved ("+37 Hz", "-2.20 kHz") for a moment, or "none" when

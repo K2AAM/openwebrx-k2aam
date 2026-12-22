@@ -79,6 +79,54 @@ for (const fs of [48000, 44100, 12000]) {
     const r = m.measure(100, 3000);
     check('reads the latest audio, not what came before', r && Math.abs(r.hz - 650) < 0.5, r && `read ${r.hz.toFixed(2)}`);
 }
+// A rough voice: harmonics of a pitch that glides and wobbles, in syllables.
+function voice(fs, seconds, level, f0a, f0b) {
+    let phase = 0;
+    return make(fs, seconds, (t) => {
+        const f0 = f0a + (f0b - f0a) * (t / seconds) + 3 * Math.sin(2 * Math.PI * 5.5 * t);
+        phase += 2 * Math.PI * f0 / fs;
+        const syllable = 0.55 + 0.45 * Math.sin(2 * Math.PI * 3.1 * t);
+        let x = 0;
+        for (let h = 2; h <= 22; h++) x += Math.sin(h * phase) / (1 + Math.abs(h * f0 - 700) / 500);   // formant near 700 Hz
+        return level * syllable * x + 0.002 * gauss();
+    });
+}
+{   // carrier or voice?
+    const fs = 48000;
+    let m = new ToneMeter(fs);
+    feed(m, make(fs, 1.5, (t) => 0.1 * Math.sin(2 * Math.PI * 1234.5 * t) + 0.03 * gauss()));
+    let r = m.measure(300, 3000);
+    check('a carrier counts as steady', r && r.steady, r && `sharp ${r.sharpDb.toFixed(0)} dB, drift ${r.driftHz.toFixed(2)} Hz`);
+
+    let wrong = 0, loudest = 0;
+    for (const [a, b] of [[110, 135], [180, 150], [125, 126], [220, 205], [95, 110], [140, 141]]) {
+        m = new ToneMeter(fs);
+        feed(m, voice(fs, 1.6, 0.05, a, b));
+        r = m.measure(300, 3000);
+        if (r && r.snrDb > loudest) loudest = r.snrDb;
+        if (r && r.steady) wrong++;
+    }
+    check('a voice is never taken for a carrier', wrong === 0, `0 of 6 voices; their strongest note stood ${loudest.toFixed(0)} dB out, which the old test would have accepted`);
+
+    m = new ToneMeter(fs);
+    const speech = voice(fs, 1.6, 0.03, 120, 132);
+    feed(m, speech.map((x, i) => x + 0.1 * Math.sin(2 * Math.PI * 1810.3 * i / fs)));
+    r = m.measure(300, 3000);
+    check('a carrier under a voice is still found and steady', r && r.steady && Math.abs(r.hz - 1810.3) < 0.5, r && `read ${r.hz.toFixed(2)}`);
+
+    // weak carrier: only just above the acceptance level, must still pass the carrier test
+    m = new ToneMeter(fs);
+    const noiseRms = 0.1, inBand = noiseRms / Math.sqrt(24000) * Math.sqrt(2700), amp = inBand * Math.pow(10, -13 / 20) * Math.SQRT2;
+    feed(m, make(fs, 1.5, (t) => amp * Math.sin(2 * Math.PI * 950.2 * t) + noiseRms * gauss()));
+    r = m.measure(300, 3000);
+    check('a weak carrier still counts as steady', r && r.steady && r.snrDb >= 16, r && `${r.snrDb.toFixed(1)} dB out, sharp ${r.sharpDb.toFixed(0)} dB, drift ${r.driftHz.toFixed(2)} Hz`);
+
+    // a carrier that drifts 15 Hz a second (a cheap oscillator warming up) is not steady
+    let ph = 0; m = new ToneMeter(fs);
+    feed(m, make(fs, 1.5, (t) => { ph += 2 * Math.PI * (900 + 15 * t) / fs; return 0.1 * Math.sin(ph) + 0.01 * gauss(); }));
+    r = m.measure(300, 3000);
+    check('a fast-drifting tone is reported as not steady', r && !r.steady, r && `drift ${r.driftHz.toFixed(1)} Hz`);
+}
 {   // cost of one measurement
     const m = new ToneMeter(48000);
     feed(m, make(48000, 1.0, () => gauss()));

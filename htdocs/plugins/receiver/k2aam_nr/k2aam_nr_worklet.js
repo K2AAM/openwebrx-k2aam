@@ -516,7 +516,55 @@ class ToneMeter {
         if (delta > 0.5) delta = 0.5; else if (delta < -0.5) delta = -0.5;
         var sorted = Array.prototype.slice.call(power).sort(function (x, y) { return x - y; });
         var median = sorted[sorted.length >> 1] || 1e-300;
-        return { hz: (best + delta) * hz, snrDb: 10 * Math.log10(bestP / median) };
+        var found = { hz: (best + delta) * hz, snrDb: 10 * Math.log10(bestP / median) };
+
+        // Is it a carrier, or a note in a voice or in music? A carrier is one
+        // sharp line that stays put. A voice harmonic is smeared over many
+        // hertz and moves from one moment to the next.
+        // 1. sharp: the peak bin against the average of the bins 4 to 20 Hz either side
+        var near = 0, count = 0, from = Math.max(3, Math.round(4 / hz)), to = Math.max(from + 4, Math.round(20 / hz));
+        for (i = from; i <= to; i++) {
+            if (best - i > 0) { near += re[best - i] * re[best - i] + im[best - i] * im[best - i]; count++; }
+            if (best + i < n / 2) { near += re[best + i] * re[best + i] + im[best + i] * im[best + i]; count++; }
+        }
+        found.sharpDb = 10 * Math.log10(bestP / (near / Math.max(1, count) + 1e-300));
+        // 2. stays put: the first and second half of the window agree on where it is
+        var first = this.halfPeak(0, found.hz), second = this.halfPeak(n >> 1, found.hz);
+        found.driftHz = first === null || second === null ? Infinity : Math.abs(first - second);
+        found.steady = found.sharpDb >= 12 && found.driftHz <= 2.5;
+        return found;
+    }
+
+    // Frequency of the strongest line within 25 Hz of `near`, in the half of
+    // the window that starts `start` samples in. null if nothing stands out.
+    halfPeak(start, near) {
+        var n = this.size >> 1, i;
+        if (!this.halfFft) {
+            this.halfFft = new FFT(n);
+            this.hre = new Float64Array(n);
+            this.him = new Float64Array(n);
+        }
+        var re = this.hre, im = this.him, ring = this.ring, size = this.size, pos = this.pos;
+        for (i = 0; i < n; i++) {
+            re[i] = ring[(pos + start + i) % size] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));
+            im[i] = 0;
+        }
+        this.halfFft.transform(re, im, false);
+        var hz = this.sampleRate / n;
+        var k0 = Math.max(2, Math.floor((near - 25) / hz)), k1 = Math.min(n / 2 - 2, Math.ceil((near + 25) / hz));
+        var best = -1, bestP = 0, total = 0;
+        for (i = k0; i <= k1; i++) {
+            var p = re[i] * re[i] + im[i] * im[i];
+            total += p;
+            if (p > bestP) { bestP = p; best = i; }
+        }
+        // the line should hold a good share of what is in this small stretch
+        if (best < 0 || bestP <= 0 || bestP < 0.25 * total) return null;
+        var pw = function (k) { return Math.log(re[k] * re[k] + im[k] * im[k] + 1e-300); };
+        var a = pw(best - 1), b = pw(best), c = pw(best + 1), den = a - 2 * b + c;
+        var delta = den < 0 ? 0.5 * (a - c) / den : 0;
+        if (delta > 0.5) delta = 0.5; else if (delta < -0.5) delta = -0.5;
+        return (best + delta) * hz;
     }
 }
 

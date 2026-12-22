@@ -556,20 +556,24 @@ Plugins.k2aam_nr.findSignal = function (around, reach) {
     var side = function (from, to) { var m = -Infinity; for (var k = from; k <= to; k++) if (k >= 0 && k < n && db[k] > m) m = db[k]; return m; };
     var skirt = Math.max(3, Math.ceil(400 / hzPerBin));
     var carrier = db[best] - Math.max(side(best - skirt - 3, best - skirt), side(best + skirt, best + skirt + 3)) >= this.SNAP_CARRIER_DB;
+    var toHz = function (at) { return sp.center + (at - n / 2) * hzPerBin; };
     var num = 0, den = 0, w;
-    if (carrier) {
-        // centre of the peak and its neighbours, for accuracy between bins
-        for (i = best - 2; i <= best + 2; i++) { w = Math.pow(10, db[i] / 10); num += i * w; den += w; }
-    } else {
-        // something with width: centre of everything within 10 dB of the peak, as long as it is contiguous
-        // (it may run past the search range: a wide FM signal is still one signal)
-        var lo = best, hi = best, far = Math.ceil(15000 / hzPerBin);
-        while (lo > best - far && lo > 1 && db[lo - 1] > db[best] - 10) lo--;
-        while (hi < best + far && hi < n - 2 && db[hi + 1] > db[best] - 10) hi++;
-        for (i = lo; i <= hi; i++) { w = Math.pow(10, db[i] / 10); num += i * w; den += w; }
-    }
-    var at = den > 0 ? num / den : best;
-    return { hz: sp.center + (at - n / 2) * hzPerBin, db: db[best] - floor, carrier: carrier };
+    // as a carrier: centre of the peak and its neighbours, for accuracy between bins
+    for (i = best - 2; i <= best + 2; i++) { w = Math.pow(10, db[i] / 10); num += i * w; den += w; }
+    var peakHz = toHz(den > 0 ? num / den : best);
+    // as something with width: the middle of the unbroken stretch around the
+    // peak that stays clear of the floor and within 22 dB of the peak. It may
+    // run past the search range (a wide FM signal is still one signal).
+    // Weighted by amplitude, not power, so one tall peak inside a voice does
+    // not pull the middle onto itself.
+    var edge = Math.max(floor + 6, db[best] - 22);
+    var lo = best, hi = best, far = Math.ceil(15000 / hzPerBin);
+    while (lo > best - far && lo > 1 && db[lo - 1] > edge) lo--;
+    while (hi < best + far && hi < n - 2 && db[hi + 1] > edge) hi++;
+    num = 0; den = 0;
+    for (i = lo; i <= hi; i++) { w = Math.pow(10, db[i] / 20); num += i * w; den += w; }
+    var wideHz = toHz(den > 0 ? num / den : best);
+    return { hz: carrier ? peakHz : wideHz, peakHz: peakHz, wideHz: wideHz, db: db[best] - floor, carrier: carrier };
 };
 
 // Ask the worklet for the strongest steady tone between lo and hi Hz in the
@@ -629,11 +633,15 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
         var m = self.currentMode();
         return m.primary === mode.primary && !m.secondary && UI.getDemodulator() === demod;
     };
-    var look = function (minSnr) {
+    // A carrier heard in the filter, or null. In sideband the filter also
+    // holds voices and music, whose notes can stand out as far as a carrier
+    // does, so there it must also be one sharp line that stays put.
+    var look = function () {
         if (!byEar) return Promise.resolve(null);
         var r = range();
         return self.measureTone(r.lo, r.hi).then(function (found) {
-            return found && found.snrDb >= (minSnr || self.ZERO_MIN_SNR) ? found : null;
+            if (!found || found.snrDb < self.ZERO_MIN_SNR) return null;
+            return cw || found.steady ? found : null;
         });
     };
     // put the tone that was heard at `found.hz` onto `to` Hz
@@ -683,6 +691,15 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
     // Step 2 and 3: nothing audible, so go by the waterfall.
     var snap = function () {
         var sig = self.findSignal(startDial, cw ? 2500 : 5000);
+        // Something with width, such as a voice: put its middle in the middle of the filter.
+        // The waterfall cannot place a voice better than a few hundred hertz,
+        // so if it is already about there, leave the dial where the ear put it.
+        var placeVoice = function () {
+            var b = original;
+            var want = Math.round((sig.wideHz - (b.low_cut + b.high_cut) / 2) / 10) * 10 - centre();
+            if (Math.abs(want - (startDial - centre())) < 500) want = startDial - centre();
+            demod.set_offset_frequency(want);
+        };
         if (!sig) {
             // no waterfall picture, or nothing stands out on it; CW can still try a wider listen
             return lookWide().then(function (found) {
@@ -708,14 +725,13 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
             return self.wait(settle).then(function () { return look(); }).then(function (found) {
                 if (!stillHere()) return fail('the mode changed');
                 if (found) { move(found, 0); return done('both')(); }
-                demod.set_offset_frequency(rounded - centre());
+                // No carrier there after all: a peak in a voice looked like one. Treat it as a voice.
+                placeVoice();
                 return done('waterfall')();
             });
         }
         if (side) {
-            // Something with width, such as a voice: put its middle in the middle of the filter.
-            var b = demod.getBandpass();
-            demod.set_offset_frequency(Math.round((sig.hz - (b.low_cut + b.high_cut) / 2) / 10) * 10 - centre());
+            placeVoice();
             return done('waterfall')();
         }
         // AM, FM and the rest: the carrier belongs on the dial
@@ -724,10 +740,8 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
     };
 
     self.zeroBusy = true; self.zeroNote = ''; self.apply();
-    // In sideband a voice can hold a note for a moment; ask for a much
-    // clearer tone there before calling it a carrier and moving the dial.
     var run = (o.settle && byEar ? self.wait(settle) : Promise.resolve()).then(function () {
-        return look(cw ? 0 : self.ZERO_MIN_SNR + 8);
+        return look();
     }).then(function (found) {
         if (!stillHere()) return fail('the mode changed');
         return found ? finishByEar(found, 'ear') : snap();
