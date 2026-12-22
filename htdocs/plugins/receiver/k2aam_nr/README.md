@@ -179,28 +179,37 @@ everything else works as before.
 Tests: `python3 test/k2aam_nb/test_noiseblanker.py` runs it in a real pycsdr chain on synthetic
 signals.
 
-## Zero-beat (0.9)
+## Zero (0.9)
 
-The **Zero** button tunes exactly onto the carrier you are listening to. It measures the strongest
-steady tone in the last 0.7 seconds of audio to a fraction of a hertz and moves the dial by the
-difference.
+The **Zero** button snaps onto a signal and zero-beats it. **Double-clicking the waterfall** tunes
+there, as a click always does, and then does the same. It works in three steps:
 
-- **CW:** the tone lands on the CW pitch, so the frequency display shows the carrier's frequency.
-  If nothing is heard in the narrow CW filter, the filter is opened to 1400 Hz for one measurement
-  and then put back, so a carrier a few hundred hertz off is still found. After moving, it checks
-  the result once the retuned audio has arrived and takes out what is left.
-- **USB / LSB:** the dial lands on the carrier, so its tone drops to zero. Useful for reading a
-  carrier's exact frequency or lining up on an AM station in sideband.
-- **Other modes:** the button is greyed out. In AM and FM a carrier is not heard as a tone.
+1. **By ear.** If a steady carrier is already audible in the filter (CW, USB, LSB), it is tuned
+   exactly and nothing else happens. A stronger signal nearby is ignored, so Zero never jumps away
+   from what you are listening to.
+2. **By the waterfall.** Otherwise it finds the strongest signal near the dial, within 2.5 kHz in
+   CW and 5 kHz in other modes, and tunes to it. This is the same idea as the rig skin's AUTO key
+   and is as exact as the waterfall's resolution, a few hundred hertz per bin at most.
+3. **By ear again.** Where a carrier can be heard as a tone it is then tuned to the hertz: always
+   in CW, and in USB / LSB when the signal is a bare carrier (it is parked at 1 kHz of audio for
+   one measurement, then the dial is put on it).
 
-**Double-clicking the waterfall** tunes there, as a click always does, and then zero-beats. The
-button shows how far the dial moved ("+37 Hz") for a moment, or "none" when no steady carrier stood
-at least 16 dB above the background. In sideband the carrier has to be on the audible side of the
-dial and inside the filter.
+Where the dial ends up:
 
-It reads the audio before any noise reduction, so NR, Notch and Voice settings do not affect it.
-`Plugins.k2aam_nr.zeroBeat()` does the same from the console and returns a Promise of
-`{ ok, moved, tone, snrDb }` or `{ ok: false, reason }`.
+- **CW:** the tone is on the CW pitch, so the display shows the carrier's frequency.
+- **USB / LSB, bare carrier:** the dial is on the carrier, so its tone has dropped to zero.
+- **USB / LSB, voice:** the signal's middle is put in the middle of the filter. That is close, a
+  hundred hertz or two, and the last bit is by ear as on any radio.
+- **AM, FM and other modes:** the signal is centred on the dial, to the nearest 10 Hz.
+
+The button shows how far the dial moved ("+37 Hz", "-2.20 kHz") for a moment, or "none" when
+nothing stood out: 16 dB above the background by ear, 10 dB above the floor on the waterfall. It
+is greyed out while a decoder (FT8 and the like) is running, since those use fixed dial
+frequencies.
+
+Listening is done on the audio before any noise reduction, so NR, Notch and Voice settings do not
+affect it. `Plugins.k2aam_nr.zeroBeat()` does the same from the console and returns a Promise of
+`{ ok, moved, how }` or `{ ok: false, reason }`.
 
 Tests: `node test/k2aam_nr/zero_test.js htdocs/plugins/receiver/k2aam_nr/k2aam_nr_worklet.js`
 

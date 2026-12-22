@@ -29,11 +29,14 @@
  *             server has it. While it is on, a small slider next to it sets
  *             how far above the background a pulse must be (lower = more
  *             aggressive).
- *     Zero    zero-beat: finds the carrier you are listening to and tunes
- *             exactly onto it. In CW the tone lands on the CW pitch and the
- *             display shows the carrier frequency; in USB / LSB the dial
- *             lands on the carrier. Double-clicking the waterfall tunes
- *             there and then does the same.
+ *     Zero    snaps onto a signal and zero-beats it. If a carrier is
+ *             already audible it is tuned exactly; otherwise the strongest
+ *             signal near the dial is found on the waterfall, tuned to, and
+ *             then (CW, USB, LSB) refined by ear to the hertz. In CW the
+ *             tone lands on the CW pitch and the display shows the carrier
+ *             frequency; in USB / LSB the dial lands on the carrier; in AM
+ *             and FM the station is centred. Double-clicking the waterfall
+ *             tunes there and then does the same.
  *
  * The EQ panel is built by createAudioPanel(); the K2AAM Dock shows it as
  * "Audio".
@@ -78,6 +81,8 @@ Plugins.k2aam_nr.TILT_MODES = ['am', 'sam'];
 Plugins.k2aam_nr.ZERO_MODES = { usb: 1, cw: 1, lsb: -1 };
 Plugins.k2aam_nr.ZERO_MIN_SNR = 16;      // dB over the median; plain noise peaks near 10
 Plugins.k2aam_nr.ZERO_SETTLE_MS = 1800;  // audio delay plus one measuring window
+Plugins.k2aam_nr.SNAP_MIN_DB = 10;       // a signal on the waterfall must stand this far above the floor
+Plugins.k2aam_nr.SNAP_CARRIER_DB = 12;   // ...and this far above its surroundings to count as a bare carrier
 
 // Range of the NB threshold slider, in dB above the background.
 Plugins.k2aam_nr.NB_MIN = 6;
@@ -124,12 +129,12 @@ Plugins.k2aam_nr.init = function () {
     self.measureId = 0;
     self.zeroBusy = false;
     self.zeroNote = '';
+    self.spectrum = null;
+    self.hookWaterfall();
     // Double-click on the waterfall: the two clicks have tuned there already.
     document.addEventListener('dblclick', function (e) {
         if (!e.target || !e.target.closest || !e.target.closest('#webrx-canvas-container')) return;
-        if (self.ZERO_MODES[self.currentMode().primary] && !self.currentMode().secondary) {
-            self.zeroBeat({ settle: true });
-        }
+        if (!self.currentMode().secondary) self.zeroBeat({ settle: true });
     });
     self.nbSupported = false;
     self.nbSocket = null;
@@ -408,17 +413,19 @@ Plugins.k2aam_nr._apply = function () {
                 + 'Lower catches weaker pulses but may start to touch the signal.');
         if (document.activeElement !== thr[0]) thr.val(Math.min(this.NB_MAX, Math.max(this.NB_MIN, this.nbThreshold)));
     }
-    var zeroOk = !!this.ZERO_MODES[s.mode] && !s.decoder;
+    var zeroOk = !s.decoder;
     $('.k2aam-nr-zero')
         .toggleClass('disabled', !zeroOk)
         .toggleClass('highlighted rd-active', this.zeroBusy)
         .attr('aria-busy', String(this.zeroBusy))
         .text(this.zeroBusy ? '...' : this.zeroNote || 'Zero')
         .attr('title', !zeroOk
-            ? 'Zero-beat works in CW, USB and LSB'
+            ? 'Zero is off while a decoder is running'
             : s.mode === 'cw'
-                ? 'Zero-beat: tune exactly onto the carrier you hear, so the display shows its frequency. Double-clicking the waterfall does this too.'
-                : 'Zero-beat: put the dial exactly on the carrier you hear (its tone drops to zero). Double-clicking the waterfall does this too.');
+                ? 'Zero: snap to the strongest signal near the dial and tune exactly onto its carrier, so the display shows its frequency. Double-clicking the waterfall does this too.'
+                : this.ZERO_MODES[s.mode]
+                    ? 'Zero: snap to the strongest signal near the dial. A carrier is tuned exactly (its tone drops to zero); a voice signal is placed in the filter. Double-clicking the waterfall does this too.'
+                    : 'Zero: snap to the strongest signal near the dial and centre it. Double-clicking the waterfall does this too.');
     $('.k2aam-nr-beacon')
         .toggleClass('highlighted rd-active', s.profile === 'beacon')
         .attr('aria-pressed', String(s.profile === 'beacon'))
@@ -497,6 +504,74 @@ Plugins.k2aam_nr.placeButtons = function () {
 };
 
 // --- Zero-beat ---------------------------------------------------------------
+// Keep a smoothed copy of the waterfall's spectrum, so Zero can see signals
+// that are near the dial but outside the audio filter.
+Plugins.k2aam_nr.hookWaterfall = function () {
+    var self = this, tries = 0;
+    (function wait() {
+        if (self.waterfallHooked) return;
+        if (typeof waterfall_add !== 'function') { if (++tries < 150) setTimeout(wait, 200); return; }
+        var original = waterfall_add;
+        self.waterfallHooked = true;
+        waterfall_add = function (data) {
+            try { self.spectrumLine(data); } catch (e) {}
+            return original.apply(this, arguments);
+        };
+    })();
+};
+
+Plugins.k2aam_nr.spectrumLine = function (data) {
+    if (!data || !data.length) return;
+    var sp = this.spectrum;
+    var c = typeof center_freq !== 'undefined' ? center_freq : 0, bw = typeof bandwidth !== 'undefined' ? bandwidth : 0;
+    if (!sp || sp.db.length !== data.length || sp.center !== c || sp.span !== bw) {
+        // new profile, zoom of the FFT or first line: start over
+        this.spectrum = { db: Float32Array.from(data), center: c, span: bw, lines: 1 };
+        return;
+    }
+    var db = sp.db;
+    for (var i = 0; i < db.length; i++) db[i] += 0.3 * (data[i] - db[i]);
+    sp.lines++;
+};
+
+// Strongest signal on the waterfall within `reach` Hz of `around` (Hz on the
+// air). Returns { hz, db, carrier } where db is its height above the local
+// floor and carrier says whether it is a bare carrier rather than something
+// with width (voice, data); or null when nothing stands out.
+Plugins.k2aam_nr.findSignal = function (around, reach) {
+    var sp = this.spectrum;
+    if (!sp || sp.lines < 3 || !sp.span) return null;
+    var db = sp.db, n = db.length, hzPerBin = sp.span / n;
+    var bin = function (hz) { return (hz - sp.center) / hzPerBin + n / 2; };
+    var b0 = Math.max(2, Math.floor(bin(around - reach))), b1 = Math.min(n - 3, Math.ceil(bin(around + reach)));
+    if (b1 - b0 < 4) return null;
+    var best = b0, i;
+    for (i = b0; i <= b1; i++) if (db[i] > db[best]) best = i;
+    // floor: the median over a wider stretch, so one strong signal cannot raise it
+    var f0 = Math.max(0, best - Math.max(40, 2 * (b1 - b0))), f1 = Math.min(n - 1, best + Math.max(40, 2 * (b1 - b0)));
+    var sorted = Array.prototype.slice.call(db, f0, f1 + 1).sort(function (x, y) { return x - y; });
+    var floor = sorted[sorted.length >> 1];
+    if (db[best] - floor < this.SNAP_MIN_DB) return null;
+    // bare carrier: falls away quickly on both sides (window leakage only)
+    var side = function (from, to) { var m = -Infinity; for (var k = from; k <= to; k++) if (k >= 0 && k < n && db[k] > m) m = db[k]; return m; };
+    var skirt = Math.max(3, Math.ceil(400 / hzPerBin));
+    var carrier = db[best] - Math.max(side(best - skirt - 3, best - skirt), side(best + skirt, best + skirt + 3)) >= this.SNAP_CARRIER_DB;
+    var num = 0, den = 0, w;
+    if (carrier) {
+        // centre of the peak and its neighbours, for accuracy between bins
+        for (i = best - 2; i <= best + 2; i++) { w = Math.pow(10, db[i] / 10); num += i * w; den += w; }
+    } else {
+        // something with width: centre of everything within 10 dB of the peak, as long as it is contiguous
+        // (it may run past the search range: a wide FM signal is still one signal)
+        var lo = best, hi = best, far = Math.ceil(15000 / hzPerBin);
+        while (lo > best - far && lo > 1 && db[lo - 1] > db[best] - 10) lo--;
+        while (hi < best + far && hi < n - 2 && db[hi + 1] > db[best] - 10) hi++;
+        for (i = lo; i <= hi; i++) { w = Math.pow(10, db[i] / 10); num += i * w; den += w; }
+    }
+    var at = den > 0 ? num / den : best;
+    return { hz: sp.center + (at - n / 2) * hzPerBin, db: db[best] - floor, carrier: carrier };
+};
+
 // Ask the worklet for the strongest steady tone between lo and hi Hz in the
 // last ~0.7 s of audio. Resolves to { hz, snrDb } or null.
 Plugins.k2aam_nr.measureTone = function (lo, hi) {
@@ -514,23 +589,34 @@ Plugins.k2aam_nr.wait = function (ms) {
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
 };
 
-// Tune exactly onto the carrier being heard. Resolves to
-//     { ok: true, moved: <Hz the dial moved>, tone: <Hz it was heard at>, snrDb }
+// Snap onto a signal and zero-beat it. Resolves to
+//     { ok: true, moved: <Hz the dial moved>, how: 'ear' | 'waterfall' | 'both' }
 //  or { ok: false, reason: '...' }
+//
+//  1. By ear: if a steady carrier is already audible in the filter (CW, USB,
+//     LSB), tune exactly onto it and stop. Nothing jumps to another signal.
+//  2. Otherwise look at the waterfall for the strongest signal near the dial
+//     and tune to it. That is as exact as the waterfall's resolution.
+//  3. Then refine by ear where a carrier can be heard as a tone: always in
+//     CW; in USB / LSB when the signal is a bare carrier, by parking it at
+//     1 kHz for one measurement.
+//
 // options.settle: the frequency was changed a moment ago (a click), so wait
-// for that audio to arrive before measuring.
+// for that audio to arrive before listening.
 Plugins.k2aam_nr.zeroBeat = function (options) {
     var self = this, o = options || {};
     var fail = function (reason) { return { ok: false, reason: reason }; };
     if (self.zeroBusy) return Promise.resolve(fail('already measuring'));
-    var mode = self.currentMode(), side = self.ZERO_MODES[mode.primary];
-    if (!side || mode.secondary) return Promise.resolve(fail('Zero-beat works in CW, USB and LSB'));
-    if (!self.node) return Promise.resolve(fail('audio has not started yet'));
+    var mode = self.currentMode(), side = self.ZERO_MODES[mode.primary] || 0;
+    if (mode.secondary) return Promise.resolve(fail('Zero is off while a decoder is running'));
     var demod = UI.getDemodulator();
+    if (!demod) return Promise.resolve(fail('the receiver is not ready yet'));
     var cw = mode.primary === 'cw';
-    var target = cw ? UI.getCwOffset() : 0;
+    var byEar = !!side && !!self.node;          // a carrier can be heard as a tone, and audio is running
+    var target = cw ? UI.getCwOffset() : 0;     // where the tone should end up
     var settle = self.ZERO_SETTLE_MS;
-    var start = demod.get_offset_frequency(), original = demod.getBandpass(), widened = false;
+    var startDial = UI.getFrequency(), original = demod.getBandpass(), widened = false;
+    var centre = function () { return typeof center_freq !== 'undefined' ? center_freq : 0; };
 
     // audio range the current filter lets through
     var range = function () {
@@ -543,14 +629,16 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
         var m = self.currentMode();
         return m.primary === mode.primary && !m.secondary && UI.getDemodulator() === demod;
     };
-    var look = function () {
+    var look = function (minSnr) {
+        if (!byEar) return Promise.resolve(null);
         var r = range();
         return self.measureTone(r.lo, r.hi).then(function (found) {
-            return found && found.snrDb >= self.ZERO_MIN_SNR ? found : null;
+            return found && found.snrDb >= (minSnr || self.ZERO_MIN_SNR) ? found : null;
         });
     };
-    var move = function (found) {
-        var shift = Math.round(side * (found.hz - target));
+    // put the tone that was heard at `found.hz` onto `to` Hz
+    var move = function (found, to) {
+        var shift = Math.round(side * (found.hz - to));
         if (shift) demod.set_offset_frequency(demod.get_offset_frequency() + shift);
         return shift;
     };
@@ -558,56 +646,109 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
         if (widened && stillHere()) demod.setBandpass(original);
         widened = false;
     };
-
-    self.zeroBusy = true; self.zeroNote = ''; self.apply();
-    var first = null;
-    var run = (o.settle ? self.wait(settle) : Promise.resolve()).then(look).then(function (found) {
-        if (found || !cw || !stillHere()) return found;
-        // CW filters are narrow and a click lands within a tuning step of the
-        // carrier, not on it. Open the filter for one measurement.
+    // CW filters are narrow; open the filter for one measurement
+    var lookWide = function () {
+        if (!cw || !byEar || !stillHere()) return Promise.resolve(null);
         widened = true;
         demod.setBandpass({ low_cut: Math.max(100, target - 700), high_cut: target + 700 });
-        return self.wait(settle).then(look);
-    }).then(function (found) {
-        restore();
-        if (!stillHere()) return fail('the mode changed');
-        if (!found) return fail('no steady carrier found');
-        first = found;
-        var shift = move(found);
-        if (!cw || Math.abs(shift) < 3) return true;
-        // In CW the tone is still audible after the move, so check the result
-        // and take out what is left. How long the retuned audio takes to
-        // arrive depends on the connection, so watch for the tone to leave
-        // its old place before trusting a new reading; acting on stale audio
-        // would apply the same correction twice.
+        return self.wait(settle).then(function () { return look(); }).then(function (found) { restore(); return found; });
+    };
+    // CW: the tone is still audible after a move, so check the result and
+    // take out what is left. How long retuned audio takes to arrive depends
+    // on the connection, so watch for the tone to leave its old place before
+    // trusting a new reading; acting on stale audio would correct twice.
+    var polish = function (found, shift) {
+        if (!cw || Math.abs(shift) < 3) return Promise.resolve();
         var tries = 0;
         var watch = function () {
-            return self.wait(300).then(look).then(function (now) {
-                if (!stillHere()) return true;
+            return self.wait(300).then(function () { return look(); }).then(function (now) {
+                if (!stillHere()) return;
                 var arrived = now && Math.abs(now.hz - target) < Math.abs(now.hz - found.hz);
-                if (!arrived) return ++tries < 16 ? watch() : true;   // give up after ~5 s, keep the first move
-                return self.wait(900).then(look).then(function (again) {
-                    if (again && stillHere() && Math.abs(again.hz - target) < Math.abs(shift) / 2 + 3) move(again);
-                    return true;
+                if (!arrived) return ++tries < 16 ? watch() : undefined;   // ~5 s, then keep the first move
+                return self.wait(900).then(function () { return look(); }).then(function (again) {
+                    if (again && stillHere() && Math.abs(again.hz - target) < Math.abs(shift) / 2 + 3) move(again, target);
                 });
             });
         };
         return watch();
-    }).then(function (result) {
-        if (result !== true) return result;
-        return { ok: true, moved: demod.get_offset_frequency() - start, tone: first.hz, snrDb: first.snrDb };
+    };
+    var done = function (how) {
+        return function () { return { ok: true, moved: UI.getFrequency() - startDial, how: how }; };
+    };
+    // a carrier is heard: tune exactly onto it
+    var finishByEar = function (found, how) {
+        return polish(found, move(found, target)).then(done(how));
+    };
+
+    // Step 2 and 3: nothing audible, so go by the waterfall.
+    var snap = function () {
+        var sig = self.findSignal(startDial, cw ? 2500 : 5000);
+        if (!sig) {
+            // no waterfall picture, or nothing stands out on it; CW can still try a wider listen
+            return lookWide().then(function (found) {
+                if (!stillHere()) return fail('the mode changed');
+                return found ? finishByEar(found, 'ear') : fail('no signal stands out near the dial');
+            });
+        }
+        var rounded = Math.round(sig.hz / 10) * 10;
+        if (cw) {
+            UI.setFrequency(sig.hz, false);       // applies the CW pitch offset itself
+            if (!byEar) return done('waterfall')();
+            return self.wait(settle).then(function () { return look(); }).then(function (found) {
+                return found || lookWide();
+            }).then(function (found) {
+                if (!stillHere()) return fail('the mode changed');
+                return found ? finishByEar(found, 'both') : done('waterfall')();
+            });
+        }
+        if (side && sig.carrier && byEar) {
+            // Park the carrier at about 1 kHz of audio, read it exactly, then put the dial on it.
+            var r = range(), park = Math.min(Math.max(1000, r.lo + 250), Math.max(r.lo + 250, r.hi - 250));
+            demod.set_offset_frequency(sig.hz - centre() - side * park);
+            return self.wait(settle).then(function () { return look(); }).then(function (found) {
+                if (!stillHere()) return fail('the mode changed');
+                if (found) { move(found, 0); return done('both')(); }
+                demod.set_offset_frequency(rounded - centre());
+                return done('waterfall')();
+            });
+        }
+        if (side) {
+            // Something with width, such as a voice: put its middle in the middle of the filter.
+            var b = demod.getBandpass();
+            demod.set_offset_frequency(Math.round((sig.hz - (b.low_cut + b.high_cut) / 2) / 10) * 10 - centre());
+            return done('waterfall')();
+        }
+        // AM, FM and the rest: the carrier belongs on the dial
+        demod.set_offset_frequency(rounded - centre());
+        return done('waterfall')();
+    };
+
+    self.zeroBusy = true; self.zeroNote = ''; self.apply();
+    // In sideband a voice can hold a note for a moment; ask for a much
+    // clearer tone there before calling it a carrier and moving the dial.
+    var run = (o.settle && byEar ? self.wait(settle) : Promise.resolve()).then(function () {
+        return look(cw ? 0 : self.ZERO_MIN_SNR + 8);
+    }).then(function (found) {
+        if (!stillHere()) return fail('the mode changed');
+        return found ? finishByEar(found, 'ear') : snap();
     }).catch(function (e) {
         restore();
         return fail(String(e && e.message || e));
     });
     return run.then(function (result) {
+        restore();
         self.zeroBusy = false;
-        self.zeroNote = result.ok ? (result.moved > 0 ? '+' : '') + result.moved + ' Hz' : 'none';
+        self.zeroNote = result.ok ? (result.moved > 0 ? '+' : '') + self.shortHz(result.moved) : 'none';
         self.apply();
-        setTimeout(function () { self.zeroNote = ''; if (self.node) self.apply(); }, 2500);
-        if (!result.ok) console.info('k2aam_nr: zero-beat: ' + result.reason);
+        setTimeout(function () { self.zeroNote = ''; self.apply(); }, 2500);
+        if (!result.ok) console.info('k2aam_nr: zero: ' + result.reason);
         return result;
     });
+};
+
+// "+37 Hz", "-1.25 kHz"
+Plugins.k2aam_nr.shortHz = function (hz) {
+    return Math.abs(hz) < 1000 ? hz + ' Hz' : (hz / 1000).toFixed(2) + ' kHz';
 };
 
 // --- Noise blanker (server side, K2AAM fork) ---------------------------------
