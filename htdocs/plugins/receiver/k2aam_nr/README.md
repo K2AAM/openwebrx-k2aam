@@ -160,8 +160,12 @@ Click the button to step through:
 
 A pulse is any sample more than 12 dB above the typical (median) level. Each one is replaced by a
 straight line between its neighbours. If more than 30% of a stretch would be replaced, that is not
-impulse noise and the blanker leaves it alone. From the console, `Plugins.k2aam_nr.setNB(2, 9)`
-selects wide mode with a 9 dB threshold (lower catches more, 3 to 40).
+impulse noise and the blanker leaves it alone.
+
+While NB is on, a short slider appears beside the button. It sets that threshold, from 6 to 24 dB:
+slide left to catch weaker pulses, right if the blanker starts to touch the signal. The setting is
+remembered. From the console, `Plugins.k2aam_nr.setNB(2, 9)` selects wide mode with a 9 dB
+threshold (3 to 40).
 
 What it does not do: steady hiss, carriers, or noise whose pulses run together. It also acts before
 the demodulator, so it changes what the decoders (FT8, HFDL and so on) receive from that listener's
@@ -174,4 +178,29 @@ everything else works as before.
 
 Tests: `python3 test/k2aam_nb/test_noiseblanker.py` runs it in a real pycsdr chain on synthetic
 signals.
+
+## Zero-beat (0.9)
+
+The **Zero** button tunes exactly onto the carrier you are listening to. It measures the strongest
+steady tone in the last 0.7 seconds of audio to a fraction of a hertz and moves the dial by the
+difference.
+
+- **CW:** the tone lands on the CW pitch, so the frequency display shows the carrier's frequency.
+  If nothing is heard in the narrow CW filter, the filter is opened to 1400 Hz for one measurement
+  and then put back, so a carrier a few hundred hertz off is still found. After moving, it checks
+  the result once the retuned audio has arrived and takes out what is left.
+- **USB / LSB:** the dial lands on the carrier, so its tone drops to zero. Useful for reading a
+  carrier's exact frequency or lining up on an AM station in sideband.
+- **Other modes:** the button is greyed out. In AM and FM a carrier is not heard as a tone.
+
+**Double-clicking the waterfall** tunes there, as a click always does, and then zero-beats. The
+button shows how far the dial moved ("+37 Hz") for a moment, or "none" when no steady carrier stood
+at least 16 dB above the background. In sideband the carrier has to be on the audible side of the
+dial and inside the filter.
+
+It reads the audio before any noise reduction, so NR, Notch and Voice settings do not affect it.
+`Plugins.k2aam_nr.zeroBeat()` does the same from the console and returns a Promise of
+`{ ok, moved, tone, snrDb }` or `{ ok: false, reason }`.
+
+Tests: `node test/k2aam_nr/zero_test.js htdocs/plugins/receiver/k2aam_nr/k2aam_nr_worklet.js`
 

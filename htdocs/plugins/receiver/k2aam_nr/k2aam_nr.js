@@ -26,7 +26,14 @@
  *     NB      noise blanker for impulse noise. Runs on the server (the K2AAM
  *             fork), per listener, on the radio signal before the filter.
  *             Click to step Off -> NB -> NB W (wide). Shown only when the
- *             server has it.
+ *             server has it. While it is on, a small slider next to it sets
+ *             how far above the background a pulse must be (lower = more
+ *             aggressive).
+ *     Zero    zero-beat: finds the carrier you are listening to and tunes
+ *             exactly onto it. In CW the tone lands on the CW pitch and the
+ *             display shows the carrier frequency; in USB / LSB the dial
+ *             lands on the carrier. Double-clicking the waterfall tunes
+ *             there and then does the same.
  *
  * The EQ panel is built by createAudioPanel(); the K2AAM Dock shows it as
  * "Audio".
@@ -34,6 +41,8 @@
  *     Plugins.k2aam_nr.setNotch(true|false)
  *     Plugins.k2aam_nr.setProfile('normal'|'beacon')
  *     Plugins.k2aam_nr.getState()
+ *     Plugins.k2aam_nr.zeroBeat()          returns a Promise of the result
+ *     Plugins.k2aam_nr.setNB(mode, thresholdDb)
  *
  * If the browser has no AudioWorklet (plain http:// pages, very old
  * browsers) the plugin does nothing and the stock server NR stays in charge.
@@ -41,7 +50,7 @@
  * Enable with:  Plugins.load('k2aam_nr');  in plugins/receiver/init.js
  */
 
-Plugins.k2aam_nr._version = 0.8;
+Plugins.k2aam_nr._version = 0.9;
 
 // Modes where the audio is already clean, is music, or is not audio at all.
 // Everything is bypassed in these.
@@ -63,6 +72,16 @@ Plugins.k2aam_nr.PROFILES = ['normal', 'beacon', 'voice'];
 
 // Modes where the NR goes easier on the treble (see the worklet's tilt).
 Plugins.k2aam_nr.TILT_MODES = ['am', 'sam'];
+
+// Zero-beat works where a carrier is heard as a tone. The number is which
+// way the tone moves when the dial moves up: +1 tone goes down (upper side).
+Plugins.k2aam_nr.ZERO_MODES = { usb: 1, cw: 1, lsb: -1 };
+Plugins.k2aam_nr.ZERO_MIN_SNR = 16;      // dB over the median; plain noise peaks near 10
+Plugins.k2aam_nr.ZERO_SETTLE_MS = 1800;  // audio delay plus one measuring window
+
+// Range of the NB threshold slider, in dB above the background.
+Plugins.k2aam_nr.NB_MIN = 6;
+Plugins.k2aam_nr.NB_MAX = 24;
 
 // EQ presets in dB: [bass, mid, treble]
 Plugins.k2aam_nr.EQ_PRESETS = {
@@ -99,7 +118,19 @@ Plugins.k2aam_nr.init = function () {
     // Noise blanker (server side): 0 off, 1 channel, 2 wide
     var nb = Number(self.load('k2aam_nr_nb', 0));
     self.nb = nb === 1 || nb === 2 ? nb : 0;
-    self.nbThreshold = 12;
+    var thr = Number(self.load('k2aam_nr_nb_thr', 12));
+    self.nbThreshold = thr >= self.NB_MIN && thr <= self.NB_MAX ? thr : 12;
+    self.measures = {};
+    self.measureId = 0;
+    self.zeroBusy = false;
+    self.zeroNote = '';
+    // Double-click on the waterfall: the two clicks have tuned there already.
+    document.addEventListener('dblclick', function (e) {
+        if (!e.target || !e.target.closest || !e.target.closest('#webrx-canvas-container')) return;
+        if (self.ZERO_MODES[self.currentMode().primary] && !self.currentMode().secondary) {
+            self.zeroBeat({ settle: true });
+        }
+    });
     self.nbSupported = false;
     self.nbSocket = null;
     setInterval(function () { self.nbTick(); }, 1000);
@@ -134,7 +165,7 @@ Plugins.k2aam_nr.attach = function () {
         return;
     }
 
-    ctx.audioWorklet.addModule(self.base + 'k2aam_nr_worklet.js').then(function () {
+    ctx.audioWorklet.addModule(self.base + 'k2aam_nr_worklet.js?v=' + self._version).then(function () {
         var node = new AudioWorkletNode(ctx, 'k2aam-nr-processor', {
             numberOfInputs: 1,
             numberOfOutputs: 1,
@@ -318,11 +349,14 @@ Plugins.k2aam_nr._apply = function () {
                 tilt: s.tilt, bypass: s.ab };
     var key = JSON.stringify(msg) + s.bypass + s.notchAvailable + this.notch + s.peak + s.peakAvailable
         + s.voiceAvailable + this.profile + this.voiceState + s.decoder + this.nb + this.nbSupported;
+    // what only the buttons show; a change here redraws them without bothering the worklet
+    var look = key + '|' + s.mode + this.nbThreshold + this.zeroBusy + this.zeroNote;
     var rebuilt = this.placeButtons();
-    if (key === this.sent && !rebuilt) return;
+    if (look === this.shown && !rebuilt) return;
 
     if (this.node && key !== this.sent) this.node.port.postMessage(msg);
     this.sent = key;
+    this.shown = look;
 
     $('#openwebrx-panel-nr').attr('title', s.bypass
         ? 'Noise reduction is bypassed in ' + s.mode.toUpperCase() + ' mode'
@@ -367,6 +401,24 @@ Plugins.k2aam_nr._apply = function () {
             : this.nb === 1
                 ? 'Noise blanker: NB. Removes slow clicks such as power-line or electric-fence noise. Click for NB W'
                 : 'Noise blanker: NB W. Works on the whole received band, so it can also cut fast switching noise. Click to turn off');
+    var thr = $('.k2aam-nr-nbthr');
+    if (thr.length) {
+        thr.toggle(this.nb > 0)
+            .attr('title', 'Noise blanker threshold: ' + this.nbThreshold + ' dB above the background. '
+                + 'Lower catches weaker pulses but may start to touch the signal.');
+        if (document.activeElement !== thr[0]) thr.val(Math.min(this.NB_MAX, Math.max(this.NB_MIN, this.nbThreshold)));
+    }
+    var zeroOk = !!this.ZERO_MODES[s.mode] && !s.decoder;
+    $('.k2aam-nr-zero')
+        .toggleClass('disabled', !zeroOk)
+        .toggleClass('highlighted rd-active', this.zeroBusy)
+        .attr('aria-busy', String(this.zeroBusy))
+        .text(this.zeroBusy ? '...' : this.zeroNote || 'Zero')
+        .attr('title', !zeroOk
+            ? 'Zero-beat works in CW, USB and LSB'
+            : s.mode === 'cw'
+                ? 'Zero-beat: tune exactly onto the carrier you hear, so the display shows its frequency. Double-clicking the waterfall does this too.'
+                : 'Zero-beat: put the dial exactly on the carrier you hear (its tone drops to zero). Double-clicking the waterfall does this too.');
     $('.k2aam-nr-beacon')
         .toggleClass('highlighted rd-active', s.profile === 'beacon')
         .attr('aria-pressed', String(s.profile === 'beacon'))
@@ -406,7 +458,10 @@ Plugins.k2aam_nr.placeButtons = function () {
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-voice">Voice</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-peak">Peak</button>'
       + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-ab" title="Hold to hear the audio without NR, Notch or Peak">A/B</button>'
-      + (this.nbSupported ? '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-nb">NB</button>' : '')
+      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-zero">Zero</button>'
+      + (this.nbSupported ? '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-nb">NB</button>'
+          + '<input type="range" class="k2aam-nr-nbthr" min="' + this.NB_MIN + '" max="' + this.NB_MAX + '" step="1"'
+          + ' aria-label="Noise blanker threshold (dB)">' : '')
       + '</div>'
     );
     if (where === 'dock') {
@@ -420,6 +475,11 @@ Plugins.k2aam_nr.placeButtons = function () {
     });
     $box.find('.k2aam-nr-peak').on('click', function () { self.setPeak(!self.peak); });
     $box.find('.k2aam-nr-nb').on('click', function () { self.setNB((self.nb + 1) % 3); });
+    $box.find('.k2aam-nr-zero').on('click', function () { self.zeroBeat(); });
+    // "input" moves the label while dragging; the server is told on release.
+    $box.find('.k2aam-nr-nbthr')
+        .on('input', function () { self.nbThreshold = Number(this.value); self.apply(); })
+        .on('change', function () { self.setNB(self.nb, Number(this.value)); });
     $box.find('.k2aam-nr-voice').on('click', function () {
         self.setProfile(self.profile === 'voice' ? 'normal' : 'voice');
         // turning Voice on implies wanting NR on
@@ -436,12 +496,129 @@ Plugins.k2aam_nr.placeButtons = function () {
     return true;
 };
 
+// --- Zero-beat ---------------------------------------------------------------
+// Ask the worklet for the strongest steady tone between lo and hi Hz in the
+// last ~0.7 s of audio. Resolves to { hz, snrDb } or null.
+Plugins.k2aam_nr.measureTone = function (lo, hi) {
+    var self = this;
+    return new Promise(function (resolve) {
+        if (!self.node) return resolve(null);
+        var id = ++self.measureId;
+        var timer = setTimeout(function () { delete self.measures[id]; resolve(null); }, 1500);
+        self.measures[id] = function (found) { clearTimeout(timer); resolve(found); };
+        self.node.port.postMessage({ measure: { id: id, lo: lo, hi: hi } });
+    });
+};
+
+Plugins.k2aam_nr.wait = function (ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+};
+
+// Tune exactly onto the carrier being heard. Resolves to
+//     { ok: true, moved: <Hz the dial moved>, tone: <Hz it was heard at>, snrDb }
+//  or { ok: false, reason: '...' }
+// options.settle: the frequency was changed a moment ago (a click), so wait
+// for that audio to arrive before measuring.
+Plugins.k2aam_nr.zeroBeat = function (options) {
+    var self = this, o = options || {};
+    var fail = function (reason) { return { ok: false, reason: reason }; };
+    if (self.zeroBusy) return Promise.resolve(fail('already measuring'));
+    var mode = self.currentMode(), side = self.ZERO_MODES[mode.primary];
+    if (!side || mode.secondary) return Promise.resolve(fail('Zero-beat works in CW, USB and LSB'));
+    if (!self.node) return Promise.resolve(fail('audio has not started yet'));
+    var demod = UI.getDemodulator();
+    var cw = mode.primary === 'cw';
+    var target = cw ? UI.getCwOffset() : 0;
+    var settle = self.ZERO_SETTLE_MS;
+    var start = demod.get_offset_frequency(), original = demod.getBandpass(), widened = false;
+
+    // audio range the current filter lets through
+    var range = function () {
+        var b = demod.getBandpass();
+        var lo = Math.min(Math.abs(b.low_cut), Math.abs(b.high_cut)), hi = Math.max(Math.abs(b.low_cut), Math.abs(b.high_cut));
+        if (b.low_cut < 0 && b.high_cut > 0) lo = 0;   // filter spans zero
+        return { lo: Math.max(40, lo), hi: hi };
+    };
+    var stillHere = function () {
+        var m = self.currentMode();
+        return m.primary === mode.primary && !m.secondary && UI.getDemodulator() === demod;
+    };
+    var look = function () {
+        var r = range();
+        return self.measureTone(r.lo, r.hi).then(function (found) {
+            return found && found.snrDb >= self.ZERO_MIN_SNR ? found : null;
+        });
+    };
+    var move = function (found) {
+        var shift = Math.round(side * (found.hz - target));
+        if (shift) demod.set_offset_frequency(demod.get_offset_frequency() + shift);
+        return shift;
+    };
+    var restore = function () {
+        if (widened && stillHere()) demod.setBandpass(original);
+        widened = false;
+    };
+
+    self.zeroBusy = true; self.zeroNote = ''; self.apply();
+    var first = null;
+    var run = (o.settle ? self.wait(settle) : Promise.resolve()).then(look).then(function (found) {
+        if (found || !cw || !stillHere()) return found;
+        // CW filters are narrow and a click lands within a tuning step of the
+        // carrier, not on it. Open the filter for one measurement.
+        widened = true;
+        demod.setBandpass({ low_cut: Math.max(100, target - 700), high_cut: target + 700 });
+        return self.wait(settle).then(look);
+    }).then(function (found) {
+        restore();
+        if (!stillHere()) return fail('the mode changed');
+        if (!found) return fail('no steady carrier found');
+        first = found;
+        var shift = move(found);
+        if (!cw || Math.abs(shift) < 3) return true;
+        // In CW the tone is still audible after the move, so check the result
+        // and take out what is left. How long the retuned audio takes to
+        // arrive depends on the connection, so watch for the tone to leave
+        // its old place before trusting a new reading; acting on stale audio
+        // would apply the same correction twice.
+        var tries = 0;
+        var watch = function () {
+            return self.wait(300).then(look).then(function (now) {
+                if (!stillHere()) return true;
+                var arrived = now && Math.abs(now.hz - target) < Math.abs(now.hz - found.hz);
+                if (!arrived) return ++tries < 16 ? watch() : true;   // give up after ~5 s, keep the first move
+                return self.wait(900).then(look).then(function (again) {
+                    if (again && stillHere() && Math.abs(again.hz - target) < Math.abs(shift) / 2 + 3) move(again);
+                    return true;
+                });
+            });
+        };
+        return watch();
+    }).then(function (result) {
+        if (result !== true) return result;
+        return { ok: true, moved: demod.get_offset_frequency() - start, tone: first.hz, snrDb: first.snrDb };
+    }).catch(function (e) {
+        restore();
+        return fail(String(e && e.message || e));
+    });
+    return run.then(function (result) {
+        self.zeroBusy = false;
+        self.zeroNote = result.ok ? (result.moved > 0 ? '+' : '') + result.moved + ' Hz' : 'none';
+        self.apply();
+        setTimeout(function () { self.zeroNote = ''; if (self.node) self.apply(); }, 2500);
+        if (!result.ok) console.info('k2aam_nr: zero-beat: ' + result.reason);
+        return result;
+    });
+};
+
 // --- Noise blanker (server side, K2AAM fork) ---------------------------------
 // The browser only asks for it. A server without the feature ignores the
 // request and never answers, and the button then stays hidden.
 Plugins.k2aam_nr.setNB = function (mode, thresholdDb) {
     this.nb = mode === 1 || mode === 2 ? mode : 0;
-    if (typeof thresholdDb === 'number' && thresholdDb >= 3 && thresholdDb <= 40) this.nbThreshold = thresholdDb;
+    if (typeof thresholdDb === 'number' && thresholdDb >= 3 && thresholdDb <= 40) {
+        this.nbThreshold = thresholdDb;
+        this.store('k2aam_nr_nb_thr', thresholdDb);
+    }
     this.store('k2aam_nr_nb', this.nb);
     this.sendNB();
     if (this.node) this.apply();
@@ -573,6 +750,12 @@ Plugins.k2aam_nr.loadVoice = function () {
 };
 
 Plugins.k2aam_nr.voiceMessage = function (d) {
+    if (d.measured) {
+        var waiting = this.measures[d.measured.id];
+        delete this.measures[d.measured.id];
+        if (waiting) waiting(d.measured.found || null);
+        return;
+    }
     if (d.voiceReady) {
         this.voiceState = 'ready';
         console.info('k2aam_nr: Voice (RNNoise 0.2) ready.');
@@ -583,5 +766,6 @@ Plugins.k2aam_nr.voiceMessage = function (d) {
         return;
     }
     this.sent = '';
+    this.shown = '';
     this.apply();
 };
