@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let state = null, sure = null, sureTimer = 0, logFor = null, sending = false;
+const opened = new Set();
 
 function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -53,14 +54,14 @@ function confirmButton(key, label, question, cls, action) {
 const STEPS = {'Getting the K2AAM fork': 'Getting the update', 'Fork source': 'Getting the update', 'Build tools': 'Checking the system',
     'Fork package': 'Building, this is the slow part', 'Installing the fork': 'Installing', 'OpenWebRX+ service': 'Restarting the receiver', 'Done': 'Finishing'};
 const plain = step => STEPS[step] || step;
-const update = names => () => call('/api/update', names);
+const post = (action, names) => () => call('/api/' + action, names);
 
 function condition(r) {
     const item = state.job && state.job.items.find(i => i.name === r.name);
     if (item && state.job.running && item.state === 'updating') return ['busy', 'Updating'];
     if (item && state.job.running && item.state === 'waiting') return ['busy', 'Next in line'];
     if (!r.checked) return ['busy', 'Checking'];
-    if (!r.data) return ['bad', 'Offline'];
+    if (!r.data) return r.rebooted && state.now - r.rebooted < 300 ? ['busy', 'Rebooting'] : ['bad', 'Offline'];
     if (r.data.update.state === 'running') return ['busy', 'Updating'];
     if (r.data.service !== 'active') return ['bad', 'Stopped'];
     if (!r.data.web) return ['bad', 'Not answering'];
@@ -97,25 +98,39 @@ function card(r) {
         const track = el('div', 'track'); node.append(track);
     } else {
         if (item && item.state === 'failed') note('bad', 'Update failed: ' + item.text);
-        else if (d && (d.update.state === 'failed' || d.update.state === 'interrupted')) note('bad', 'Last update failed: ' + (d.update.error || d.update.state));
+        else if (d && (d.update.state === 'failed' || d.update.state === 'interrupted')) note('bad', (d.update.kind === 'linux' ? 'Last Linux update failed: ' : 'Last update failed: ') + (d.update.error || d.update.state));
         if (item && item.state === 'skipped') note('warn', 'Not updated: ' + item.text);
         if (d && d.commit) note(r.behind ? 'warn' : 'small', (r.behind ? 'Update available' : 'Up to date')
-            + (d.update.finished ? ', updated ' + ago(state.now - d.update.finished) : ''));
-        if (d && d.reboot) note('warn', 'Wants a reboot for system updates');
+            + (d.update.finished && d.update.kind !== 'linux' ? ', updated ' + ago(state.now - d.update.finished) : ''));
+        if (d && d.linux) note('small', d.linux + (d.linux === 1 ? ' Linux update' : ' Linux updates') + ' waiting');
+        if (d && d.reboot) note('warn', 'Needs a reboot to finish Linux updates');
         if (d) d.update.notes.forEach(text => note('small', text));
     }
     if (notes.children.length) node.append(notes);
 
     const actions = el('div', 'actions');
-    if (r.url) { const open = el('a', '', 'Listen'); open.href = r.url; open.target = '_blank'; open.rel = 'noopener'; actions.append(open); }
-    if (d) {
-        if (d.update.state !== 'running') {
-            actions.append(confirmButton('u:' + r.name, 'Update', 'Update now?', '', update([r.name])));
-            actions.append(confirmButton('r:' + r.name, 'Restart', 'Restart now?', '', () => call('/api/restart', [r.name])));
-        }
-        const log = el('button', '', 'Log'); log.onclick = () => openLog(r.name); actions.append(log);
+    const link = (text, href) => { const a = el('a', '', text); a.href = href; return a; };
+    if (r.url) { const open = link('Listen', r.url); open.target = '_blank'; open.rel = 'noopener'; actions.append(open); }
+    const idle = d && d.update.state !== 'running';
+    if (idle) actions.append(confirmButton('u:' + r.name, 'Update', 'Update now?', '', post('update', [r.name])));
+    if (d || r.ssh) {
+        const more = el('button', '', opened.has(r.name) ? 'Less' : 'More');
+        more.setAttribute('aria-expanded', opened.has(r.name));
+        more.onclick = () => { opened.has(r.name) ? opened.delete(r.name) : opened.add(r.name); draw(); };
+        actions.append(more);
     }
-    if (actions.children.length) node.append(actions);
+    node.append(actions);
+    if (opened.has(r.name)) {
+        const more = el('div', 'more');
+        if (d) { const log = el('button', '', 'Log'); log.onclick = () => openLog(r.name); more.append(log); }
+        if (r.ssh) more.append(link('Terminal', 'ssh://' + r.ssh));
+        if (idle) {
+            more.append(confirmButton('l:' + r.name, 'Update Linux', 'Update Linux now?', '', post('linux', [r.name])),
+                confirmButton('r:' + r.name, 'Restart receiver', 'Restart now?', '', post('restart', [r.name])),
+                confirmButton('b:' + r.name, 'Reboot machine', 'Reboot now?', '', post('reboot', [r.name])));
+        }
+        node.append(more);
+    }
     return node;
 }
 
@@ -131,14 +146,18 @@ function draw() {
     $('sub').textContent = !list.length ? 'On the control machine: contrib/fleet/fleet.sh add NAME USER@HOST'
         : listeners + (listeners === 1 ? ' person' : ' people') + ' listening right now';
 
-    $('news').hidden = !behind.length || !!job;
+    const linux = list.filter(r => r.data && r.data.linux);
+    $('news').hidden = !behind.length && !linux.length || !!job;
     if (!$('news').hidden) {
-        const names = behind.map(r => r.name), n = names.length;
-        const what = n === list.length && n > 1 ? 'all ' + n + ' receivers' : n === 1 ? names[0] : n + ' receivers';
-        const button = confirmButton('all', 'Update ' + what, 'Update ' + what + ' now? Listeners drop briefly', 'main', update(names));
-        button.id = 'all'; if (sure === 'all') button.classList.add('main', 'sure');
-        $('all').replaceWith(button);
-        const changes = behind.map(r => r.changes).sort((a, b) => b.length - a.length)[0];
+        const count = some => some.length === list.length && some.length > 1 ? 'all ' + some.length + ' receivers' : some.length === 1 ? some[0].name : some.length + ' receivers';
+        const place = (id, some, label, question, cls, action) => {
+            const button = confirmButton(id, label, question, cls, post(action, some.map(r => r.name)));
+            button.id = id; button.classList.add(cls); button.hidden = !some.length;
+            $(id).replaceWith(button);
+        };
+        place('all', behind, 'Update ' + count(behind), 'Update ' + count(behind) + ' now? Listeners drop briefly', 'main', 'update');
+        place('linux', linux, 'Update Linux on ' + count(linux), 'Update Linux on ' + count(linux) + ' now?', 'second', 'linux');
+        const changes = behind.map(r => r.changes).sort((a, b) => b.length - a.length)[0] || [];
         $('changes').replaceChildren(...changes.map(text => el('li', '', text)));
         $('news').querySelector('details').hidden = !changes.length;
     }

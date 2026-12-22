@@ -3,9 +3,11 @@
 Listens on this machine only. `tailscale serve` puts it on the tailnet with HTTPS and says who is
 asking (Tailscale-User-Login, which callers cannot forge). Only logins in the config may use it.
 """
+import hmac
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -63,6 +65,7 @@ class Fleet:
         self.changes = {}   # installed commit -> list of messages
         self.wake = threading.Event()
         self.last_view = 0
+        self.rebooted = {}  # name -> when it was told to
         self.job = self.load_job()
 
     # An update of this machine may restart this program, so the queue lives in a file.
@@ -137,7 +140,7 @@ class Fleet:
             self.wake.wait(10 if time.time() - self.last_view < 30 else 60)
             self.wake.clear()
 
-    def start_update(self, names, who):
+    def start_update(self, names, who, kind="update"):
         with self.lock:
             if self.job and self.job["running"]:
                 return "An update is already running."
@@ -145,7 +148,7 @@ class Fleet:
             names = [n for n in known if n in names]
             if not names:
                 return "No such receiver."
-            self.job = {"running": True, "by": who, "at": time.time(),
+            self.job = {"running": True, "kind": kind, "by": who, "at": time.time(),
                         "items": [{"name": n, "state": "waiting", "text": ""} for n in names]}
             self.save_job()
         threading.Thread(target=self.run_job, daemon=True).start()
@@ -167,7 +170,7 @@ class Fleet:
                 if receiver is None:
                     item.update(state="skipped", text="Removed")
                     continue
-                self.update_one(receiver, item)
+                self.update_one(receiver, item, job.get("kind", "update"))
                 self.save_job()
                 stop = item["state"] == "failed"
         except Exception as e:
@@ -181,7 +184,7 @@ class Fleet:
             self.latest["at"] = 0
             self.wake.set()
 
-    def update_one(self, receiver, item):
+    def update_one(self, receiver, item, kind):
         if item["state"] == "waiting":
             data = self.look(receiver)
             if data is None:
@@ -192,7 +195,7 @@ class Fleet:
                         began=time.time())
             self.save_job()
             if not busy:
-                answer, error = ask(receiver, "update")
+                answer, error = ask(receiver, kind)
                 if error or not answer["ok"]:
                     item.update(state="failed", text=error or answer["error"] or "Could not start")
                     return
@@ -231,7 +234,8 @@ class Fleet:
             for r in config()["receivers"]:
                 one = self.seen.get(r["name"])
                 have = ((one or {}).get("data") or {}).get("commit", "")
-                out.append({"name": r["name"], "url": r.get("url", ""), "here": r["host"] == "local",
+                out.append({"name": r["name"], "url": r.get("url", ""), "here": r["host"] == "local", "ssh": r.get("ssh", ""),
+                            "rebooted": self.rebooted.get(r["name"]),
                             "checked": one is not None, **(one or {}),
                             "behind": bool(one and one["data"] and self.latest["commit"] and have != self.latest["commit"]),
                             "changes": self.changes.get(have, [])})
@@ -258,6 +262,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def who(self):
+        # fleet.sh on this machine, run with sudo, shows a key that only root and this program can read
+        shown = self.headers.get("X-K2AAM-Token", "")
+        if shown and hmac.compare_digest(shown.encode(), TOKEN.encode()):
+            return "terminal"
         login = self.headers.get("Tailscale-User-Login", "").strip().lower()
         if login and login in [a.lower() for a in config()["allow"]]:
             return login
@@ -297,15 +305,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if self.path == "/api/update":
             error = FLEET.start_update(names, who)
-        elif self.path == "/api/restart":
+        elif self.path == "/api/linux":
+            error = FLEET.start_update(names, who, "linux")
+        elif self.path in ("/api/restart", "/api/reboot"):
             receiver = next((r for r in config()["receivers"] if [r["name"]] == names), None)
             if receiver is None:
                 error = "No such receiver."
             elif FLEET.job and FLEET.job["running"]:
                 error = "Wait until the update is finished."
             else:
-                answer, error = ask(receiver, "restart", 90)
-                error = error or (None if answer["ok"] else answer["error"] or "It did not restart.")
+                answer, error = ask(receiver, self.path[5:], 90)
+                if self.path == "/api/reboot" and (error or answer["ok"]):
+                    # the connection may break before the answer arrives; the page shows whether it comes back
+                    FLEET.rebooted[receiver["name"]], error = time.time(), None
+                else:
+                    error = error or (None if answer["ok"] else answer["error"] or "It did not restart.")
                 FLEET.wake.set()
         elif self.path == "/api/check":
             FLEET.latest["at"], error = 0, None
@@ -317,6 +331,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    TOKEN = secrets.token_hex(24)
+    with open(os.open(HOME + "/token.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(TOKEN)
+    os.replace(HOME + "/token.new", HOME + "/token")
     FLEET = Fleet()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
     if FLEET.job and FLEET.job["running"]:

@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-"""Answers the K2AAM Fleet page on one receiver. It knows four words and nothing else:
-status, log, update, restart. The Fleet page's SSH key can only run this program."""
+"""Answers the K2AAM Fleet page on one receiver. It knows six words and nothing else:
+status, log, update, linux, restart, reboot. The Fleet page's SSH key can only run this program."""
 import json
 import os
 import re
@@ -13,6 +13,8 @@ import urllib.request
 
 SYSTEMCTL = "/usr/bin/systemctl"
 UPDATE = "/var/lib/k2aam-update"
+UNITS = ("k2aam-update.service", "k2aam-linux-update.service")
+CACHE = "/var/lib/k2aam-fleet/linux.json"
 
 
 def text(path, default=""):
@@ -61,7 +63,7 @@ def update_state():
         state = json.loads(text(UPDATE + "/state.json"))
     except ValueError:
         return {"state": "never", "started": None, "finished": None}
-    if state["state"] == "running" and active("k2aam-update.service") not in ("activating", "active"):
+    if state["state"] == "running" and not any(active(u) in ("activating", "active") for u in UNITS):
         state["state"] = "interrupted"
     lines = log_lines(4000)
     steps = [line[4:] for line in lines if line.startswith("==> ")]
@@ -72,6 +74,52 @@ def update_state():
     if "==> Needs your attention" in lines:
         state["notes"] = [line.strip(" -") for line in lines[lines.index("==> Needs your attention") + 1:] if line.strip()]
     return state
+
+
+def linux_updates():
+    """How many system updates wait. Asking apt takes a second, so the answer is kept until something changes."""
+    stamp = []
+    for path in ("/var/lib/apt/lists", "/var/lib/dpkg/status", "/etc/k2aam-linux.pref"):
+        try:
+            stamp.append(os.stat(path).st_mtime_ns)
+        except OSError:
+            stamp.append(0)
+    try:
+        old = json.loads(text(CACHE))
+        if old["stamp"] == stamp:
+            return old["count"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    try:
+        done = subprocess.run(["apt-get", "-s", "-o", "Dir::Etc::Preferences=/etc/k2aam-linux.pref", "-o", "Debug::NoLocking=1",
+                               "upgrade", "--with-new-pkgs"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode:
+        return None
+    count = len(re.findall(r"^Inst ", done.stdout, re.M))
+    try:
+        with open(CACHE + ".new", "w") as f:
+            json.dump({"stamp": stamp, "count": count}, f)
+        os.replace(CACHE + ".new", CACHE)
+    except OSError:
+        pass
+    return count
+
+
+def wants_reboot():
+    if os.path.exists("/run/reboot-required"):
+        return True
+    # A newer kernel of the same flavour (-amd64, -generic) than the one running
+    running = os.uname().release
+    flavour = running.rsplit("-", 1)[-1]
+    def key(release):
+        return [int(n) for n in re.findall(r"\d+", release)]
+    try:
+        kernels = [n[8:] for n in os.listdir("/boot") if n.startswith("vmlinuz-") and n.endswith("-" + flavour)]
+    except OSError:
+        return False
+    return running in kernels and max(map(key, kernels)) > key(running)
 
 
 def status():
@@ -98,7 +146,8 @@ def status():
         "temp": temperature(),
         "memory": round(100 - 100 * int(memory.get("MemAvailable", 0)) / max(1, int(memory.get("MemTotal", 1)))),
         "disk": round(100 * (disk.total - disk.free) / disk.total),
-        "reboot": os.path.exists("/run/reboot-required"),
+        "reboot": wants_reboot(),
+        "linux": linux_updates(),
         "update": update_state(),
     }
 
@@ -118,10 +167,15 @@ def main():
         answer = {"lines": log_lines(400)}
     elif word == "update":
         answer = privileged("start", "--no-block", "k2aam-update.service")
-    elif word == "restart":
-        answer = privileged("restart", "openwebrx.service")
+    elif word == "linux":
+        answer = privileged("start", "--no-block", "k2aam-linux-update.service")
+    elif word in ("restart", "reboot"):
+        if update_state()["state"] == "running":
+            answer = {"ok": False, "error": "An update is running. Wait until it is finished."}
+        else:
+            answer = privileged("restart", "openwebrx.service") if word == "restart" else privileged("reboot")
     else:
-        sys.exit("k2aam-fleet-agent: status, log, update or restart")
+        sys.exit("k2aam-fleet-agent: status, log, update, linux, restart or reboot")
     print(json.dumps(answer))
 
 

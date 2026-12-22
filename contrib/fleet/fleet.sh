@@ -7,6 +7,13 @@
 #   fleet.sh allow LOGIN                let another Tailscale login use the page
 #   fleet.sh deny LOGIN                 take that back
 #   fleet.sh list                       what is set up
+#
+#   fleet.sh status                     how the receivers are doing
+#   fleet.sh update [NAME...]           update the receivers (all, or the ones named)
+#   fleet.sh linux [NAME...]            install Linux updates on them
+#   fleet.sh restart NAME               restart OpenWebRX+ there
+#   fleet.sh reboot NAME                reboot that machine
+#
 #   fleet.sh uninstall                  remove everything this put on this machine
 #
 # URL is what the Listen button opens. Run it as your normal user. See contrib/fleet/README.md.
@@ -32,9 +39,9 @@ try:
 except FileNotFoundError:
     conf = {"allow": [], "receivers": []}
 if action == "add":
-    name, host, url = args
+    name, host, url, ssh = args
     old = next((r for r in conf["receivers"] if r["name"] == name), None)
-    new = {"name": name, "host": host, "url": url or (old or {}).get("url", "")}
+    new = {"name": name, "host": host, "url": url or (old or {}).get("url", ""), "ssh": ssh}
     if old: old.update(new)
     else: conf["receivers"].append(new)
 elif action == "remove":
@@ -67,12 +74,21 @@ receiver_part() {
     make_user
     install -m 755 "$HERE/k2aam-fleet-agent" /usr/local/bin/k2aam-fleet-agent
     install -m 755 "$HERE/k2aam-update" /usr/local/sbin/k2aam-update
-    install -m 644 "$HERE/k2aam-update.service" /etc/systemd/system/k2aam-update.service
+    local unit
+    for unit in k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer; do
+        install -m 644 "$HERE/$unit" "/etc/systemd/system/$unit"
+    done
+    # OpenWebRX+ and its libraries come from their own repository and must match the fork, so a Linux
+    # update leaves them alone. Updating the receiver brings newer ones when the fork needs them.
+    {   cat /etc/apt/preferences 2>/dev/null || true
+        printf '\nPackage: *\nPin: origin "luarvique.github.io"\nPin-Priority: 1\n'
+    } > /etc/k2aam-linux.pref
+    chmod 644 /etc/k2aam-linux.pref
     printf 'OWNER=%s\n' "$owner" > /etc/k2aam-update.conf
     chmod 644 /etc/k2aam-update.conf
     rule=$(mktemp)
-    {   echo "# The K2AAM Fleet page may start the update and restart the receiver. Nothing else."
-        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl restart openwebrx.service"
+    {   echo "# The K2AAM Fleet page may start updates and restart the receiver or the machine. Nothing else."
+        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl reboot"
     } > "$rule"
     visudo -cqf "$rule" || { rm -f "$rule"; stop "sudo did not accept the rule for the Fleet page"; }
     install -m 440 "$rule" /etc/sudoers.d/k2aam-fleet
@@ -83,11 +99,13 @@ receiver_part() {
         chmod 600 "$FLEET_HOME/.ssh/authorized_keys"
     fi
     systemctl daemon-reload
+    systemctl enable --now k2aam-linux-check.timer >/dev/null 2>&1 || true
+    systemctl start --no-block k2aam-linux-check.service >/dev/null 2>&1 || true
 }
 
 app_part() {
     install -d "$APP/web" /etc/k2aam-fleet
-    install -m 644 "$HERE/fleet.py" "$APP/fleet.py"
+    install -m 644 "$HERE/fleet.py" "$HERE/cli.py" "$APP/"
     install -m 644 "$HERE"/web/* "$APP/web/"
     install -m 644 "$HERE/k2aam-fleet.service" /etc/systemd/system/k2aam-fleet.service
     systemctl daemon-reload
@@ -108,7 +126,7 @@ print(s.get("User", {}).get(str(me["UserID"]), {}).get("LoginName", "-"), me["DN
     as_root bash "$HERE/fleet.sh" _app
     as_root test -f "$FLEET_HOME/.ssh/id_ed25519" \
         || as_root runuser -u k2aam-fleet -- ssh-keygen -q -t ed25519 -N '' -C k2aam-fleet -f "$FLEET_HOME/.ssh/id_ed25519"
-    config add "$name" local ""
+    config add "$name" local "" "$(id -un)@$dns"
     case $login in *@*) config allow "$login" ;; *) note "Could not tell your Tailscale login. Add it with: $0 allow LOGIN" ;; esac
     as_root systemctl enable k2aam-fleet >/dev/null 2>&1
     as_root systemctl restart k2aam-fleet
@@ -142,7 +160,8 @@ cmd_add() {
     ssh -M -f -N -o ControlPersist=yes "${mux[@]}" "$target" || stop "could not log in to $target"
     remote=$(ssh "${mux[@]}" "$target" 'mktemp -d')
     [[ $remote == /tmp/* ]] || stop "unexpected answer from $target"
-    tar -C "$HERE" -cf - fleet.sh k2aam-fleet-agent k2aam-update k2aam-update.service \
+    tar -C "$HERE" -cf - fleet.sh k2aam-fleet-agent k2aam-update \
+        k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
         | ssh "${mux[@]}" "$target" "tar -xf - -C '$remote'"
     say "Setting up $name (its sudo password, if it asks)"
     ssh -t "${mux[@]}" "$target" "sudo bash '$remote/fleet.sh' _receiver \"\$(id -un)\" '$key'; code=\$?; rm -rf '$remote'; exit \$code" \
@@ -155,14 +174,15 @@ cmd_add() {
     as_root runuser -u k2aam-fleet -- ssh -i "$FLEET_HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
         -o UserKnownHostsFile="$FLEET_HOME/.ssh/known_hosts" "k2aam-fleet@$host" "/usr/local/bin/k2aam-fleet-agent status" >/dev/null </dev/null \
         || stop "$name is set up, but the page cannot log in to it as k2aam-fleet. If Tailscale SSH or AllowUsers is on there, allow that user"
-    config add "$name" "$host" "$url"
+    config add "$name" "$host" "$url" "$target"
     say "$name is on the page"
 }
 
 cmd_uninstall() {
-    as_root systemctl disable --now k2aam-fleet 2>/dev/null || true
+    as_root systemctl disable --now k2aam-fleet k2aam-linux-check.timer 2>/dev/null || true
     as_root tailscale serve --https=$PORT off 2>/dev/null || true
-    as_root rm -rf /etc/systemd/system/k2aam-fleet.service /etc/systemd/system/k2aam-update.service "$APP" /etc/k2aam-fleet \
+    as_root rm -rf /etc/systemd/system/k2aam-fleet.service /etc/systemd/system/k2aam-update.service \
+        /etc/systemd/system/k2aam-linux-{update.service,check.service,check.timer} /etc/k2aam-linux.pref "$APP" /etc/k2aam-fleet \
         /usr/local/bin/k2aam-fleet-agent /usr/local/sbin/k2aam-update /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
     if id k2aam-fleet >/dev/null 2>&1; then as_root userdel -r k2aam-fleet 2>/dev/null || true; fi
     as_root systemctl daemon-reload
@@ -175,6 +195,9 @@ case $command in
     add) cmd_add "$@" ;;
     remove|allow|deny) [ $# = 1 ] || stop "see $0 --help"; [ -f "$CONF" ] || stop "run '$0 install' first"; config "$command" "$1"; config list ;;
     list) [ -f "$CONF" ] || stop "run '$0 install' first"; config list ;;
+    status|update|linux|restart|reboot)
+        [ -f "$APP/cli.py" ] || stop "run this on the control machine, after '$0 install'"
+        as_root python3 -I "$APP/cli.py" "$command" "$@" ;;
     uninstall) cmd_uninstall ;;
     _receiver) receiver_part "$@" ;;
     _app) app_part ;;
@@ -190,6 +213,6 @@ case $command in
             app_part
             systemctl try-restart k2aam-fleet
         fi ;;
-    -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) stop "unknown command $command (see $0 --help)" ;;
 esac

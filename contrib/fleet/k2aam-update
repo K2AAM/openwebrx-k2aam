@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
-# Installed as /usr/local/sbin/k2aam-update and started by k2aam-update.service, as root.
-# Runs the normal one-line update as the station's own user and records how it went.
+# Installed as /usr/local/sbin/k2aam-update and started by systemd, as root:
+#   k2aam-update          the normal one-line update of the receiver, as the station's own user
+#   k2aam-update linux    the system's own updates (apt), leaving OpenWebRX+ and its libraries alone
+#   k2aam-update check    only look for system updates (once a day)
+# The first two record how it went for the Fleet page.
 set -uo pipefail
 umask 022
+KIND=${1:-receiver}
+APT=(-o Dir::Etc::Preferences=/etc/k2aam-linux.pref -o DPkg::Lock::Timeout=600)
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 LANG=C.UTF-8
+if [ "$KIND" = check ]; then exec apt-get "${APT[@]}" update -qq; fi
+exec 9> /run/k2aam-update.lock
+flock -n 9 || { echo "an update is already running"; exit 1; }
 CONF=/etc/k2aam-update.conf
 OWNER=""; SCRIPT_URL=https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
 # shellcheck disable=SC1090
@@ -11,7 +20,7 @@ DIR=/var/lib/k2aam-update; RULE=/etc/sudoers.d/k2aam-update-run
 mkdir -p "$DIR"
 STARTED=$(date +%s)
 record() {   # state exit
-    printf '{"state":"%s","started":%s,"finished":%s,"exit":%s}\n' "$1" "$STARTED" "$( [ "$1" = running ] && echo null || date +%s)" "$2" > "$DIR/state.new"
+    printf '{"kind":"'"$KIND"'","state":"%s","started":%s,"finished":%s,"exit":%s}\n' "$1" "$STARTED" "$( [ "$1" = running ] && echo null || date +%s)" "$2" > "$DIR/state.new"
     mv -f "$DIR/state.new" "$DIR/state.json"
 }
 WORK=""
@@ -22,6 +31,37 @@ record running null
 exec > "$DIR/log" 2>&1
 
 fail() { printf '\nSTOPPED: %s\n' "$*"; record failed 1; exit 1; }
+
+if [ "$KIND" = linux ]; then
+    trap '' TERM    # never stop the package manager half way
+    printf '\n==> Looking for Linux updates\n'
+    dpkg --configure -a || fail "the package system needs repair. In a terminal: sudo dpkg --configure -a"
+    apt-get "${APT[@]}" update || fail "could not get the list of Linux updates"
+    printf '\n==> Installing Linux updates\n'
+    apt-get "${APT[@]}" -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        upgrade --with-new-pkgs -y || fail "installing the Linux updates failed"
+    printf '\n==> Checking the receiver\n'
+    port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' /etc/openwebrx/openwebrx.conf 2>/dev/null | head -1)
+    answers() {
+        local n
+        for n in $(seq 1 "$1"); do
+            wget -q -T 5 -t 1 -O /dev/null "http://127.0.0.1:${port:-8073}/" && return 0
+            wget -q -T 5 -t 1 --no-check-certificate -O /dev/null "https://127.0.0.1:${port:-8073}/" && return 0
+            sleep 2
+        done
+        return 1
+    }
+    if ! answers 5; then
+        echo "    not answering; restarting it"
+        systemctl restart openwebrx
+        answers 45 || fail "Linux was updated, but the receiver does not answer any more"
+    fi
+    echo "    the web page answers"
+    printf '\n==> Done\n'
+    record ok 0
+    exit 0
+fi
+
 [ -n "$OWNER" ] && [ "$OWNER" != root ] && id "$OWNER" >/dev/null 2>&1 || fail "$CONF does not name the station's user"
 HOME_DIR=$(getent passwd "$OWNER" | cut -d: -f6)
 
