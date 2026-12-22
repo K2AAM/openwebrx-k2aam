@@ -1,0 +1,17 @@
+/* K2AAM Scope: S-meter peak marker and units, and the card under the pointer */
+#openwebrx-smeter { position: relative; }
+#openwebrx-smeter .ks-peak {
+    position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -2px; background: #FFD479; pointer-events: none;
+}
+.ks-units { font-size: 12px; font-weight: 700; white-space: nowrap; min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.ks-units[hidden] { display: none; }
+.ks-card {
+    position: fixed; z-index: 1001; max-width: 280px; padding: 6px 9px; border-radius: 6px; pointer-events: none;
+    background: rgba(13, 20, 30, .92); border: 1px solid #3b5068; color: #e7eff9;
+    font: 12px/1.45 system-ui, -apple-system, sans-serif; overflow-wrap: anywhere;
+}
+.ks-card[hidden], .ks-panel [hidden] { display: none !important; }
+.ks-card-label { margin-top: 3px; color: #ffe2a3; }
+.ks-card-detail { color: #a7bad0; font-size: 11px; }
+.ks-panel select { width: 100%; }
+.ks-actions { display: flex; gap: 6px; }

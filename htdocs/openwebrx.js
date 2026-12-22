@@ -948,6 +948,8 @@ function on_ws_recv(evt) {
                         bookmarks.loadLocalBookmarks();
 
                         if ('sdr_id' in config || 'profile_id' in config) {
+                            // S-meter calibration of this SDR. Another SDR without one must not inherit it.
+                            if (config['sdr_id'] && config['sdr_id'] !== currentprofile['sdr_id']) currentprofile['smeter_offset'] = null;
                             currentprofile['sdr_id'] = config['sdr_id'] || currentprofile['sdr_id'];
                             currentprofile['profile_id'] = config['profile_id'] || currentprofile['profile_id'];
                             $('#openwebrx-sdr-profiles-listbox').val(currentprofile.toString());
@@ -957,6 +959,7 @@ function on_ws_recv(evt) {
                             waterfall_clear();
                             zoom_set(0);
                         }
+                        if ('smeter_offset' in config) currentprofile['smeter_offset'] = config['smeter_offset'];
 
                         if ('sdr_id' in config || 'profile_id' in config || 'waterfall_levels' in config) {
                             Waterfall.setDefaultRange();

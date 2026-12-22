@@ -12,7 +12,7 @@ from owrx.command import CommandMapper
 from owrx.socket import getAvailablePort
 from owrx.property import PropertyStack, PropertyLayer, PropertyFilter, PropertyCarousel, PropertyDeleted
 from owrx.property.filter import ByLambda
-from owrx.form.input import Input, TextInput, NumberInput, CheckboxInput, ModesInput, ExponentialInput, DropdownInput, Option
+from owrx.form.input import Input, TextInput, NumberInput, FloatInput, CheckboxInput, ModesInput, ExponentialInput, DropdownInput, Option
 from owrx.form.input.converter import Converter, OptionalConverter, IntConverter
 from owrx.form.input.device import GainInput, SchedulerInput, WaterfallLevelsInput
 from owrx.form.input.validator import RequiredValidator, Range, RangeValidator, RangeListValidator
@@ -741,6 +741,14 @@ class SdrDeviceDescription(object):
                 "Automatically adjust waterfall level by default",
                 infotext="Enable this to automatically enable auto adjusting waterfall levels on page load.",
             ),
+            FloatInput(
+                "smeter_offset",
+                "S-meter calibration",
+                infotext="Signal level at the antenna input in dBm, minus the dB reading of the receiver's signal meter. "
+                + "With this set, the K2AAM Dock and Console show S-units. It holds for one gain setting: turn AGC off, "
+                + "and set it per profile where the gain differs. "
+                + "Click the signal meter on the receiver page to measure it with a signal generator.",
+            ),
             SchedulerInput("scheduler", "Scheduler"),
             ExponentialInput("center_freq", "Center frequency", "Hz"),
             ExponentialInput(
@@ -811,6 +819,7 @@ class SdrDeviceDescription(object):
             "lfo_offset",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
+            "smeter_offset",
             "scheduler",
             "key_locked",
         ]
@@ -829,6 +838,7 @@ class SdrDeviceDescription(object):
             "lfo_offset",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
+            "smeter_offset",
             "eibi_bookmarks_range",
             "repeater_range",
             "rig_enabled",

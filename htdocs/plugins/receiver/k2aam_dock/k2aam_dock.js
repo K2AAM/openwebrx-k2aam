@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.6';
+    plugin._version = '0.9.7';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -681,7 +681,7 @@
             button('Reset levels', () => safely(() => Waterfall.setDefaultRange())));
         refs.wfAuto = checkbox(pop.node, 'Continuous auto levels', value => Waterfall.toggleContinuousRange(value));
         refs.spectrum = checkbox(pop.node, 'Show spectrum', value => UI.toggleSpectrum(value));
-        const zoom = group(pop.node, 'Zoom');
+        const zoom = refs.wfZoom = group(pop.node, 'Zoom');
         zoom.append(button('−', () => zoomOutOneStep()), button('+', () => zoomInOneStep()),
             button('Full band', () => zoomOutTotal()));
     }
@@ -737,6 +737,32 @@
         refs.audio = nr.createAudioPanel();
         pop.node.append(refs.audio.node);
         refs.toolbar.append(pop.trigger);
+    }
+    // Noise options from k2aam_nr. It fills the pop-up and labels the button
+    // with what is on; without AudioWorklet it has no buttons and neither do we.
+    function buildNoise() {
+        const nr = Plugins.k2aam_nr, home = $('.rd-nr', dock);
+        if (refs.noise || !home || !nr || typeof nr.summary !== 'function' || !$('.k2aam-nr-buttons', home)) return;
+        const pop = popover('noise', 'Noise options', 'Options ▴');
+        refs.noise = el('div', 'k2aam-nr-options'); pop.node.append(refs.noise);
+        pop.trigger.classList.add('k2aam-nr-menu'); home.append(pop.trigger);
+        nr.apply();
+    }
+    // Averaging, peak hold and S-meter calibration from k2aam_scope.
+    function buildScope() {
+        const scope = Plugins.k2aam_scope;
+        if (refs.scope || !refs.wfZoom || !scope || !scope._started) return;
+        const waterfall = scope.createWaterfallPanel(), meter = scope.createMeterPanel();
+        refs.scope = [waterfall, meter];
+        refs.wfZoom.before(waterfall.node);
+        const pop = popover('meter', 'S-meter'); pop.trigger.remove(); pop.node.append(meter.node);
+        const open = () => openPopup(pop.node, refs.meter);
+        refs.meter.title = 'Signal strength. Click to calibrate S-units.';
+        refs.meter.classList.add('rd-meter-button');
+        refs.meter.tabIndex = 0; refs.meter.setAttribute('role', 'button'); refs.meter.setAttribute('aria-label', 'S-meter calibration');
+        refs.meter.setAttribute('aria-haspopup', 'dialog'); refs.meter.setAttribute('aria-controls', pop.node.id);
+        on(refs.meter, 'click', open);
+        on(refs.meter, 'keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
     }
     function buildMore(toolbar) {
         const pop = popover('more', 'More controls'); toolbar.append(pop.trigger); refs.more = pop.node; refs.moreTrigger = pop.trigger;
@@ -1070,6 +1096,8 @@
         buildProp();
         buildSpots();
         buildAudio();
+        buildNoise();
+        buildScope();
         const antenna = $('.rsp-antenna', panel);
         if (antenna && !refs.antennas.contains(antenna)) move(antenna, refs.antennas);
         const sectionIds = new Set(['openwebrx-section-modes', 'openwebrx-section-controls',
@@ -1202,7 +1230,7 @@
         dock.append(main, toolbar, footer);
         buildTune(main);
         const meter = el('span', 'rd-meter'); move($('#openwebrx-smeter'), meter); move($('#openwebrx-smeter-db'), meter);
-        meter.title = 'Signal strength'; main.append(meter);
+        refs.meter = meter; meter.title = 'Signal strength'; main.append(meter);
         if (layout === 'console') {
             // Frequency with the meter directly beneath it.
             const tuning = el('div', 'rd-tuning'), frequency = $('.rd-frequency', main);
@@ -1286,7 +1314,10 @@
                 if (Date.now() > deadline) throw new Error('K2AAM Dock: receiver startup timed out; stock controls retained. Reload after the receiver connects.');
                 await new Promise(resolve => window.setTimeout(resolve, 100));
             }
-            mount(); return true;
+            mount();
+            // Part of the dock, loaded here so stations with their own init.js get it too.
+            if (!Plugins.k2aam_scope) Plugins.load('k2aam_scope');
+            return true;
         } catch (error) {
             console.error(error); if (mounted) plugin.destroy(false); return false;
         } finally {
@@ -1310,6 +1341,8 @@
         if (refs.prop) { refs.prop.destroy(); refs.prop = null; }
         if (refs.audio) { refs.audio.destroy(); refs.audio = null; }
         if (refs.spots) { refs.spots.destroy(); refs.spots = null; }
+        if (refs.scope) { refs.scope.forEach(part => part.destroy()); refs.scope = null; }
+        refs.noise = refs.wfZoom = refs.meter = null;
         refs.toolbar = null;
         clearInterval(timer); if (observer) observer.disconnect();
         if (socket) socket.removeEventListener('message', receive);
