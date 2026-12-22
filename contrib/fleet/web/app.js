@@ -210,6 +210,7 @@ views.server = {
         this.parts.state.className = 'state ' + cls; this.parts.state.textContent = word;
         if (this.tab === 'services' && this.info) this.drawDetails();
         if (this.tab !== 'overview') return;
+        if (!this.graphs.loaded) this.graphs.load();
         const actions = el('div', 'actions wide');
         if (r.url) actions.append(listen(r));
         if (idle(r)) {
