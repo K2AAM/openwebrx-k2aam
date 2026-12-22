@@ -22,3 +22,9 @@
 .k2aam-nr-eq-row { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; gap: 8px; margin: 8px 0; }
 .k2aam-nr-eq-value { text-align: right; font-family: ui-monospace, 'DejaVu Sans Mono', monospace; color: #9fb3ca; }
 .k2aam-nr-ab { touch-action: none; user-select: none; -webkit-user-select: none; }
+
+/* Noise blanker threshold: a short slider that appears beside NB while it is on */
+.k2aam-nr-nbthr { width: 64px; min-width: 48px; margin: 0; vertical-align: middle; }
+/* Zero-beat shows its result ("+37 Hz") for a moment; keep the button from jumping about */
+.k2aam-nr-zero { min-width: 46px; text-align: center; }
+
