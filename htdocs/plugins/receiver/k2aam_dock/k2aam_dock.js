@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.8';
+    plugin._version = '0.9.9';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -312,6 +312,19 @@
             }}));
         } catch (error) { finishTune(error.message || String(error)); }
     }
+    // The smallest change the frequency readout can show, in Hz.
+    function shownStep() {
+        const display = UI.getDemodulatorPanel().tuneableFrequencyDisplay;
+        return display && Number.isInteger(display.precision) ? Math.pow(10, display.precision) : 1;
+    }
+    // One press of + or − beside the readout: the chosen step, but never less than its last
+    // digit. A 1 Hz step moved the receiver without anything visible happening.
+    function stepVisibly(direction) {
+        const shown = shownStep();
+        if (tuning_step >= shown) return tuneBySteps(direction);
+        const at = UI.getFrequency() / shown, down = Math.ceil(at) - 1;
+        UI.setFrequency((direction > 0 ? Math.floor(at) + 1 : down) * shown);
+    }
     function nudge(direction) {
         // Large touch target beside the readout; hold to keep stepping.
         const node = el('button', 'rd-button rd-nudge', direction < 0 ? '−' : '+');
@@ -327,7 +340,7 @@
                 const scan = window.owrxAleScanner;
                 repeat = setInterval(() => {
                     if (scan && (scan.blocksManual ? scan.blocksManual() : scan.isRunning())) return stop();
-                    try { tuneBySteps(direction); } catch (error) { stop(); message(error.message || String(error)); }
+                    try { stepVisibly(direction); } catch (error) { stop(); message(error.message || String(error)); }
                 }, 110);
             }, 400);
         });
@@ -335,7 +348,11 @@
         listeners.push(stop);
         on(node, 'click', () => {
             if (held) { held = false; return; }
-            safely(() => manualControl(() => tuneBySteps(direction)));
+            safely(() => manualControl(() => stepVisibly(direction)));
+        });
+        on(node, 'pointerenter', () => {
+            const hz = Math.max(tuning_step, shownStep());
+            node.title = (direction < 0 ? 'Down ' : 'Up ') + (hz >= 1000 ? hz / 1000 + ' kHz' : hz + ' Hz') + '. Hold to keep going.';
         });
         on(node, 'contextmenu', event => event.preventDefault());
         return node;
@@ -1249,7 +1266,7 @@
         const nr = group(toolbar, layout === 'console' ? 'Noise reduction' : undefined); nr.classList.add('rd-nr');
         move($('.openwebrx-nr-toggle', panel), nr); move($('#openwebrx-panel-nr'), nr);
         const step = group(toolbar, 'Step'); step.classList.add('rd-step'); move($('#openwebrx-tuning-step-listbox'), step);
-        step.append(button('−', () => safely(() => manualControl(() => tuneBySteps(-1)))), button('+', () => safely(() => manualControl(() => tuneBySteps(1)))));
+        step.append(button('−', () => safely(() => manualControl(() => tuneBySteps(-1))), 'rd-step-button'), button('+', () => safely(() => manualControl(() => tuneBySteps(1))), 'rd-step-button'));
         refs.toolbar = toolbar;
         buildBands(toolbar); buildBookmarks(toolbar); buildBandpass(toolbar); buildWaterfall(toolbar);
         const nativeRecord = $('.openwebrx-record-button', panel);
