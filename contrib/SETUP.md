@@ -155,7 +155,7 @@ start a real receiver.
 list match the one it is run on. Run it on the receiver that has the profiles, and name the one to
 copy to:
 
-    bash contrib/copy-station.sh k2aam@100.92.112.108
+    bash contrib/copy-station.sh user@other-receiver
 
 It needs ssh from one to the other and sudo on both. The other receiver keeps its own name, location,
 admin users, magic key and all other settings; its previous files are saved under

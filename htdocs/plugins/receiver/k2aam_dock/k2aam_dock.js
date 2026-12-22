@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.9';
+    plugin._version = '0.10.0';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -35,6 +35,15 @@
     const HISTORY_MAX = 15;
     let history = [], historyPos = 0, historyCandidate = null, historyQuiet = 0;
     try { const saved = JSON.parse(localStorage.getItem('k2aam_dock_history') || '[]'); if (Array.isArray(saved)) history = saved.filter(h => h && Number.isSafeInteger(h.value)).slice(0, HISTORY_MAX); } catch (e) { history = []; }
+    const readStore = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key)); return v === null || v === undefined ? fallback : v; } catch (e) { return fallback; } };
+    const writeStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } };
+    // The address this page was opened with, before OpenWebRX rewrites it: a frequency in it wins.
+    const openedWithFrequency = /[#,](freq|tune)=/.test(window.location.hash || '');
+    const FAVORITES_MAX = 6;
+    let favorites = readStore('k2aam_dock_favorites', []);
+    favorites = (Array.isArray(favorites) ? favorites : []).filter(f => f && Number.isSafeInteger(f.frequency) && typeof f.name === 'string').slice(0, FAVORITES_MAX);
+    let memory = null, memoryArrival = '', memorySeen = '', memoryQuiet = 0, restoring = null;
+    let locked = false, lockBypass = 0, lockTimer = null, night = readStore('k2aam_dock_night', false) === true, nightColors = null;
     const $ = (selector, root) => (root || document).querySelector(selector);
     const all = (selector, root) => Array.from((root || document).querySelectorAll(selector));
 
@@ -139,8 +148,10 @@
     function positionPopup() {
         if (!popup || !opener) return;
         const height = panel.getBoundingClientRect().height;
-        popup.style.bottom = (height + 8) + 'px';
-        popup.style.maxHeight = Math.max(60, window.innerHeight - height - 20) + 'px';
+        // Above the dock. With all of a phone's controls open there is no room there, so cover them.
+        const room = window.innerHeight - height - 20, over = room < 280 && room < window.innerHeight - 20;
+        popup.style.bottom = (over ? 8 : height + 8) + 'px';
+        popup.style.maxHeight = (over ? Math.max(60, window.innerHeight - 20) : room) + 'px';
         const width = popup.getBoundingClientRect().width;
         const left = Math.min(opener.getBoundingClientRect().left, window.innerWidth - width - 10);
         popup.style.left = Math.max(10, left) + 'px';
@@ -260,6 +271,7 @@
             bandwidth > 0 && Math.abs(value - center_freq) < bandwidth / 2;
     }
     function tuneFrequency(value) {
+        checkLock();
         finishTune('');
         const activeSocket = typeof ws !== 'undefined' ? ws : null;
         if (!activeSocket || activeSocket.readyState !== 1)
@@ -317,13 +329,14 @@
         const display = UI.getDemodulatorPanel().tuneableFrequencyDisplay;
         return display && Number.isInteger(display.precision) ? Math.pow(10, display.precision) : 1;
     }
-    // One press of + or − beside the readout: the chosen step, but never less than its last
-    // digit. A 1 Hz step moved the receiver without anything visible happening.
-    function stepVisibly(direction) {
+    // One press of + or − beside the readout (or several steps, when swiping): the chosen step,
+    // but never less than its last digit. A 1 Hz step moved the receiver without anything visible happening.
+    function stepVisibly(steps) {
+        checkLock();
         const shown = shownStep();
-        if (tuning_step >= shown) return tuneBySteps(direction);
-        const at = UI.getFrequency() / shown, down = Math.ceil(at) - 1;
-        UI.setFrequency((direction > 0 ? Math.floor(at) + 1 : down) * shown);
+        if (tuning_step >= shown) return tuneBySteps(steps);
+        const at = UI.getFrequency() / shown;
+        UI.setFrequency((steps > 0 ? Math.floor(at) : Math.ceil(at)) * shown + steps * shown);
     }
     function nudge(direction) {
         // Large touch target beside the readout; hold to keep stepping.
@@ -491,12 +504,45 @@
         }));
         refs.historyEmpty.hidden = history.length > 0;
     }
+    // Drag across the digits to tune, like turning a dial: slowly for single steps, faster for more.
+    function swipeToTune(node) {
+        const PIXELS = 7;
+        let drag = null;
+        on(node, 'pointerdown', event => { if (!event.button) { delete node.dataset.swiped; drag = {id: event.pointerId, from: event.clientX, x: event.clientX, at: event.timeStamp, sum: 0, moving: false, sent: 0}; } });
+        on(node, 'pointermove', event => {
+            if (!drag || event.pointerId !== drag.id) return;
+            const dx = event.clientX - drag.x, dt = Math.max(1, event.timeStamp - drag.at);
+            if (!drag.moving) {
+                if (Math.abs(event.clientX - drag.from) < 8) return;
+                drag.moving = true; try { node.setPointerCapture(drag.id); } catch (error) { /* Not capturable. */ }
+            }
+            const speed = Math.abs(dx) / dt;      // pixels per millisecond
+            drag.sum += dx / PIXELS * (speed > 1.2 ? 10 : speed > .5 ? 3 : 1);
+            drag.x = event.clientX; drag.at = event.timeStamp;
+            const steps = Math.trunc(drag.sum);
+            // the server hears of every change, so send at most some twenty a second
+            if (!steps || event.timeStamp - drag.sent < 45) return;
+            drag.sent = event.timeStamp; drag.sum -= steps;
+            safely(() => manualControl(() => stepVisibly(steps)));
+        });
+        const end = event => {
+            if (!drag || event.pointerId !== drag.id) return;
+            const {moving, sum} = drag; drag = null;
+            if (!moving) return;
+            if (event.type === 'pointerup' && Math.trunc(sum)) safely(() => manualControl(() => stepVisibly(Math.trunc(sum))));
+            // the click that ends a drag must not open the entry form
+            node.dataset.swiped = '1'; setTimeout(() => { delete node.dataset.swiped; }, 350);
+        };
+        on(node, 'pointerup', end); on(node, 'pointercancel', end);
+    }
     function buildTune(main) {
         const frequency = group(main);
         frequency.classList.add('rd-frequency');
         frequency.append(nudge(-1));
         move($('.frequencies-container', panel), frequency);
-        frequency.append(nudge(1));
+        refs.lock = button('', () => setLocked(!locked), 'rd-lock');
+        refs.lock.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="rd-shackle" d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>';
+        frequency.append(refs.lock, nudge(1));
         const pop = popover('tune', 'Tune frequency', 'Tune ▴');
         refs.tunePopup = pop.node;
         frequency.append(pop.trigger);
@@ -544,9 +590,10 @@
         const readoutAttributes = ['role','tabindex','title','aria-label'].map(name => [name,readout.getAttribute(name)]);
         listeners.push(() => readoutAttributes.forEach(([name,value]) => value === null ? readout.removeAttribute(name) : readout.setAttribute(name,value)));
         readout.setAttribute('role','button'); readout.tabIndex = 0;
-        readout.title = 'Enter a frequency'; readout.setAttribute('aria-label','Enter frequency');
+        readout.title = 'Click to enter a frequency, or drag sideways to tune'; readout.setAttribute('aria-label','Enter frequency');
+        swipeToTune(readout);
         const edit = () => { input.value = String(UI.getFrequency()/1e6); units.value = 'MHz'; openPopup(pop.node,pop.trigger); input.focus(); input.select(); };
-        on(readout,'click',event => { event.preventDefault(); event.stopImmediatePropagation(); edit(); },true);
+        on(readout,'click',event => { event.preventDefault(); event.stopImmediatePropagation(); if (readout.dataset.swiped) { delete readout.dataset.swiped; return; } edit(); },true);
         on(readout,'keydown',event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); edit(); } });
         on($('#openwebrx-sdr-profiles-listbox'), 'change', () => {
             if (pendingTune) finishTune('Tuning stopped because the receiver or profile changed.');
@@ -572,8 +619,15 @@
             .map(band => ({label: band.label, frequency: band.frequency,
                 mode: typeof band.mode === 'string' ? band.mode : '', group: typeof band.group === 'string' ? band.group : 'Bands'}));
     }
-    function setMode(mode) {
-        if (mode && UI.getModulation() !== mode && modes().some(item => item.modulation === mode)) UI.setModulation(mode);
+    function setMode(mode, underlying) {
+        if (mode && (UI.getModulation() !== mode || underlying && UI.getUnderlying() !== underlying) && modes().some(item => item.modulation === mode))
+            UI.setModulation(mode, underlying || undefined);
+    }
+    // Tune to {frequency, mode, underlying, low, high, step}; whatever is missing stays as it is.
+    function applyPlace(place) {
+        setMode(place.mode, place.underlying);
+        if (UI.setFrequency(place.frequency, false) === false) throw new Error('The receiver could not tune there.');
+        applyFilterAndStep(place);
     }
     function profileFor(band) {
         // A profile named for the band ("40m", "40 m SSB") is preferred over moving the SDR.
@@ -586,36 +640,231 @@
         pendingBand = null;
         if (error) message(error);
     }
-    function goBand(band) {
+    // Tune somewhere that may need another profile. `profile` is the listbox value to use then.
+    function goPlace(place, label, profile) {
+        checkLock();
         finishBand('');
-        if (inCapture(band.frequency)) {
-            UI.toggleScanner(false); setMode(band.mode);
-            if (UI.setFrequency(band.frequency, false) === false) throw new Error('The receiver could not tune there.');
+        if (inCapture(place.frequency)) {
+            UI.toggleScanner(false); applyPlace(place);
             closePopup(true); return;
         }
-        const listbox = $('#openwebrx-sdr-profiles-listbox'), option = profileFor(band);
-        if (option && option.value !== listbox.value) {
+        const listbox = $('#openwebrx-sdr-profiles-listbox');
+        if (profile && profile !== listbox.value && all('option', listbox).some(option => option.value === profile)) {
             UI.toggleScanner(false);
-            pendingBand = {band, profile: option.value, deadline: Date.now() + 10000};
-            listbox.value = option.value;
+            pendingBand = {place, label, profile, deadline: Date.now() + 10000};
+            listbox.value = profile;
             listbox.dispatchEvent(new Event('change', {bubbles: true}));
             closePopup(true); return;
         }
-        // No profile is named for this band: ask the server to move the SDR.
-        setMode(band.mode);
-        tuneFrequency(band.frequency);
+        // No profile for it: ask the server to move the SDR.
+        setMode(place.mode, place.underlying);
+        tuneFrequency(place.frequency);
+    }
+    function goBand(band) {
+        const option = profileFor(band), usual = {frequency: band.frequency, mode: band.mode};
+        const last = rememberedBand(band);
+        const place = last || usual;
+        // the last frequency there may lie outside the profile that holds the band's usual one
+        if (last && !inCapture(last.frequency) && inCapture(band.frequency)) return goPlace(usual, band.label);
+        goPlace(Object.assign({usual}, place), band.label, option && option.value);
     }
     function settleBand() {
         if (!pendingBand) return;
         const listbox = $('#openwebrx-sdr-profiles-listbox');
         if (listbox.value !== pendingBand.profile) return finishBand('');
-        if (Date.now() > pendingBand.deadline) return finishBand('The ' + pendingBand.band.label + ' profile did not start. Check the receiver.');
-        if (!inCapture(pendingBand.band.frequency) || !receiverReady()) return;
-        const band = pendingBand.band; pendingBand = null;
-        safely(() => {
-            setMode(band.mode);
-            if (UI.setFrequency(band.frequency, false) === false) throw new Error('The receiver could not tune there.');
-        });
+        if (Date.now() > pendingBand.deadline) return finishBand('The ' + pendingBand.label + ' profile did not start. Check the receiver.');
+        if (!receiverReady()) return;
+        let place = pendingBand.place;
+        if (!inCapture(place.frequency)) { place = place.usual; if (!place || !inCapture(place.frequency)) return; }
+        pendingBand = null;
+        safely(() => applyPlace(place));
+    }
+
+    // ---- remembering each band ------------------------------------------------------------------
+    // Kept in this browser: the last frequency, mode, filter and step per profile and per band, and
+    // the step last chosen for each mode, for profiles not visited before.
+    const memoryStore = () => {
+        const m = readStore('k2aam_dock_memory', {}), o = v => v && typeof v === 'object' ? v : {};
+        return {on: m.on !== false, profiles: o(m.profiles), bands: o(m.bands), steps: o(m.steps)};
+    };
+    memory = memoryStore();
+    const profileKey = () => typeof currentprofile !== 'undefined' && currentprofile && currentprofile.profile_id ? currentprofile.toString() : '';
+    function bandRange(value) {
+        const list = typeof bandplan !== 'undefined' && bandplan && Array.isArray(bandplan.bands) ? bandplan.bands : [];
+        // the narrowest entry that holds it: some plans have wide regions around the bands
+        const hit = list.filter(b => value >= b.low_bound && value <= b.high_bound).sort((a, b) => (a.high_bound - a.low_bound) - (b.high_bound - b.low_bound))[0];
+        return hit ? {key: hit.low_bound + '-' + hit.high_bound, low: hit.low_bound, high: hit.high_bound} : null;
+    }
+    // Where the listener last was on a band. Pressing the button while already there gives the usual spot.
+    function rememberedBand(band) {
+        const range = memory.on && bandRange(band.frequency), now = UI.getFrequency();
+        if (!range || now >= range.low && now <= range.high) return null;
+        const place = memory.bands[range.key];
+        return place && place.frequency >= range.low && place.frequency <= range.high ? place : null;
+    }
+    function setStep(step) {
+        const box = $('#openwebrx-tuning-step-listbox');
+        if (!box || !step || !all('option', box).some(option => Number(option.value) === step) || Number(box.value) === step) return;
+        box.value = String(step); tuning_step_changed();
+    }
+    function applyFilterAndStep(place) {
+        setStep(place.step);
+        const d = UI.getDemodulator();
+        // CW and decoders tie their filter to the tone or the signal
+        if (d && Number.isFinite(place.low) && place.low < place.high && d.get_modulation() !== 'cw' && !d.get_secondary_demod() &&
+            place.mode === UI.getModulation() && (d.low_cut !== place.low || d.high_cut !== place.high)) d.setBandpass({low_cut: place.low, high_cut: place.high});
+    }
+    function herePlace() {
+        const d = UI.getDemodulator();
+        return {frequency: Math.round(UI.getFrequency()), mode: UI.getModulation(), underlying: UI.getUnderlying() || undefined,
+            low: d.low_cut, high: d.high_cut, step: tuning_step};
+    }
+    const scanning = () => { const ale = window.owrxAleScanner;
+        return !!(ale && ale.isRunning() || typeof scanner !== 'undefined' && scanner && typeof scanner.isRunning === 'function' && scanner.isRunning()); };
+    // Every tick: a place counts once it has stayed put for 2 s, and only if the listener chose it.
+    function trackMemory() {
+        if (!memory.on || restoring || pendingBand || pendingTune || !profileKey() || scanning() || !UI.getDemodulator()) { memorySeen = ''; return; }
+        const place = herePlace(), sign = profileKey() + JSON.stringify(place);
+        if (!memoryArrival) memoryArrival = sign;
+        if (sign !== memorySeen) { memorySeen = sign; memoryQuiet = 0; return; }
+        if (++memoryQuiet !== 4 || sign === memoryArrival || !place.frequency) return;
+        place.at = Date.now();
+        memory.profiles[profileKey()] = place;
+        const range = bandRange(place.frequency); if (range) memory.bands[range.key] = place;
+        const keys = Object.keys(memory.profiles);
+        if (keys.length > 150) keys.sort((a, b) => memory.profiles[a].at - memory.profiles[b].at).slice(0, keys.length - 150).forEach(k => delete memory.profiles[k]);
+        writeStore('k2aam_dock_memory', memory);
+    }
+    // A profile has just started. Its own start settings are in place once the demodulator is back.
+    function startRestore(stepOnly) {
+        if (restoring) clearInterval(restoring.timer);
+        // decided now: a band button or favorite that caused this change may be done before we are
+        const job = restoring = {deadline: Date.now() + 10000, stepOnly: stepOnly || !!pendingBand || !!pendingTune, timer: null};
+        memoryArrival = memorySeen = '';
+        job.timer = setInterval(() => {
+            if (restoring !== job) return clearInterval(job.timer);
+            if (mounted && Date.now() < job.deadline && !receiverReady()) return;
+            clearInterval(job.timer); restoring = null;
+            if (!mounted || !receiverReady() || !memory.on) return;
+            const place = memory.profiles[profileKey()];
+            const busy = job.stepOnly || pendingBand || pendingTune || scanning();
+            lockBypass++;
+            try {
+                if (place && !busy && inCapture(place.frequency)) applyPlace(place);
+                else setStep(place && place.step || memory.steps[UI.getModulation()]);
+            } catch (error) { /* the profile's own start settings remain */ } finally { lockBypass--; }
+        }, 100);
+    }
+
+    // ---- favorites --------------------------------------------------------------------------------
+    const samePlace = (f, frequency, mode) => Math.abs(f.frequency - frequency) < 50 && f.mode === mode;
+    function saveFavorites() { writeStore('k2aam_dock_favorites', favorites); renderFavorites(); renderPins(); if (refs.bookmarkList) { refs.bookmarkList.dataset.signature = ''; renderBookmarks(); } }
+    function toggleFavorite(place) {
+        const at = favorites.findIndex(f => samePlace(f, place.frequency, place.mode));
+        if (at >= 0) favorites.splice(at, 1);
+        else {
+            if (favorites.length >= FAVORITES_MAX) throw new Error('There is room for ' + FAVORITES_MAX + ' favorites. Remove one first.');
+            favorites.push(place);
+        }
+        saveFavorites();
+    }
+    function pinHere() {
+        const here = herePlace(), near = bookmarkList().find(b => Math.abs(b.frequency - here.frequency) < 50 && !(/spots$/.test(b.source || '')));
+        toggleFavorite({name: near ? near.name : formatFrequency(here.frequency), frequency: here.frequency, mode: here.mode, underlying: here.underlying, profile: profileKey()});
+    }
+    function goFavorite(f) { goPlace({frequency: f.frequency, mode: f.mode, underlying: f.underlying}, f.name, f.profile); }
+    function renderFavorites() {
+        if (!refs.favorites) return;
+        refs.favorites.hidden = !favorites.length;
+        refs.favorites.replaceChildren(...favorites.map(f => {
+            // names can come from bookmarks other people made: text only
+            const chip = el('button', 'rd-button rd-favorite', f.name); chip.type = 'button';
+            chip.title = f.name + ' · ' + formatFrequency(f.frequency) + ' ' + String(f.mode || '').toUpperCase();
+            chip.addEventListener('click', () => safely(() => manualControl(() => goFavorite(f))));
+            return chip;
+        }));
+        markFavorite(); reserveSpace();
+    }
+    function markFavorite() {
+        if (!refs.favorites || refs.favorites.hidden) return;
+        const frequency = UI.getFrequency(), mode = UI.getModulation();
+        Array.from(refs.favorites.children).forEach((chip, i) => chip.setAttribute('aria-pressed', String(!!favorites[i] && samePlace(favorites[i], frequency, mode))));
+    }
+    function renderPins() {
+        if (!refs.pins) return;
+        refs.pins.replaceChildren(...favorites.map((f, i) => {
+            const row = el('div', 'rd-pin'), name = el('input'), remove = el('button', 'rd-button', '×');
+            name.type = 'text'; name.maxLength = 24; name.value = f.name; name.setAttribute('aria-label', 'Name of favorite ' + (i + 1));
+            name.addEventListener('change', () => { f.name = name.value.trim() || formatFrequency(f.frequency); writeStore('k2aam_dock_favorites', favorites); name.value = f.name; renderFavorites(); });
+            remove.type = 'button'; remove.setAttribute('aria-label', 'Remove ' + f.name); remove.addEventListener('click', () => { favorites.splice(i, 1); saveFavorites(); });
+            row.append(name, el('span', 'rd-bookmark-freq', (f.frequency / 1e3).toFixed(1)), remove); return row;
+        }));
+        refs.pinsLabel.hidden = !favorites.length;
+    }
+    // Desktop: in the status line, which has room. Phones: a row of their own that scrolls sideways.
+    function placeFavorites() {
+        if (!refs.favorites) return;
+        const phone = window.matchMedia('(max-width: 620px)').matches, home = phone ? $('.rd-main', dock) : $('.rd-footer', dock);
+        if (refs.favorites.parentNode === home) return;
+        if (phone) home.append(refs.favorites); else home.insertBefore(refs.favorites, refs.night);
+    }
+
+    // ---- lock ---------------------------------------------------------------------------------------
+    const LOCKED = 'Tuning is locked. Press the lock beside the frequency to change it.';
+    const isLocked = () => locked && !lockBypass;
+    function showLocked() {
+        if (!refs.lock) return;
+        message(LOCKED);
+        refs.lock.classList.remove('rd-lock-hit'); void refs.lock.offsetWidth; refs.lock.classList.add('rd-lock-hit');
+        clearTimeout(lockTimer); lockTimer = setTimeout(() => { if (mounted && refs.message.textContent === LOCKED) message(''); }, 2500);
+    }
+    function checkLock() { if (isLocked()) { showLocked(); throw new Error(LOCKED); } }
+    function setLocked(on) {
+        locked = on;
+        refs.lock.setAttribute('aria-pressed', String(on));
+        refs.lock.title = on ? 'Tuning is locked. Press to unlock.' : 'Lock the frequency against stray taps';
+        refs.lock.setAttribute('aria-label', on ? 'Unlock tuning' : 'Lock tuning');
+        dock.classList.toggle('rd-locked', on);
+        if (!on && refs.message.textContent === LOCKED) message('');
+    }
+    function guard(object, name, make) {
+        const original = object && object[name];
+        if (typeof original !== 'function') return;
+        const own = Object.prototype.hasOwnProperty.call(object, name), wrapped = make(original);
+        object[name] = wrapped;
+        listeners.push(() => { if (object[name] === wrapped) { if (own) object[name] = original; else delete object[name]; } });
+    }
+    function installLock() {
+        const refuse = result => original => function () { if (isLocked() && !scanning()) { showLocked(); return result; } return original.apply(this, arguments); };
+        guard(UI, 'setFrequency', refuse(false)); guard(UI, 'tuneBookmark', refuse(false));
+        // these put the same CW frequency back after a filter change
+        ['saveBandpass', 'resetAllBandpasses'].forEach(name => guard(UI, name, original => function () { lockBypass++; try { return original.apply(this, arguments); } finally { lockBypass--; } }));
+        const nr = Plugins.k2aam_nr;
+        if (nr) guard(nr, 'zeroBeat', original => function () { if (isLocked()) { showLocked(); return Promise.resolve({ok: false, reason: 'tuning is locked'}); } return original.apply(this, arguments); });
+        // dragging the passband on the scale and the wheel over the digits go straight to the demodulator
+        ['mousedown', 'touchstart', 'touchmove', 'wheel'].forEach(type => on(document, type, event => {
+            if (!isLocked() || !event.target.closest) return;
+            if (!event.target.closest(type === 'wheel' ? '.webrx-actual-freq' : '#openwebrx-scale-canvas')) return;
+            event.stopImmediatePropagation(); if (event.cancelable) event.preventDefault();
+            if (type !== 'touchmove') showLocked();
+        }, {capture: true, passive: false}));
+    }
+
+    // ---- night ----------------------------------------------------------------------------------------
+    // A sheet over the page that lets through red and a little green, and a palette that survives it.
+    function applyNight() {
+        let sheet = $('#k2aam-night');
+        if (night && !sheet) { sheet = el('div'); sheet.id = 'k2aam-night'; sheet.setAttribute('aria-hidden', 'true'); document.body.append(sheet); }
+        if (!night && sheet) sheet.remove();
+        if (refs.night) refs.night.setAttribute('aria-pressed', String(night));
+        if (typeof Waterfall === 'undefined' || typeof Waterfall.setTheme !== 'function') return;
+        if (night) {
+            if (nightColors && Waterfall.colors === nightColors) return;
+            Waterfall.setTheme([0x000000, 0x2a0a00, 0x7a2400, 0xe06a10, 0xffd890]); nightColors = Waterfall.colors;
+        } else if (nightColors) {
+            nightColors = null;
+            if (UI.wfThemes && UI.wfThemes[UI.wfTheme]) Waterfall.setTheme(UI.wfThemes[UI.wfTheme]);
+        }
     }
     function buildBands(toolbar) {
         const pop = popover('bands', 'Bands', 'Bands ▴'); toolbar.append(pop.trigger);
@@ -633,6 +882,9 @@
             pop.node.append(grid);
         });
         pop.node.append(el('p', 'rd-note', 'A band outside the current view switches to a profile named for it, or asks the receiver to retune. Either way it changes the SDR for everyone listening.'));
+        refs.remember = checkbox(pop.node, 'Return to where I last was on each band', value => { memory.on = value; writeStore('k2aam_dock_memory', memory); });
+        refs.remember.checked = memory.on;
+        pop.node.append(el('p', 'rd-note', 'Frequency, mode, filter and step, in this browser. Press a band again for its usual frequency.'));
         refs.bandsPopup = pop.node;
     }
     function bookmarkList() {
@@ -648,6 +900,7 @@
         const term = refs.bookmarkSearch.value.trim().toLowerCase();
         const items = bookmarkList().filter(item => (item.name + ' ' + (item.frequency / 1e3).toFixed(1)).toLowerCase().includes(term));
         const signature = JSON.stringify([term, items.map(item => [item.name, item.frequency, item.modulation])]);
+        const profile = profileKey();
         if (signature === refs.bookmarkList.dataset.signature) return;
         refs.bookmarkList.dataset.signature = signature;
         refs.bookmarkList.replaceChildren();
@@ -657,13 +910,18 @@
             row.append(el('span', 'rd-bookmark-freq', (item.frequency / 1e3).toFixed(1)), el('span', 'rd-bookmark-name', item.name));
             if (item.modulation) row.append(el('span', 'rd-bookmark-mode', String(item.modulation).toUpperCase()));
             row.addEventListener('click', () => safely(() => manualControl(() => {
+                checkLock();
                 UI.toggleScanner(false);
                 // Not UI.tuneBookmark: it renders the bookmark name as HTML.
                 if (item.modulation) UI.setModulation(item.modulation, item.underlying);
                 if (UI.setFrequency(item.frequency, false) === false) throw new Error('The receiver could not tune to that bookmark.');
                 closePopup(true); tick();
             })));
-            refs.bookmarkList.append(row);
+            const line = el('div', 'rd-bookmark-line'), star = el('button', 'rd-button rd-star', '★'), pinned = favorites.some(f => samePlace(f, item.frequency, item.modulation));
+            star.type = 'button'; star.setAttribute('aria-pressed', String(pinned)); star.setAttribute('aria-label', (pinned ? 'Remove from favorites: ' : 'Add to favorites: ') + item.name);
+            star.title = pinned ? 'Remove from favorites' : 'Add to favorites';
+            star.addEventListener('click', () => safely(() => toggleFavorite({name: item.name.slice(0, 24), frequency: Math.round(item.frequency), mode: item.modulation, underlying: item.underlying, profile})));
+            line.append(row, star); refs.bookmarkList.append(line);
         });
         if (!items.length) refs.bookmarkList.append(el('p', 'rd-note', term ? 'No matching bookmarks.' : 'No bookmarks in this profile.'));
         else if (items.length > 200) refs.bookmarkList.append(el('p', 'rd-note', 'Showing the first 200. Search to narrow the list.'));
@@ -682,7 +940,11 @@
             bookmarks.showEditDialog();
         }), 'rd-primary rd-bookmark-add');
         refs.bookmarkAdd.title = 'Save the current frequency and mode as a bookmark in this browser';
-        pop.node.append(refs.bookmarkAdd, refs.bookmarkSearch, refs.bookmarkList);
+        refs.pinHere = button('★ Favorite this frequency', () => safely(pinHere), 'rd-bookmark-add');
+        refs.pinHere.title = 'Keep a button for it on the main screen. Up to ' + FAVORITES_MAX + '.';
+        refs.pinsLabel = el('div', 'rd-menu-label', 'Favorites'); refs.pins = el('div', 'rd-pins');
+        pop.node.append(refs.bookmarkAdd, refs.pinHere, refs.pinsLabel, refs.pins, refs.bookmarkSearch, refs.bookmarkList);
+        renderPins();
         on(refs.bookmarkSearch, 'input', renderBookmarks);
         refs.bookmarksPopup = pop.node;
     }
@@ -1134,6 +1396,7 @@
             if (data.type === 'cpuusage' && Number.isFinite(data.value)) cpu = data.value;
             if (data.type === 'clients' && Number.isFinite(data.value)) clients = data.value;
             if (data.type === 'config' && data.value) {
+                if (data.value.profile_id || data.value.sdr_id) startRestore(false);
                 if (typeof data.value.allow_center_freq_changes === 'boolean') {
                     centerChangesAllowed = data.value.allow_center_freq_changes;
                     if (pendingTune && !centerChangesAllowed)
@@ -1166,6 +1429,8 @@
         if (!mounted) return;
         adoptPlugins();
         trackHistory();
+        trackMemory(); markFavorite();
+        if (night) applyNight();
         syncDecoders();
         const nextSocket = typeof ws !== 'undefined' ? ws : null;
         if (socket !== nextSocket) {
@@ -1279,12 +1544,15 @@
         const actions = refs.actions = group(main); refs.screenshot = null; actions.classList.add('rd-actions'); actions.append(refs.record);
         buildMore(actions);
         toolbar.append(button('Scan', () => safely(() => manualControl(() => UI.toggleScanner()))));
+        refs.favorites = el('div', 'rd-favorites'); refs.favorites.setAttribute('role', 'group'); refs.favorites.setAttribute('aria-label', 'Favorites');
+        refs.night = button('Night', () => { night = !night; writeStore('k2aam_dock_night', night); applyNight(); }, 'rd-night');
+        refs.night.title = 'Dim red and amber colors for listening in the dark';
         refs.connection = el('span', 'rd-connection', 'Connecting');
         refs.cpu = el('span'); refs.clients = el('span'); refs.clock = el('span', 'rd-clock');
         refs.antennaStatus = el('span', 'rd-antenna-status');
         refs.aleStatus = button('ALE', () => safely(() => window.owrxAleScanner.takeControl()), 'rd-ale-status');
         refs.aleStatus.title = 'Stop the ALE scanner and take manual control'; refs.aleStatus.hidden = true;
-        footer.append(refs.connection, refs.cpu, refs.clients, refs.antennaStatus, refs.aleStatus, refs.clock);
+        footer.append(refs.connection, refs.cpu, refs.clients, refs.antennaStatus, refs.aleStatus, refs.night, refs.clock);
         refs.message = el('div', 'rd-message'); refs.message.hidden = true; refs.message.setAttribute('role', 'status'); dock.append(refs.message);
         buildDecoders();
         const chat = $('#openwebrx-panel-log');
@@ -1292,6 +1560,9 @@
         if (chatWasVisible) toggle_panel('openwebrx-panel-log', false);
         document.body.classList.add('k2aam-dock-active');
         document.body.classList.toggle('k2aam-console', layout === 'console');
+        placeFavorites(); renderFavorites(); setLocked(false); installLock(); applyNight();
+        on($('#openwebrx-tuning-step-listbox'), 'change', () => { memory.steps[UI.getModulation()] = Number($('#openwebrx-tuning-step-listbox').value); writeStore('k2aam_dock_memory', memory); });
+        on(window, 'resize', placeFavorites);
         on(window, 'resize', reserveSpace);
         if (window.visualViewport) on(window.visualViewport, 'resize', reserveSpace);
         on(document, 'pointerdown', event => {
@@ -1303,6 +1574,7 @@
         if (typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(reserveSpace); observer.observe(panel); }
         timer = window.setInterval(tick, 500);
         tick(); reserveSpace();
+        startRestore(openedWithFrequency || !!startLink);
         // A shared link outside the starting view: OpenWebRX ignores it, so tune it here.
         if (startLink && !startLink.used) {
             startLink.used = true;
@@ -1355,6 +1627,10 @@
         all('.rd-seen').forEach(row => row.classList.remove('rd-seen', 'rd-cq'));
         refs.decoderTabs = refs.decoderModes = refs.decoderSide = null;
         closePopup(false);
+        if (restoring) { clearInterval(restoring.timer); restoring = null; }
+        clearTimeout(lockTimer); locked = false;
+        if (nightColors || $('#k2aam-night')) { const wanted = night; night = false; applyNight(); night = wanted; }
+        refs.favorites = refs.pins = refs.lock = refs.night = refs.bookmarkList = null;
         if (refs.prop) { refs.prop.destroy(); refs.prop = null; }
         if (refs.audio) { refs.audio.destroy(); refs.audio = null; }
         if (refs.spots) { refs.spots.destroy(); refs.spots = null; }

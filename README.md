@@ -1,23 +1,137 @@
-K2AAM fork of OpenWebRX+
-========================
+# K2AAM OpenWebRX+
 
-This fork tracks upstream OpenWebRX+ and adds:
+Our version of [OpenWebRX+](https://github.com/luarvique/openwebrx), the software that puts a radio
+on a web page. It runs the K2AAM and N2YQT receivers. Everything in OpenWebRX+ is still here, plus a
+new control panel, better noise reduction, and a script that installs and updates the lot.
 
-- **Receiver plugins** (browser side, optional, chosen in `htdocs/plugins/receiver/init.js`): a compact dock interface, a pinned copy of the original RIG skin, an interface chooser, the ALE panel and scanner, and RSPdx antenna buttons.
-- **Three server-side additions**, the only changes to OpenWebRX+ core: a receive-only ALE backend (ALE 2G mode, decoder chain, bank scanner, reception log), an RSPdx antenna handler, and a per-listener [noise blanker](htdocs/plugins/receiver/k2aam_nr/README.md#noise-blanker-08) for impulse noise.
+![The Console on a computer](contrib/images/console-desktop.jpg)
 
-**Setting up or updating a receiver** takes one file. On Debian 13 or 12, as your normal user:
+*Screenshots use simulated signals.*
+
+**Jump to:** [Update](#update) · [Install](#install) · [I forgot how to...](#i-forgot-how-to) ·
+[What's included](#whats-included) · [More help](#more-help)
+
+## Update
+
+On the receiver, paste this one line. It is always the same line.
 
 ```bash
-wget https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
-bash k2aam-sdr-setup.sh
+wget -qO k2aam-sdr-setup.sh https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh && bash k2aam-sdr-setup.sh
 ```
 
-Run the same file again to update. Details and options are in **[setup](contrib/SETUP.md)**.
+It asks for your password, takes a few minutes, and says **Done** at the end. Then reload the
+receiver page in your browser with **Ctrl+Shift+R** (**Cmd+Shift+R** on a Mac).
 
-See **[plugins](contrib/PLUGINS.md)**, **[deploying on a receiver](contrib/DEPLOY.md)**, **[replacing stock on a remote receiver](contrib/MIGRATE.md)**, **[ALE](contrib/ale/README.md)**, the **[antenna switcher](contrib/antenna/README.md)** and the **[roadmap](contrib/ROADMAP.md)**.
+Your settings, profiles, users and bookmarks are kept. If the new version does not start, the
+script puts the old one back by itself.
 
-Upstream project documentation follows.
+## Install
+
+For a new machine with **Debian 13 or 12** (Ubuntu 24.04 and 22.04 also work) and an SDRplay radio.
+
+1. **Get the SDRplay driver.** Download the Linux API installer from
+   [sdrplay.com/downloads](https://www.sdrplay.com/downloads/) and leave it in your **Downloads**
+   folder. SDRplay does not let anyone else hand it out, so the script cannot fetch it for you.
+2. **Run the line from [Update](#update).** Use your normal user, not root. Answer SDRplay's license
+   question when it comes up.
+3. **Make yourself an admin login.** There is no default one:
+
+   ```bash
+   sudo openwebrx admin adduser admin
+   ```
+
+4. **Add the radio.** Open `http://<the receiver's address>:8073/settings`, log in, and add the
+   SDRplay device and its profiles. Or [copy them from another receiver](#i-forgot-how-to).
+   Change the magic key while you are there.
+5. **Run the same line once more.** Now that the radio is set up, it adds the antenna buttons.
+
+Stuck because `sudo` is missing? The script tells you what to type.
+
+## I forgot how to...
+
+| I want to... | Type this on the receiver |
+| --- | --- |
+| **Reset the admin password** | `sudo openwebrx admin resetpassword admin` |
+| **Restart the receiver** | `sudo systemctl restart openwebrx` |
+| **See what is installed, and if there is an update** | `~/openwebrx-k2aam/contrib/setup.sh status` |
+| **See why it is not working** | `sudo journalctl -u openwebrx -n 50` |
+| **Back up all settings** | `~/openwebrx-k2aam/contrib/setup.sh backup` |
+| **Put a backup back** | `~/openwebrx-k2aam/contrib/setup.sh restore FILE` |
+| **Copy profiles and plugins to another receiver** | `~/openwebrx-k2aam/contrib/copy-station.sh USER@OTHER-RECEIVER` |
+
+A backup holds password hashes and the magic key, so keep it private. Copying to another receiver
+**replaces** the radios set up there; the old settings are saved first, and the last line says where.
+
+| On the web page | Where |
+| --- | --- |
+| **Rename the antenna buttons** | Settings → SDR devices and profiles → the RSPdx → *Antenna button labels*, for example `Loop, Longwire, Dummy load` |
+| **Change the frequency step a profile starts with** | Settings → the profile → *Tuning step* |
+| **Go back to the original look** | More controls → *Use stock controls*, or choose another *Interface* in the receiver settings |
+| **See new features after an update** | Reload with Ctrl+Shift+R |
+
+## What's included
+
+<img src="contrib/images/console-phone.jpg" alt="The Console on a phone" width="250" align="right">
+
+**The Console**, a control panel for computers and phones
+
+- **Favorites:** up to six one-press buttons. Add them with the ★ in *Bookmarks*.
+- **Tuning:** + and − beside the frequency, or drag across the digits like a dial. A lock stops stray taps.
+- **Band buttons** that return to where you last were, with the mode, filter and step you used.
+- **Zero:** snaps onto the strongest signal nearby and tunes it exactly.
+- **Decoders** in a tidy panel beside the waterfall, sorted by kind.
+- **Record**, screenshots, tuning history, and links to share a frequency.
+- **Night:** dim red and amber, for listening in the dark.
+
+**Hearing better**
+
+- **Noise reduction** that runs in your browser: Voice (a neural network for speech), Beacon (weak,
+  steady carriers), Notch (whistles) and Peak (CW). Hold **A/B** to compare.
+- **Noise blanker:** NB for clicks and power-line buzz, NB W for fast switching-supply noise.
+- **Tone controls** in *Audio*.
+
+**Seeing more**
+
+- **S-meter** with a peak marker, and real S-units once it is
+  [calibrated](htdocs/plugins/receiver/k2aam_scope/README.md#s-meter).
+- **Waterfall averaging** and **peak hold**, to bring out weak signals and catch short ones.
+- **Point at a signal** to see how strong and wide it is, and what it might be.
+- **Labels that do not pile up**, and a button back to your signal when you scroll away.
+
+**Finding things to hear**
+
+- **Spots:** DX cluster, POTA and SOTA, in a list and on the waterfall.
+- **Prop:** band conditions, beacons and a MUF map.
+
+**For the station**
+
+- **Antenna buttons** for the three ports of an RSPdx.
+- **ALE:** a decoder, bank scanner and log for automatic link establishment signals.
+- **One script** to install and update, with automatic fallback.
+
+## More help
+
+| Guide | For |
+| --- | --- |
+| [Setup](contrib/SETUP.md) | Every option of the install script, backups, copying a station |
+| [Plugins](contrib/PLUGINS.md) | What each plugin does and how to turn it off |
+| [Noise reduction](htdocs/plugins/receiver/k2aam_nr/README.md) | NR, Zero and the noise blanker in detail |
+| [Meter and waterfall](htdocs/plugins/receiver/k2aam_scope/README.md) | S-meter calibration, averaging, peak hold |
+| [Antenna switcher](contrib/antenna/README.md) | Naming ports, and limiting who may switch |
+| [ALE](contrib/ale/README.md) | The ALE decoder and scanner |
+| [Moving a remote receiver](contrib/MIGRATE.md) | Replacing stock OpenWebRX+ without losing access |
+| [Deploying by hand](contrib/DEPLOY.md) · [Roadmap](contrib/ROADMAP.md) | For whoever works on the code |
+
+When a new OpenWebRX+ comes out, the script says so. It has to be merged here first
+(`contrib/update-fork.sh`, K2AAM's job); after that, everyone runs the update line.
+
+This is free software under the [AGPL v3](LICENSE.txt), like OpenWebRX and OpenWebRX+, which do most
+of the work here. Thanks to their authors.
+
+---
+
+<details>
+<summary><b>The original OpenWebRX+ and OpenWebRX documentation</b></summary>
 
 OpenWebRX+
 =========
@@ -109,3 +223,4 @@ OpenWebRX is available under Affero GPL v3 license
 OpenWebRX is also available under a commercial license on request. Please contact me at the address
 *&lt;randras@sdr.hu&gt;* for licensing options. 
 
+</details>

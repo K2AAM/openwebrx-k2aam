@@ -3,7 +3,7 @@
 #
 # Run it ON the receiver that already has the profiles you want:
 #
-#     bash copy-station.sh k2aam@100.92.112.108
+#     bash copy-station.sh user@other-receiver
 #
 # It reads this receiver's settings and sends them to the other one over ssh.
 #
@@ -40,10 +40,10 @@ for arg in "$@"; do
         --dry-run) DRY=1 ;;
         -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) stop "unknown option $arg" ;;
-        *) [ -z "$TARGET" ] || stop "give one receiver to copy to, for example k2aam@100.92.112.108"; TARGET=$arg ;;
+        *) [ -z "$TARGET" ] || stop "give one receiver to copy to, for example user@other-receiver"; TARGET=$arg ;;
     esac
 done
-[ -n "$TARGET" ] || stop "say which receiver to copy to, for example:  bash $0 k2aam@100.92.112.108"
+[ -n "$TARGET" ] || stop "say which receiver to copy to, for example:  bash $0 user@other-receiver"
 [ -f "$DATA/settings.json" ] || stop "$DATA/settings.json is not here. Run this on the receiver that HAS the profiles."
 
 WORK=$(mktemp -d)
