@@ -104,7 +104,7 @@ function card(r) {
             + (d.update.finished && d.update.kind !== 'linux' ? ', updated ' + ago(state.now - d.update.finished) : ''));
         if (d && d.linux) note('small', d.linux + (d.linux === 1 ? ' Linux update' : ' Linux updates') + ' waiting');
         if (d && d.reboot) note('warn', 'Needs a reboot to finish Linux updates');
-        if (d) d.update.notes.forEach(text => note('small', text));
+        if (d) (d.update.notes || []).forEach(text => note('small', text));
     }
     if (notes.children.length) node.append(notes);
 

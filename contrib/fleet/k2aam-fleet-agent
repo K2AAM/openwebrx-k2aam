@@ -62,7 +62,7 @@ def update_state():
     try:
         state = json.loads(text(UPDATE + "/state.json"))
     except ValueError:
-        return {"state": "never", "started": None, "finished": None}
+        return {"state": "never", "started": None, "finished": None, "step": "", "error": "", "notes": []}
     if state["state"] == "running" and not any(active(u) in ("activating", "active") for u in UNITS):
         state["state"] = "interrupted"
     lines = log_lines(4000)
