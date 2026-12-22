@@ -228,6 +228,7 @@ Tests: `node test/k2aam_nr/zero_test.js htdocs/plugins/receiver/k2aam_nr/k2aam_n
 ## In the K2AAM Dock / Console (0.91)
 
 Zero and NB stay in the strip. Voice, Beacon, Notch, Peak and A/B are in the pop-up beside them,
-whose button names what is on ("Voice + Notch") or reads "Options". On phones the squelch and noise
+whose button names what is on ("NR: Voice", or "NR: Voice +1" with Notch as well) or reads
+"NR options". On phones the squelch and noise
 reduction each get a full-width row, and the NB level is set in the pop-up. With stock controls the
 buttons are laid out as before.

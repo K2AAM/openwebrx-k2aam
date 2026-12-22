@@ -3,16 +3,16 @@ const {start}=require('./sim.cjs');let ok=0,bad=0;const T=(n,c,d='')=>{c?ok++:ba
 (async()=>{const s=await start(),{page,sim}=s;const w=ms=>page.waitForTimeout(ms);
 const menu=()=>page.locator('.k2aam-nr-menu').innerText();
 // --- NR menu
-T('strip shows only Zero, NB and the menu',(await page.locator('#k2aam-dock .rd-nr .rd-button:visible').allInnerTexts()).join('|').startsWith('Zero|NB|Options'),await page.locator('#k2aam-dock .rd-nr .rd-button:visible').allInnerTexts());
+T('strip shows only Zero, NB and the menu',(await page.locator('#k2aam-dock .rd-nr .rd-button:visible').allInnerTexts()).join('|').startsWith('Zero|NB|NR options'),await page.locator('#k2aam-dock .rd-nr .rd-button:visible').allInnerTexts());
 await page.click('.k2aam-nr-menu');T('pop-up opens with five options',(await page.locator('.k2aam-nr-options .k2aam-nr-btn:visible').allInnerTexts()).join('|')==='Voice|Beacon|Notch|Peak|A/B');
 
-await page.click('.k2aam-nr-notch');await w(700);T('Notch on: button says so',/^Notch/.test(await menu()),await menu());
-await page.click('.k2aam-nr-voice');await w(1500);T('Voice + Notch',/^Voice \+ Notch/.test(await menu()),await menu());
+await page.click('.k2aam-nr-notch');await w(700);T('Notch on: button says so',/^NR: Notch ▴/.test(await menu()),await menu());
+await page.click('.k2aam-nr-voice');await w(1500);T('Voice and Notch',/^NR: Voice \+1 ▴/.test(await menu()),await menu());
 T('pop-up stays open while choosing',await page.isVisible('#rd-popover-noise'));
-await page.click('.k2aam-nr-beacon');await w(700);T('Beacon replaces Voice, notch steps aside',/^Beacon ▴/.test(await menu()),await menu());
+await page.click('.k2aam-nr-beacon');await w(700);T('Beacon replaces Voice, notch steps aside',/^NR: Beacon ▴/.test(await menu()),await menu());
 const box=await page.locator('.k2aam-nr-ab').boundingBox();await page.mouse.move(box.x+9,box.y+9);await page.mouse.down();await w(100);const ab=await page.evaluate(()=>Plugins.k2aam_nr.getState().ab);await page.mouse.up();await w(100);
 T('A/B works while held only',ab===true&&!(await page.evaluate(()=>Plugins.k2aam_nr.getState().ab)));
-await page.click('.k2aam-nr-beacon');await page.click('.k2aam-nr-notch');await w(700);T('all off: Options',/^Options/.test(await menu()),await menu());
+await page.click('.k2aam-nr-beacon');await page.click('.k2aam-nr-notch');await w(700);T('all off: NR options',/^NR options/.test(await menu()),await menu());
 await page.keyboard.press('Escape');
 await page.click('.k2aam-nr-nb');await w(300);T('NB level slider beside NB on a wide screen',await page.isVisible('.rd-nr .k2aam-nr-nbthr'));
 await page.click('.k2aam-nr-menu');T('...and in the pop-up',await page.isVisible('.k2aam-nr-options .k2aam-nr-nbthr'));

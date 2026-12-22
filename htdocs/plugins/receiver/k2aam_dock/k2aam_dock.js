@@ -743,7 +743,7 @@
     function buildNoise() {
         const nr = Plugins.k2aam_nr, home = $('.rd-nr', dock);
         if (refs.noise || !home || !nr || typeof nr.summary !== 'function' || !$('.k2aam-nr-buttons', home)) return;
-        const pop = popover('noise', 'Noise options', 'Options ▴');
+        const pop = popover('noise', 'Noise reduction', 'NR options ▴');
         refs.noise = el('div', 'k2aam-nr-options'); pop.node.append(refs.noise);
         pop.trigger.classList.add('k2aam-nr-menu'); home.append(pop.trigger);
         nr.apply();

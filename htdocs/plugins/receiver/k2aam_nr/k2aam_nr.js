@@ -53,7 +53,7 @@
  * Enable with:  Plugins.load('k2aam_nr');  in plugins/receiver/init.js
  */
 
-Plugins.k2aam_nr._version = 0.91;
+Plugins.k2aam_nr._version = 0.92;
 
 // Modes where the audio is already clean, is music, or is not audio at all.
 // Everything is bypassed in these.
@@ -409,7 +409,7 @@ Plugins.k2aam_nr._apply = function () {
                 : 'Noise blanker: NB W. Works on the whole received band, so it can also cut fast switching noise. Click to turn off');
     // what is on, for the button that opens the dock's pop-up
     var active = this.summary(s);
-    $('.k2aam-nr-menu').text((active || 'Options') + ' \u25b4').toggleClass('rd-active', !!active);
+    $('.k2aam-nr-menu').text((active ? 'NR: ' + active : 'NR options') + ' \u25b4').toggleClass('rd-active', !!active);
     var thr = $('.k2aam-nr-nbthr');
     if (thr.length) {
         thr.toggle(this.nb > 0);
@@ -445,13 +445,13 @@ Plugins.k2aam_nr._apply = function () {
     }
 };
 
-// "Voice + Notch": the options that are doing something right now, or ''.
+// The options doing something right now: "Voice", "Voice +1" when there is another, or ''.
 Plugins.k2aam_nr.summary = function (s) {
     var on = [];
     if (s.enabled && s.profile !== 'normal') on.push(s.profile === 'voice' ? 'Voice' : 'Beacon');
     if (s.notch) on.push('Notch');
     if (s.peak) on.push('Peak');
-    return on.join(' + ');
+    return on.length > 1 ? on[0] + ' +' + (on.length - 1) : on.join('');
 };
 
 // The Notch and Beacon buttons. They go wherever the NR control currently
