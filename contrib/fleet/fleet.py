@@ -3,6 +3,7 @@
 Listens on this machine only. `tailscale serve` puts it on the tailnet with HTTPS and says who is
 asking (Tailscale-User-Login, which callers cannot forge). Only logins in the config may use it.
 """
+import base64
 import hmac
 import json
 import os
@@ -12,9 +13,14 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from history import History        # noqa: E402
+from terminals import Terminals    # noqa: E402
 
 CONFIG = os.environ.get("K2AAM_FLEET_CONFIG", "/etc/k2aam-fleet/config.json")
 HOME = os.environ.get("K2AAM_FLEET_HOME", "/var/lib/k2aam-fleet")
@@ -25,6 +31,12 @@ PORT = int(os.environ.get("K2AAM_FLEET_PORT", "8099"))
 UPDATE_LIMIT = 85 * 60
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/graphs.js": ("graphs.js", "text/javascript; charset=utf-8"),
+    "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
+    "/term.js": ("term.js", "text/javascript; charset=utf-8"),
+    "/vendor/xterm.js": ("vendor/xterm.js", "text/javascript; charset=utf-8"),
+    "/vendor/addon-fit.js": ("vendor/addon-fit.js", "text/javascript; charset=utf-8"),
+    "/vendor/xterm.css": ("vendor/xterm.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
@@ -38,10 +50,27 @@ def config():
         return json.load(f)
 
 
-def ask(receiver, word, timeout=25):
+def from_root(client):
+    """Is the other end of this local connection a program run by root? Tailscale is; the public web
+    server on this machine is not, so it cannot pretend to be you by sending the login header itself."""
+    want = "%s:%04X" % ("".join("%02X" % int(n) for n in reversed(client[0].split("."))), client[1])
+    try:
+        with open("/proc/net/tcp") as f:
+            for line in f:
+                part = line.split()
+                if part[1] == want and part[2].endswith(":%04X" % PORT):
+                    return part[7] == "0"
+    except (OSError, IndexError):
+        pass
+    return False
+
+
+def ask(receiver, word, timeout=25, **more):
     """Ask one receiver's agent. Returns (answer, None) or (None, why not)."""
+    if more:
+        word += " " + base64.urlsafe_b64encode(json.dumps(more).encode()).decode()
     if receiver["host"] == "local":
-        command = [AGENT, word]
+        command = [AGENT, *word.split()]
     else:
         command = ["ssh", "-i", HOME + "/.ssh/id_ed25519", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                    "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + HOME + "/.ssh/known_hosts",
@@ -83,6 +112,11 @@ class Fleet:
 
     def look(self, receiver):
         data, error = ask(receiver, "status")
+        if data:
+            busy = HISTORY.add(receiver["name"], data)
+            if busy is None:
+                busy = ((self.seen.get(receiver["name"]) or {}).get("data") or {}).get("load", data["load"])
+            data["load"] = round(busy)
         with self.lock:
             old = self.seen.get(receiver["name"], {})
             changed = (old.get("data") is None) != (data is None) or not old
@@ -225,7 +259,7 @@ class Fleet:
                 item.update(state="failed", text=now["error"] or why)
                 return
 
-    def view(self):
+    def view(self, who):
         self.last_view, idle = time.time(), time.time() - self.last_view > 30
         if idle:
             self.wake.set()
@@ -239,7 +273,20 @@ class Fleet:
                             "checked": one is not None, **(one or {}),
                             "behind": bool(one and one["data"] and self.latest["commit"] and have != self.latest["commit"]),
                             "changes": self.changes.get(have, [])})
-            return {"now": time.time(), "receivers": out, "job": self.job, "latest": self.latest}
+            return {"now": time.time(), "receivers": out, "job": self.job, "latest": self.latest,
+                    "terminal": bool(linux_user(who, {})), "terminals": TERMINALS.mine(who)}
+
+
+def linux_user(who, receiver):
+    """Whom this person is on a receiver, or nothing if they get no terminal."""
+    user = config().get("users", {}).get(who, "")
+    if user == "*":     # the owner: the login this receiver was added with
+        user = receiver.get("ssh", "@").rsplit("@", 1)[0] if receiver else "*"
+    return user
+
+
+def find(name):
+    return next((r for r in config()["receivers"] if r["name"] == name), None)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -257,11 +304,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
     def who(self):
+        if not from_root(self.client_address):
+            self.send(403, {"error": "Open this page over Tailscale."})
+            return None
         # fleet.sh on this machine, run with sudo, shows a key that only root and this program can read
         shown = self.headers.get("X-K2AAM-Token", "")
         if shown and hmac.compare_digest(shown.encode(), TOKEN.encode()):
@@ -279,16 +329,98 @@ class Handler(BaseHTTPRequestHandler):
             name, kind = FILES[path]
             with open(os.path.join(WEB, name), "rb") as f:
                 return self.send(200, f.read(), kind)
-        if not self.who():
+        who = self.who()
+        if not who:
             return
         if path == "/api/state":
-            return self.send(200, FLEET.view())
+            return self.send(200, FLEET.view(who))
         if path.startswith("/api/log/"):
             receiver = next((r for r in config()["receivers"] if r["name"] == path[9:]), None)
             if receiver:
                 answer, error = ask(receiver, "log")
                 return self.send(200, answer or {"lines": [], "error": error})
+        if path.startswith("/api/details/"):
+            receiver = find(path[13:])
+            if receiver:
+                answer, error = ask(receiver, "details")
+                return self.send(200, answer or {"error": error})
+        if path == "/api/history":
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            hours = {"1": 1, "24": 24, "168": 168}.get(query.get("hours", ["24"])[0], 24)
+            known = [r["name"] for r in config()["receivers"]]
+            return self.send(200, HISTORY.read([n for n in known if n in query.get("name", known)], hours))
+        if path.startswith("/api/term/"):
+            terminal = TERMINALS.get(who, path[10:])
+            if terminal:
+                return self.stream(terminal)
         self.send(404, {"error": "not found"})
+
+    def stream(self, terminal):
+        """What the terminal says, a line of JSON at a time, for as long as the page listens."""
+        try:
+            position = int(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("from", ["0"])[0])
+        except ValueError:
+            position = 0
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            for piece in terminal.follow(position):
+                line = b"\n" if piece is None else json.dumps(
+                    {"at": piece[0], "data": base64.b64encode(piece[1]).decode()}).encode() + b"\n"
+                self.wfile.write(line)
+                self.wfile.flush()
+            self.wfile.write(b'{"end":true}\n')
+        except OSError:
+            pass
+
+    def terminal(self, who, body):
+        """Everything the page tells a terminal: open, type, resize, close."""
+        what = self.path[10:]
+        if what == "open":
+            receiver = find(body.get("name"))
+            user = linux_user(who, receiver) if receiver else ""
+            if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user):
+                return self.send(403, {"error": "You have no terminal here. On the control machine: fleet.sh allow %s LINUXUSER" % who})
+            try:
+                one = TERMINALS.open(who, receiver["name"], user, receiver["host"], (body.get("cols", 80), body.get("rows", 24)))
+            except (ValueError, OSError) as e:
+                return self.send(409, {"error": str(e)})
+            print("%s: terminal %s as %s" % (who, receiver["name"], user), flush=True)
+            return self.send(200, {"id": one.id, "name": one.name, "user": one.user})
+        one = TERMINALS.get(who, body.get("id"))
+        if one is None:
+            return self.send(404, {"error": "This terminal is closed."})
+        try:
+            if what == "type":
+                one.write(str(body["text"]))
+            elif what == "resize":
+                one.resize(body["cols"], body["rows"])
+            elif what == "close":
+                one.close()
+        except (OSError, KeyError, ValueError, TypeError):
+            pass
+        self.send(200, {"ok": True})
+
+    def journal(self, body):
+        wanted = [r for r in config()["receivers"] if r["name"] in body["names"]]
+        after = body.get("after") if isinstance(body.get("after"), dict) else {}
+        def one(receiver):
+            return receiver["name"], ask(receiver, "journal", unit=body.get("unit"), text=str(body.get("text") or "")[:200],
+                                         problems=bool(body.get("problems")), after=after.get(receiver["name"]), count=300)
+        out = {"lines": [], "after": {}, "errors": {}}
+        with ThreadPoolExecutor(8) as pool:
+            for name, (answer, error) in pool.map(one, wanted) if wanted else []:
+                error = error or answer.get("error")
+                if error:
+                    out["errors"][name] = error
+                if answer:
+                    out["after"][name] = answer["after"]
+                    out["lines"] += [dict(line, name=name) for line in answer["lines"]]
+        out["lines"].sort(key=lambda line: line["t"])
+        self.send(200, out)
 
     def do_POST(self):
         who = self.who()
@@ -299,14 +431,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            names = json.loads(self.rfile.read(min(size, 10000)))["names"]
+            if size > 200000:
+                return self.send(413, {"error": "too much at once"})
+            body = json.loads(self.rfile.read(size))
+            names = body.get("names", [])
             assert isinstance(names, list)
         except Exception:
             return self.send(400, {"error": "bad request"})
+        if self.path.startswith("/api/term/"):
+            return self.terminal(who, body)
+        if self.path == "/api/journal":
+            return self.journal(body)
         if self.path == "/api/update":
             error = FLEET.start_update(names, who)
         elif self.path == "/api/linux":
             error = FLEET.start_update(names, who, "linux")
+        elif self.path == "/api/service":
+            receiver = find(names[0]) if len(names) == 1 else None
+            if receiver is None:
+                error = "No such receiver."
+            else:
+                answer, error = ask(receiver, "service", 90, unit=str(body.get("unit")))
+                error = error or (None if answer["ok"] else answer["error"] or "It did not restart.")
+                names = names + [str(body.get("unit"))]
         elif self.path in ("/api/restart", "/api/reboot"):
             receiver = next((r for r in config()["receivers"] if [r["name"]] == names), None)
             if receiver is None:
@@ -335,6 +482,8 @@ if __name__ == "__main__":
     with open(os.open(HOME + "/token.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(TOKEN)
     os.replace(HOME + "/token.new", HOME + "/token")
+    HISTORY = History(HOME + "/history.db")
+    TERMINALS = Terminals(HOME + "/.ssh/known_hosts")
     FLEET = Fleet()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
     if FLEET.job and FLEET.job["running"]:

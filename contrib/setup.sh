@@ -498,7 +498,7 @@ step_fleet() {
     cmp -s "$REPO/contrib/fleet/k2aam-update" "$prefix/sbin/k2aam-update" || same=0
     cmp -s "$REPO/contrib/fleet/k2aam-fleet-agent" "$prefix/bin/k2aam-fleet-agent" || same=0
     if [ -d "$prefix/lib/k2aam-fleet" ]; then
-        for f in fleet.py cli.py web/index.html web/app.js web/app.css; do
+        for f in fleet.py cli.py history.py terminals.py web/index.html web/app.js web/app.css web/graphs.js web/logs.js web/term.js; do
             cmp -s "$REPO/contrib/fleet/$f" "$prefix/lib/k2aam-fleet/$f" || same=0
         done
     fi

@@ -1,9 +1,11 @@
-# Fleet page
+# Fleet
 
-All receivers on one page, on the phone and the computer: is it running, how many people are listening,
-and one button that updates them all. It can also install Linux updates and reboot a machine.
+All receivers in one window, on the phone and the computer: how they are doing, one button that updates
+them all, graphs, logs, services and terminals.
 
-<img src="../images/fleet-phone.jpg" width="300" alt="The Fleet page on a phone, with example data">
+<img src="../images/fleet-server.jpg" width="820" alt="One receiver in Fleet: status, radio, and graphs of the last day, with example data">
+
+<img src="../images/fleet-phone.jpg" width="280" alt="Fleet on a phone, with example data">
 
 One machine, the **control machine**, runs the page and reaches the others over SSH. The page is only
 on your Tailscale network, never on the internet.
@@ -31,7 +33,8 @@ You need Tailscale on every receiver, and on the phone and computer you will use
    It asks for that receiver's password this one time. Passwords are not stored.
 3. **Open the page** with Tailscale on. On an iPhone, tap Share, then **Add to Home Screen**. On a Mac,
    in Safari, choose File, then **Add to Dock**.
-4. **Let somebody else in** with the login they use for Tailscale: `./fleet.sh allow ryan@example.com`
+4. **Let somebody else in** with the login they use for Tailscale, and their user name on the receivers if
+   they should have terminals: `./fleet.sh allow ryan@example.com n2yqt`
 
 `./fleet.sh list` shows what is set up. `remove NAME` and `deny LOGIN` take things off again.
 
@@ -45,18 +48,34 @@ You need Tailscale on every receiver, and on the phone and computer you will use
   the fork; the normal update takes care of them. It does not move to a new Debian release or remove old
   packages. Each receiver looks for new Linux updates once a day.
 
-Under **More**:
+**Open** a receiver for the rest:
 
-- **Log** shows the last update that was started from the page.
-- **Terminal** opens an SSH session with your own login, in the Terminal app on a Mac. A phone needs an
-  SSH app that opens `ssh://` links.
+- **Overview** has its radio (is it on USB, which profile is on), graphs of the last hour, day or week, and
+  the buttons below.
+- **Logs** follow along live. *Problems only* shows warnings and errors.
+- **Services** shows what runs and what failed. OpenWebRX+, the SDRplay driver, the Cloudflare tunnel and
+  the noise logger can be restarted there. Restarting the driver restarts the receiver too.
+- **Update log** shows the last update that was started from the page.
 - **Restart receiver** restarts OpenWebRX+ there, not the whole machine.
 - **Reboot machine** is needed now and then to finish Linux updates; the page says when. Nobody can press
   a power button from here, so for a remote machine pick a moment when somebody could.
 
 If a new version of the receiver does not start, the receiver goes back to the one before by itself, as always.
 
-## From the terminal
+**Graphs** and **Logs** on the left do the same for all receivers together. Click a name to hide it.
+The graphs start the day you install this, and go back a week.
+
+## Terminals
+
+**Terminal** opens a real login on any receiver, in tabs. It asks for your own password on that machine,
+every time, and works exactly like `ssh`. Leave the page or lock the phone and it stays open for 20
+minutes. On a phone there are extra keys for Esc, Tab, Ctrl and the arrows.
+
+The machine must accept passwords over SSH. If it only takes keys, you see "Permission denied (publickey)".
+
+Updating the control machine restarts Fleet, which closes open terminals.
+
+## The same buttons from the command line
 
 The same things, on the control machine:
 
@@ -72,15 +91,17 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 
 ## Who can do what
 
-- Tailscale tells the page who is asking. Only logins you allowed get an answer.
-- The page logs in to receivers as the user `k2aam-fleet`, with a key that can only ask for the status
-  and the log, start the two kinds of update, restart OpenWebRX+, and reboot. It cannot open a shell or change settings.
+- Tailscale tells the page who is asking. Only logins you allowed get an answer, and only connections that
+  come through Tailscale do. OpenWebRX+ on the same machine is public, and cannot get in from there.
+- Everybody you allow can read the logs. Terminals are only for those with a Linux user name (`allow LOGIN
+  LINUXUSER`), and only as that user. Fleet does not store passwords, and does not record what you type.
+- The page logs in to receivers as the user `k2aam-fleet`, with a key that can only read the status
+  and logs, start the two kinds of update, restart the four services above, and reboot. It cannot open a shell or change settings.
 - During a receiver update its own user may use `sudo` without a password. That permission is removed
   at the end, and expires after 90 minutes if the machine loses power.
 - An update installs whatever is on the `master` branch of this repository. Whoever can push there
   controls the receivers, so use two-factor sign-in on GitHub.
-- A program on the control machine itself could pretend to be you to the page. All it could do is what
-  the buttons do.
+- With Tailscale SSH turned on for a receiver, Tailscale decides who gets in, and it may not ask for a password.
 
 ## When something is wrong
 
@@ -91,6 +112,7 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 | **Offline**, but the receiver is up | From the control machine: `ssh user@that-receiver`. If that works, `add` it again |
 | "cannot log in to it as k2aam-fleet" when adding | If that receiver uses Tailscale SSH, or `AllowUsers` in its SSH settings, allow the user `k2aam-fleet` there |
 | **Linux update failed**, "package system needs repair" | In a terminal on that machine: `sudo dpkg --configure -a` |
-| **Update failed** | Press **Log**. The reason is at the end |
+| "Update this receiver once" | It still has an older version of Fleet. Press **Update** for it |
+| **Update failed** | Press **Update log**. The reason is at the end |
 
 `./fleet.sh uninstall` removes everything from the machine you run it on.

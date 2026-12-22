@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
-"""Answers the K2AAM Fleet page on one receiver. It knows six words and nothing else:
-status, log, update, linux, restart, reboot. The Fleet page's SSH key can only run this program."""
+"""Answers the K2AAM Fleet page on one receiver. It knows these words and nothing else:
+status, details, log, journal, update, linux, restart, reboot, service. The Fleet page's SSH key can only run this program."""
+import base64
 import json
 import os
 import re
@@ -15,6 +16,9 @@ SYSTEMCTL = "/usr/bin/systemctl"
 UPDATE = "/var/lib/k2aam-update"
 UNITS = ("k2aam-update.service", "k2aam-linux-update.service")
 CACHE = "/var/lib/k2aam-fleet/linux.json"
+# What the Services page shows. Only the ones marked True may be restarted; sudo has the same list.
+SERVICES = {"openwebrx": True, "sdrplay": True, "cloudflared": True, "k2aam-noise-logger": True,
+            "k2aam-fleet": False, "tailscaled": False, "ssh": False, "docker": False, "crowdsec": False}
 
 
 def text(path, default=""):
@@ -39,6 +43,125 @@ def web(port, path):
         except Exception:
             pass
     return None
+
+
+def cpu():
+    """Busy and total processor time since boot."""
+    times = [int(n) for n in text("/proc/stat").split("\n")[0].split()[1:9]]
+    return [sum(times) - times[3] - times[4], sum(times)] if len(times) == 8 else None
+
+
+def network():
+    """Bytes in and out since boot, on the interface that leads to the internet."""
+    for line in text("/proc/net/route").splitlines()[1:]:
+        part = line.split()
+        if part[1] == "00000000":
+            base = "/sys/class/net/%s/statistics/" % part[0]
+            return [int(text(base + "rx_bytes", "0")), int(text(base + "tx_bytes", "0"))]
+    return None
+
+
+def port():
+    conf = re.search(r"^\s*port\s*=\s*(\d+)", text("/etc/openwebrx/openwebrx.conf"), re.M)
+    return conf.group(1) if conf else "8073"
+
+
+def usb_radios():
+    found = []
+    base = "/sys/bus/usb/devices"
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        vendor = text("%s/%s/idVendor" % (base, name)).strip()
+        if vendor in ("1df7", "04b4", "03eb", "0bda") and (vendor != "0bda" or text("%s/%s/idProduct" % (base, name)).strip() in ("2832", "2838")):
+            product = text("%s/%s/product" % (base, name)).strip()
+            found.append({"sdrplay": vendor == "1df7", "id": vendor + ":" + text("%s/%s/idProduct" % (base, name)).strip(),
+                          "name": product or ("SDRplay" if vendor == "1df7" else "USB device"),
+                          "speed": text("%s/%s/speed" % (base, name)).strip()})
+    return [d for d in found if d["sdrplay"] or d["id"].startswith("0bda")]
+
+
+def services():
+    names = "Id,Description,LoadState,ActiveState,SubState,StateChangeTimestampMonotonic,NRestarts,MemoryCurrent"
+    units = [name + ".service" for name in SERVICES]
+    shown = subprocess.run([SYSTEMCTL, "show", "--property=" + names, *units], capture_output=True, text=True).stdout
+    failed = subprocess.run([SYSTEMCTL, "list-units", "--failed", "--no-legend", "--plain", "--full"], capture_output=True, text=True).stdout
+    failed = [line.split()[0] for line in failed.splitlines() if line.strip()]
+    if failed:
+        shown += "\n\n" + subprocess.run([SYSTEMCTL, "show", "--property=" + names, *failed], capture_output=True, text=True).stdout
+    out, up = {}, float(text("/proc/uptime", "0").split()[0])
+    for block in re.split(r"\n\s*\n", shown):
+        one = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        unit = one.get("Id", "")
+        if not unit or one.get("LoadState") != "loaded":
+            continue
+        name = unit[:-8] if unit.endswith(".service") else unit
+        since, memory = one.get("StateChangeTimestampMonotonic", "0"), one.get("MemoryCurrent", "")
+        out[unit] = {"unit": unit, "name": name, "about": one.get("Description", ""), "state": one.get("ActiveState", ""),
+                     "sub": one.get("SubState", ""), "since": int(up - int(since) / 1e6) if since.isdigit() and int(since) else None,
+                     "restarts": int(one["NRestarts"]) if one.get("NRestarts", "").isdigit() else 0,
+                     "memory": int(memory) if memory.isdigit() and int(memory) < 1 << 50 else None,
+                     "restart": SERVICES.get(name, False)}
+    return list(out.values())
+
+
+def details():
+    page = web(port(), "/status.json")
+    try:
+        page = json.loads(page)
+    except (TypeError, ValueError):
+        page = {}
+    release = re.search(r'^PRETTY_NAME="?([^"\n]*)', text("/etc/os-release"), re.M)
+    chip = re.search(r"^model name\s*:\s*(.*)", text("/proc/cpuinfo"), re.M)
+    memory = re.search(r"^MemTotal:\s+(\d+)", text("/proc/meminfo"), re.M)
+    disk = shutil.disk_usage("/")
+    return {
+        "services": services(), "usb": usb_radios(),
+        "sdrs": [{k: s.get(k) for k in ("name", "type", "active_profile", "running", "listeners")} | {"profiles": len(s.get("profiles", []))}
+                 for s in page.get("sdrs", [])],
+        "machine": {"system": release.group(1) if release else "", "kernel": os.uname().release,
+                    "cpu": re.sub(r"\s+", " ", chip.group(1)) if chip else "", "cores": os.cpu_count(),
+                    "memory": int(memory.group(1)) * 1024 if memory else None, "disk": disk.total, "free": disk.free},
+    }
+
+
+def journal(ask):
+    unit, cursor = str(ask.get("unit") or ""), str(ask.get("after") or "")
+    problems, search = bool(ask.get("problems")), str(ask.get("text") or "").lower()
+    count = max(1, min(500, int(ask.get("count") or 200)))
+    if unit and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_.@\\-]*", unit):
+        raise ValueError("no such service")
+    command = ["journalctl", "-o", "json", "--no-pager", "-q", "-n", "20000" if problems or search else str(count),
+               "--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER"]
+    if unit:
+        command.append("--unit=" + unit)
+    if cursor:
+        if not re.fullmatch(r"[A-Za-z0-9=;_-]+", cursor):
+            raise ValueError("bad position")
+        command.append("--after-cursor=" + cursor)
+    done = subprocess.run(command, capture_output=True, timeout=20)
+    if done.returncode and not done.stdout:
+        return {"lines": [], "after": cursor, "error": done.stderr.decode(errors="replace").strip()[-200:]}
+    lines, last = [], cursor
+    for raw in done.stdout.splitlines():
+        try:
+            one = json.loads(raw)
+        except ValueError:
+            continue
+        last = one.get("__CURSOR", last)
+        message = one.get("MESSAGE") or ""
+        if isinstance(message, list):
+            message = bytes(message).decode(errors="replace")
+        # OpenWebRX+ writes its own time and level into the text; systemd files it all as information
+        level = int(one.get("PRIORITY") or 6)
+        own = re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+ - (\S+) - (DEBUG|INFO|WARNING|ERROR|CRITICAL) - ", message)
+        if own:
+            level = {"DEBUG": 7, "INFO": 6, "WARNING": 4, "ERROR": 3, "CRITICAL": 2}[own.group(2)]
+            message = own.group(1) + ": " + message[own.end():]
+        source = (one.get("_SYSTEMD_UNIT") or one.get("SYSLOG_IDENTIFIER") or "").removesuffix(".service")
+        if problems and level > 4 or search and search not in (source + " " + message).lower():
+            continue
+        lines.append({"t": int(one["__REALTIME_TIMESTAMP"]) / 1e6, "from": source, "level": level,
+                      "text": re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", message)[:2000]})
+    return {"lines": lines[-count:], "after": last}
 
 
 def temperature():
@@ -123,12 +246,11 @@ def wants_reboot():
 
 
 def status():
-    conf = re.search(r"^\s*port\s*=\s*(\d+)", text("/etc/openwebrx/openwebrx.conf"), re.M)
-    port = conf.group(1) if conf else "8073"
+    where = port()
     installed = text("/var/lib/k2aam-setup/installed").split()
     listeners = None
     try:
-        listeners = json.loads(web(port, "/metrics.json"))["openwebrx"]["users"]
+        listeners = json.loads(web(where, "/metrics.json"))["openwebrx"]["users"]
     except (TypeError, KeyError, ValueError):
         pass
     memory = dict(re.findall(r"^(\w+):\s+(\d+)", text("/proc/meminfo"), re.M))
@@ -139,7 +261,9 @@ def status():
         "commit": installed[1] if len(installed) > 1 else "",
         "service": active("openwebrx"),
         "sdrplay": active("sdrplay"),
-        "web": web(port, "/status.json") is not None,
+        "cpu": cpu(),
+        "net": network(),
+        "web": web(where, "/status.json") is not None,
         "listeners": listeners,
         "uptime": int(float(text("/proc/uptime", "0").split()[0])),
         "load": round(100 * os.getloadavg()[0] / (os.cpu_count() or 1)),
@@ -160,11 +284,30 @@ def privileged(*args):
 def main():
     # As the SSH key's forced command, what the caller asked for arrives in the environment.
     words = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).split()
-    word = words[-1] if words else ""
+    if words and words[0].endswith("k2aam-fleet-agent"):
+        words = words[1:]
+    word = words[0] if words else ""
+    ask = {}
+    if len(words) > 1:
+        ask = json.loads(base64.urlsafe_b64decode(words[1]))
     if word == "status":
         answer = status()
     elif word == "log":
         answer = {"lines": log_lines(400)}
+    elif word == "details":
+        answer = details()
+    elif word == "journal":
+        answer = journal(ask)
+    elif word == "service":
+        name = str(ask.get("unit", ""))
+        if not SERVICES.get(name):
+            answer = {"ok": False, "error": "This one cannot be restarted from here."}
+        elif update_state()["state"] == "running":
+            answer = {"ok": False, "error": "An update is running. Wait until it is finished."}
+        else:
+            answer = privileged("restart", name + ".service")
+            if answer["ok"] and name == "sdrplay":      # the receiver loses the radio otherwise
+                answer = privileged("restart", "openwebrx.service")
     elif word == "update":
         answer = privileged("start", "--no-block", "k2aam-update.service")
     elif word == "linux":
@@ -175,7 +318,7 @@ def main():
         else:
             answer = privileged("restart", "openwebrx.service") if word == "restart" else privileged("reboot")
     else:
-        sys.exit("k2aam-fleet-agent: status, log, update, linux, restart or reboot")
+        sys.exit("k2aam-fleet-agent: unknown request")
     print(json.dumps(answer))
 
 
