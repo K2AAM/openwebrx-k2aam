@@ -83,6 +83,7 @@ Plugins.k2aam_nr.ZERO_MIN_SNR = 16;      // dB over the median; plain noise peak
 Plugins.k2aam_nr.ZERO_SETTLE_MS = 1800;  // audio delay plus one measuring window
 Plugins.k2aam_nr.SNAP_MIN_DB = 10;       // a signal on the waterfall must stand this far above the floor
 Plugins.k2aam_nr.SNAP_CARRIER_DB = 12;   // ...and this far above its surroundings to count as a bare carrier
+Plugins.k2aam_nr.VOICE_EDGE_HZ = 200;    // a sideband voice's edge (12 dB down) sits about this far from its carrier
 
 // Range of the NB threshold slider, in dB above the background.
 Plugins.k2aam_nr.NB_MIN = 6;
@@ -520,18 +521,40 @@ Plugins.k2aam_nr.hookWaterfall = function () {
     })();
 };
 
+Plugins.k2aam_nr.SPECTRUM_HOLD_MS = 3000;
+
 Plugins.k2aam_nr.spectrumLine = function (data) {
     if (!data || !data.length) return;
-    var sp = this.spectrum;
+    var sp = this.spectrum, now = Date.now();
     var c = typeof center_freq !== 'undefined' ? center_freq : 0, bw = typeof bandwidth !== 'undefined' ? bandwidth : 0;
     if (!sp || sp.db.length !== data.length || sp.center !== c || sp.span !== bw) {
-        // new profile, zoom of the FFT or first line: start over
-        this.spectrum = { db: Float32Array.from(data), center: c, span: bw, lines: 1 };
-        return;
+        // new profile, another FFT size or first line: start over
+        sp = this.spectrum = { db: Float32Array.from(data), center: c, span: bw, lines: 0, recent: [] };
     }
+    // db: a short average, to steady the noise
     var db = sp.db;
     for (var i = 0; i < db.length; i++) db[i] += 0.3 * (data[i] - db[i]);
     sp.lines++;
+    // recent: the averages of the last three seconds, so that a voice or a
+    // keyed signal is still in the picture between words. Old lines are
+    // reused, not thrown away, to keep this from producing garbage.
+    var recent = sp.recent, slot = recent.length && now - recent[0].at > this.SPECTRUM_HOLD_MS ? recent.shift() : null;
+    if (!slot && recent.length >= 64) slot = recent.shift();
+    if (!slot) slot = { at: 0, db: new Float32Array(db.length) };
+    slot.at = now; slot.db.set(db);
+    recent.push(slot);
+};
+
+// The strongest each part of the band has been over the last three seconds.
+Plugins.k2aam_nr.heldSpectrum = function () {
+    var sp = this.spectrum, now = Date.now();
+    var out = Float32Array.from(sp.db);
+    sp.recent.forEach(function (line) {
+        if (now - line.at > Plugins.k2aam_nr.SPECTRUM_HOLD_MS) return;
+        var d = line.db;
+        for (var i = 0; i < out.length; i++) if (d[i] > out[i]) out[i] = d[i];
+    });
+    return out;
 };
 
 // Strongest signal on the waterfall within `reach` Hz of `around` (Hz on the
@@ -541,7 +564,7 @@ Plugins.k2aam_nr.spectrumLine = function (data) {
 Plugins.k2aam_nr.findSignal = function (around, reach) {
     var sp = this.spectrum;
     if (!sp || sp.lines < 3 || !sp.span) return null;
-    var db = sp.db, n = db.length, hzPerBin = sp.span / n;
+    var db = this.heldSpectrum(), n = db.length, hzPerBin = sp.span / n;
     var bin = function (hz) { return (hz - sp.center) / hzPerBin + n / 2; };
     var b0 = Math.max(2, Math.floor(bin(around - reach))), b1 = Math.min(n - 3, Math.ceil(bin(around + reach)));
     if (b1 - b0 < 4) return null;
@@ -573,7 +596,17 @@ Plugins.k2aam_nr.findSignal = function (around, reach) {
     num = 0; den = 0;
     for (i = lo; i <= hi; i++) { w = Math.pow(10, db[i] / 20); num += i * w; den += w; }
     var wideHz = toHz(den > 0 ? num / den : best);
-    return { hz: carrier ? peakHz : wideHz, peakHz: peakHz, wideHz: wideHz, db: db[best] - floor, carrier: carrier };
+    // Its two sides: where it has fallen 12 dB below the peak, read between
+    // bins. A sideband voice is strongest and ends most abruptly on the side
+    // of its (absent) carrier, so that side says where the carrier is far
+    // better than the middle does.
+    var cut = Math.max(floor + 5, db[best] - 12), l = best, h = best;
+    while (l > best - far && l > 1 && db[l - 1] > cut) l--;
+    while (h < best + far && h < n - 2 && db[h + 1] > cut) h++;
+    var beyond = function (inside, outside) { var d = db[inside] - db[outside]; return d > 0 ? Math.min(1, (db[inside] - cut) / d) : 0.5; };
+    return { hz: carrier ? peakHz : wideHz, peakHz: peakHz, wideHz: wideHz,
+             lowHz: toHz(l - beyond(l, l - 1)), highHz: toHz(h + beyond(h, h + 1)), binHz: hzPerBin,
+             db: db[best] - floor, carrier: carrier };
 };
 
 // Ask the worklet for the strongest steady tone between lo and hi Hz in the
@@ -692,12 +725,20 @@ Plugins.k2aam_nr.zeroBeat = function (options) {
     var snap = function () {
         var sig = self.findSignal(startDial, cw ? 2500 : 5000);
         // Something with width, such as a voice: put its middle in the middle of the filter.
-        // The waterfall cannot place a voice better than a few hundred hertz,
-        // so if it is already about there, leave the dial where the ear put it.
+        // A sideband voice has no carrier to measure. Its speech starts about
+        // 300 Hz from where the carrier would be, and that side of the signal
+        // is its strongest and sharpest, so the dial goes just outside that
+        // edge: below it in USB, above it in LSB. (The middle of the signal is
+        // no guide: speech is much stronger at its low end, which pulls the
+        // middle several hundred hertz towards the carrier.)
+        // This is good to a couple of hundred hertz, so a voice that is
+        // already about there stays where the ear put it.
         var placeVoice = function () {
-            var b = original;
-            var want = Math.round((sig.wideHz - (b.low_cut + b.high_cut) / 2) / 10) * 10 - centre();
-            if (Math.abs(want - (startDial - centre())) < 500) want = startDial - centre();
+            var edge = side > 0 ? sig.lowHz : sig.highHz;
+            // coarse waterfall bins smear the edge outwards by about a bin; allow for it
+            var inset = self.VOICE_EDGE_HZ - 1.1 * Math.max(0, sig.binHz - 150);
+            var want = Math.round((edge - side * inset) / 10) * 10 - centre();
+            if (Math.abs(want - (startDial - centre())) < Math.max(400, sig.binHz)) want = startDial - centre();
             demod.set_offset_frequency(want);
         };
         if (!sig) {

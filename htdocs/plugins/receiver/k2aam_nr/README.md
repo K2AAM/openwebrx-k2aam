@@ -188,7 +188,8 @@ there, as a click always does, and then does the same. It works in three steps:
    exactly and nothing else happens. A stronger signal nearby is ignored, so Zero never jumps away
    from what you are listening to.
 2. **By the waterfall.** Otherwise it finds the strongest signal near the dial, within 2.5 kHz in
-   CW and 5 kHz in other modes, and tunes to it. This is the same idea as the rig skin's AUTO key
+   CW and 5 kHz in other modes, and tunes to it. It goes by the strongest each part of the band
+   has been over the last three seconds, so a voice is still found between words. This is the same idea as the rig skin's AUTO key
    and is as exact as the waterfall's resolution, a few hundred hertz per bin at most.
 3. **By ear again.** Where a carrier can be heard as a tone it is then tuned to the hertz: always
    in CW, and in USB / LSB when the signal is a bare carrier (it is parked at 1 kHz of audio for
@@ -198,9 +199,13 @@ Where the dial ends up:
 
 - **CW:** the tone is on the CW pitch, so the display shows the carrier's frequency.
 - **USB / LSB, bare carrier:** the dial is on the carrier, so its tone has dropped to zero.
-- **USB / LSB, voice:** the signal's middle is put in the middle of the filter. That is close, a
-  few hundred hertz at best, and the last bit is by ear as on any radio. For the same reason, a
-  voice that is already within 500 Hz of where Zero would put it is left exactly where it is.
+- **USB / LSB, voice:** there is no carrier to measure, so the dial goes just outside the edge of
+  the signal on its carrier side: below it in USB, above it in LSB. Speech starts about 300 Hz
+  from the carrier and that side is the strongest and sharpest part of the signal. (The middle is
+  no guide: speech is much stronger at its low end, which pulls the middle several hundred hertz
+  towards the carrier.) Expect a hundred hertz or two of error and finish by ear. For the same
+  reason, a voice that is already within 400 Hz of where Zero would put it is left exactly where
+  it is, so pressing Zero on a station you have tuned does not disturb it.
 
 In sideband the filter also holds voices and music, and a held note can stand out from the
 background as far as a carrier does. So by ear a tone only counts as a carrier there when it is one
