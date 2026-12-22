@@ -220,7 +220,8 @@ def linux_updates():
         return None
     if done.returncode:
         return None
-    count = len(re.findall(r"^Inst ", done.stdout, re.M))
+    back = re.search(r"^The following packages will be DOWNGRADED:\n((?: .*\n)+)", done.stdout, re.M)     # these are left alone
+    count = len(set(re.findall(r"^Inst (\S+)", done.stdout, re.M)) - set(back.group(1).split() if back else []))
     try:
         with open(CACHE + ".new", "w") as f:
             json.dump({"stamp": stamp, "count": count}, f)

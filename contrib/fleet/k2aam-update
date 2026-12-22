@@ -24,7 +24,7 @@ record() {   # state exit
     mv -f "$DIR/state.new" "$DIR/state.json"
 }
 WORK=""
-cleanup() { rm -f "$RULE"; [ -z "$WORK" ] || rm -rf "$WORK"; }
+cleanup() { unhold 2>/dev/null; rm -f "$RULE"; [ -z "$WORK" ] || rm -rf "$WORK"; }
 trap cleanup EXIT
 trap 'record failed 143; exit 143' TERM INT
 record running null
@@ -35,14 +35,28 @@ fail() { printf '\nSTOPPED: %s\n' "$*"; record failed 1; exit 1; }
 # What the package manager itself gave as the reason: its first error is the cause, later ones follow from it.
 apt_reason() { grep -m1 -E '^(E: |dpkg: error|dpkg: unrecoverable|You might want to run|No space left)' "$DIR/log" | cut -c1-240 || true; }
 
+# Packages apt would take back to an older or other build. A Linux update never does that.
+downgrades() {
+    apt-get "${APT[@]}" -s upgrade --with-new-pkgs 2>/dev/null \
+        | awk '/^The following packages will be DOWNGRADED:/ {on=1; next} /^[^ ]/ {on=0} on {for (i=1; i<=NF; i++) print $i}'
+}
+HELD=()
+unhold() { if [ ${#HELD[@]} != 0 ]; then apt-mark unhold "${HELD[@]}" >/dev/null; HELD=(); fi; }
+
 if [ "$KIND" = linux ]; then
     trap '' TERM    # never stop the package manager half way
     printf '\n==> Looking for Linux updates\n'
     dpkg --configure -a || fail "the package system needs repair. In a terminal: sudo dpkg --configure -a"
     apt-get "${APT[@]}" update || fail "could not get the list of Linux updates. $(apt_reason)"
     printf '\n==> Installing Linux updates\n'
+    mapfile -t HELD < <(downgrades)
+    if [ ${#HELD[@]} != 0 ]; then
+        echo "    leaving alone, because they would go back to another version: ${HELD[*]}"
+        apt-mark hold "${HELD[@]}" >/dev/null || fail "could not keep ${HELD[*]} as they are"
+    fi
     apt-get "${APT[@]}" -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         upgrade --with-new-pkgs -y || fail "the Linux updates did not install. $(apt_reason)"
+    unhold
     printf '\n==> Checking the receiver\n'
     port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' /etc/openwebrx/openwebrx.conf 2>/dev/null | head -1)
     answers() {

@@ -90,7 +90,8 @@ receiver_part() {
     # OpenWebRX+ and its libraries come from their own repository and must match the fork, so a Linux
     # update leaves them alone. Updating the receiver brings newer ones when the fork needs them.
     {   cat /etc/apt/preferences 2>/dev/null || true
-        printf '\nPackage: *\nPin: origin "luarvique.github.io"\nPin-Priority: 1\n'
+        # both, or apt swaps packages of one for the same version from the other
+        printf '\nPackage: *\nPin: origin "%s"\nPin-Priority: 1\n' luarvique.github.io repo.openwebrx.de
     } > /etc/k2aam-linux.pref
     chmod 644 /etc/k2aam-linux.pref
     printf 'OWNER=%s\n' "$owner" > /etc/k2aam-update.conf
