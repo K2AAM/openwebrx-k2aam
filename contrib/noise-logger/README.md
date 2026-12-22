@@ -1,7 +1,8 @@
 # K2AAM noise logger
 
-Every 15 minutes, while nobody is connected to OpenWebRX, steps the receiver through the ham-band
-profiles (ham160m … ham10m), reads ~2 s of raw IQ from the SDR connector on each, and stores per band:
+Every 15 minutes (every hour when switched on from the [Fleet page](../fleet/README.md)), while nobody is
+listening, steps the receiver through the ham bands. For each band it takes the profile that shows most of
+it, preferring one with the ID ham160m … ham10m, reads ~2 s of raw IQ from the SDR connector on each, and stores per band:
 
 - **floor_db**: 20th percentile of the band's spectrum, dBFS/Hz. The RSPdx runs IF AGC, so this is a trend
   per band, not a calibrated level.

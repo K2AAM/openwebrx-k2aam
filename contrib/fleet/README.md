@@ -1,7 +1,7 @@
 # Fleet
 
 All receivers in one window, on the phone and the computer: how they are doing, one button that updates
-them all, graphs, logs, services and terminals.
+them all, graphs, logs, services, terminals, alerts, backups, and comparing how well they hear.
 
 <img src="../images/fleet-server.jpg" width="820" alt="One receiver in Fleet: status, radio, and graphs of the last day, with example data">
 
@@ -23,7 +23,7 @@ You need Tailscale on every receiver, and on the phone and computer you will use
 
    The first time, Tailscale may print a link for turning on HTTPS. Open it, and the script goes on.
    At the end it prints the address of the page.
-2. **Add the other receivers**, still on the control machine. The address at the end is optional; the
+2. **Add the other receivers**, on the page under **Settings**, or on the control machine. The address at the end is optional; the
    **Listen** button opens it.
 
    ```bash
@@ -65,6 +65,40 @@ If a new version of the receiver does not start, the receiver goes back to the o
 **Graphs** and **Logs** on the left do the same for all receivers together. Click a name to hide it.
 The graphs start the day you install this, and go back a week.
 
+## Alerts and repairs
+
+Under **Alerts**, press **Turn on for this device**. On an iPhone this works from the Home Screen icon, not
+in Safari. The messages go through Apple, Google or Mozilla, encrypted so that only your device can read them.
+
+You hear about it when a receiver is offline for 3 minutes, does not answer or lost its radio for 2, runs hot
+for 5 (90 °C, see **Settings**), when its disk is nearly full, a service fails, an update fails, or backups
+have not worked for a day and a half. And again when it is over.
+
+A receiver that hangs is restarted: first OpenWebRX+, and if that does not help, the SDRplay driver too. After
+two tries for one problem, or four in six hours, Fleet stops and tells you. It never starts a receiver that somebody
+stopped on purpose. Turn this off per receiver under **Settings**.
+
+Fleet cannot tell you that the control machine itself is down.
+
+## Backups
+
+Every receiver's settings, profiles, bookmarks, users and plugin list are copied to the control machine each
+night after 3, if they changed. Open a receiver, then **Backups**, to download or restore one. A restore saves the
+current settings first, and if the receiver does not start with the restored ones, they come back by themselves.
+Remove a receiver and add a new machine under the same name, and its old backups are there to restore.
+
+The control machine's own backups are on that same machine, so download one of those now and then.
+
+## Radio
+
+- **Compare** measures one frequency on all receivers at the same time. With the
+  [S-meter calibrated](../GAIN-AND-S-METER.md) it shows dBm; without, compare *Above noise*.
+- **Decodes** shows what all receivers decode, and which one hears the same transmissions stronger. It reads this
+  from MQTT, so turn on MQTT reporting in each receiver's own settings. Fleet finds the broker there, at the next backup.
+- **Noise floor** measures the ham bands every hour once you press **Start measuring**, and shows new noise as
+  a step. It uses the [noise logger](../noise-logger/README.md).
+- **Listeners** shows which profiles and modes are popular, and when. It counts; it does not record who.
+
 ## Terminals
 
 **Terminal** opens a real login on any receiver, in tabs. It asks for your own password on that machine,
@@ -91,12 +125,14 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 
 ## Who can do what
 
+- People with a Linux user name may also change the settings, and download and restore backups.
 - Tailscale tells the page who is asking. Only logins you allowed get an answer, and only connections that
   come through Tailscale do. OpenWebRX+ on the same machine is public, and cannot get in from there.
 - Everybody you allow can read the logs. Terminals are only for those with a Linux user name (`allow LOGIN
   LINUXUSER`), and only as that user. Fleet does not store passwords, and does not record what you type.
 - The page logs in to receivers as the user `k2aam-fleet`, with a key that can only read the status
-  and logs, start the two kinds of update, restart the four services above, and reboot. It cannot open a shell or change settings.
+  and logs, start the two kinds of update, restart the four services above, reboot, measure, and save or
+  restore the settings. It cannot open a shell.
 - During a receiver update its own user may use `sudo` without a password. That permission is removed
   at the end, and expires after 90 minutes if the machine loses power.
 - An update installs whatever is on the `master` branch of this repository. Whoever can push there
@@ -109,6 +145,7 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 | --- | --- |
 | The page does not open | Is Tailscale on, on the phone too? On the control machine: `systemctl status k2aam-fleet` |
 | "may not use this page" | `./fleet.sh allow LOGIN`, with the login shown in the message |
+| No alerts on the iPhone | Open Fleet from the Home Screen icon, then **Alerts**, **Send a test** |
 | **Offline**, but the receiver is up | From the control machine: `ssh user@that-receiver`. If that works, `add` it again |
 | "cannot log in to it as k2aam-fleet" when adding | If that receiver uses Tailscale SSH, or `AllowUsers` in its SSH settings, allow the user `k2aam-fleet` there |
 | **Linux update failed**, "package system needs repair" | In a terminal on that machine: `sudo dpkg --configure -a` |

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import threading
@@ -19,18 +20,26 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from backups import Backups        # noqa: E402
+from decodes import Decodes, where    # noqa: E402
 from history import History        # noqa: E402
+from push import Push              # noqa: E402
 from terminals import Terminals    # noqa: E402
+from watch import Watch            # noqa: E402
 
 CONFIG = os.environ.get("K2AAM_FLEET_CONFIG", "/etc/k2aam-fleet/config.json")
 HOME = os.environ.get("K2AAM_FLEET_HOME", "/var/lib/k2aam-fleet")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 AGENT = "/usr/local/bin/k2aam-fleet-agent"
+KIT = "/usr/local/lib/k2aam-fleet/kit/fleet/fleet.sh"
 REPO = "K2AAM/openwebrx-k2aam"
 PORT = int(os.environ.get("K2AAM_FLEET_PORT", "8099"))
 UPDATE_LIMIT = 85 * 60
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/radio.js": ("radio.js", "text/javascript; charset=utf-8"),
+    "/care.js": ("care.js", "text/javascript; charset=utf-8"),
     "/graphs.js": ("graphs.js", "text/javascript; charset=utf-8"),
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/term.js": ("term.js", "text/javascript; charset=utf-8"),
@@ -50,6 +59,39 @@ def config():
         return json.load(f)
 
 
+def change_config(change):
+    """change(conf) edits the list of receivers and people; it raises ValueError to refuse."""
+    with CHANGING:
+        conf = config()
+        change(conf)
+        with open(CONFIG + ".new", "w") as f:
+            json.dump(conf, f, indent=2)
+        os.replace(CONFIG + ".new", CONFIG)
+
+
+def settings():
+    """What can be set on the Settings page, apart from receivers and people."""
+    out = {"hot": 90, "heal": {}}
+    try:
+        with open(HOME + "/settings.json") as f:
+            out.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def change_settings(**new):
+    with CHANGING:
+        now = settings()
+        now.update(new)
+        with open(HOME + "/settings.new", "w") as f:
+            json.dump(now, f)
+        os.replace(HOME + "/settings.new", HOME + "/settings.json")
+
+
+CHANGING = threading.RLock()
+
+
 def from_root(client):
     """Is the other end of this local connection a program run by root? Tailscale is; the public web
     server on this machine is not, so it cannot pretend to be you by sending the login header itself."""
@@ -65,25 +107,51 @@ def from_root(client):
     return False
 
 
-def ask(receiver, word, timeout=25, **more):
-    """Ask one receiver's agent. Returns (answer, None) or (None, why not)."""
+def command_for(receiver, word, **more):
+    """How to run one of the agent's words on a receiver."""
     if more:
         word += " " + base64.urlsafe_b64encode(json.dumps(more).encode()).decode()
     if receiver["host"] == "local":
-        command = [AGENT, *word.split()]
-    else:
-        command = ["ssh", "-i", HOME + "/.ssh/id_ed25519", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+        return [AGENT, *word.split()]
+    return ["ssh", "-i", HOME + "/.ssh/id_ed25519", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                    "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + HOME + "/.ssh/known_hosts",
                    "k2aam-fleet@" + receiver["host"], AGENT + " " + word]
+
+
+def ask(receiver, word, timeout=25, stdin=None, **more):
+    """Ask one receiver's agent. Returns (answer, None) or (None, why not)."""
+    command = command_for(receiver, word, **more)
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        done = subprocess.run(command, capture_output=True, timeout=timeout,
+                              **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}))
         if done.returncode == 0:
             return json.loads(done.stdout), None
-        return None, (done.stderr.strip().splitlines() or ["no answer"])[-1][:200]
+        return None, (done.stderr.decode(errors="replace").strip().splitlines() or ["no answer"])[-1][:200]
     except subprocess.TimeoutExpired:
         return None, "no answer"
     except (OSError, ValueError) as e:
         return None, str(e)[:200]
+
+
+def fetch_backup(receiver):
+    done = subprocess.run(command_for(receiver, "backup"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        why = (done.stderr.decode(errors="replace").strip().splitlines() or ["no answer"])[-1]
+        raise RuntimeError("update this receiver once, then it can be backed up" if "unknown request" in why else why)
+    return done.stdout
+
+
+def repair(name, service):
+    """For the watcher: restart something. Returns an error or None."""
+    receiver = find(name)
+    if receiver is None:
+        return "it was removed"
+    answer, error = ask(receiver, "service", 100, unit=service)
+    return error or (None if answer["ok"] else answer["error"] or "it did not restart")
+
+
+def tell(name, text, tag):
+    PUSH.send(name, text, [a.lower() for a in config()["allow"]], tag=tag)
 
 
 class Fleet:
@@ -117,6 +185,9 @@ class Fleet:
             if busy is None:
                 busy = ((self.seen.get(receiver["name"]) or {}).get("data") or {}).get("load", data["load"])
             data["load"] = round(busy)
+        job = self.job
+        WATCH.see(receiver["name"], data, bool(data and data["update"]["state"] == "running") or bool(
+            job and job["running"] and any(i["name"] == receiver["name"] and i["state"] == "updating" for i in job["items"])))
         with self.lock:
             old = self.seen.get(receiver["name"], {})
             changed = (old.get("data") is None) != (data is None) or not old
@@ -162,6 +233,27 @@ class Fleet:
             return [c["commit"]["message"].splitlines()[0] for c in reversed(commits) if len(c["parents"]) < 2][:12]
         except Exception:
             return []
+
+    def chores(self):
+        """Backups that are due, and listening to the brokers the receivers report to."""
+        receivers = config()["receivers"]
+        for receiver in receivers:
+            name = receiver["name"]
+            if (self.seen.get(name) or {}).get("data") and BACKUPS.due(name) and not (self.job and self.job["running"]):
+                error = BACKUPS.make(receiver)
+                if error and BACKUPS.complain(name):
+                    HISTORY.note(name, "bad", "The nightly backup does not work: " + error)
+                    tell(name, "The nightly backup does not work: " + error, name + " backup")
+        DECODES.follow({r["name"]: broker for r in receivers for broker in [where(BACKUPS.known_settings(r["name"]), r["host"])] if broker})
+
+    def chores_forever(self):
+        time.sleep(float(os.environ.get("K2AAM_FLEET_FIRST", "20")))
+        while True:
+            try:
+                self.chores()
+            except Exception as e:
+                print("chores:", e, file=sys.stderr, flush=True)
+            time.sleep(60)
 
     def poll_forever(self):
         while True:
@@ -215,6 +307,13 @@ class Fleet:
         finally:
             job["running"] = False
             self.save_job()
+            what = "Linux update" if job.get("kind") == "linux" else "update"
+            for item in job["items"]:
+                if item["state"] == "failed":
+                    HISTORY.note(item["name"], "bad", "The %s failed: %s" % (what, item["text"]))
+                    tell(item["name"], "The %s failed: %s" % (what, item["text"]), item["name"] + " update")
+                elif item["state"] == "done":
+                    HISTORY.note(item["name"], "good", "Installed Linux updates" if what[0] == "L" else "Updated the receiver")
             self.latest["at"] = 0
             self.wake.set()
 
@@ -274,7 +373,8 @@ class Fleet:
                             "behind": bool(one and one["data"] and self.latest["commit"] and have != self.latest["commit"]),
                             "changes": self.changes.get(have, [])})
             return {"now": time.time(), "receivers": out, "job": self.job, "latest": self.latest,
-                    "terminal": bool(linux_user(who, {})), "terminals": TERMINALS.mine(who)}
+                    "terminal": bool(linux_user(who, {})), "terminals": TERMINALS.mine(who),
+                    "trouble": WATCH.now()}
 
 
 def linux_user(who, receiver):
@@ -296,12 +396,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send(self, code, body, kind="application/json"):
+    def send(self, code, body, kind="application/json", more=()):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        for head in more:
+            self.send_header(*head)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
@@ -349,11 +451,195 @@ class Handler(BaseHTTPRequestHandler):
             hours = {"1": 1, "24": 24, "168": 168}.get(query.get("hours", ["24"])[0], 24)
             known = [r["name"] for r in config()["receivers"]]
             return self.send(200, HISTORY.read([n for n in known if n in query.get("name", known)], hours))
+        if path == "/api/care":
+            conf = config()
+            return self.send(200, {
+                "events": HISTORY.events(), "key": PUSH.public(), "devices": PUSH.mine(who), "settings": settings(), "me": who,
+                "admin": bool(linux_user(who, {})), "allow": [{"login": a, "user": conf.get("users", {}).get(a, "")} for a in conf["allow"]],
+                "receivers": conf["receivers"], "mqtt": DECODES.about(),
+                "backups": {r["name"]: {**{k: BACKUPS.about(r["name"])[k] for k in ("ok", "error")}, "files": BACKUPS.files(r["name"])}
+                            for r in conf["receivers"]}})
+        if path.startswith("/api/backup/"):
+            part = path.split("/")
+            if len(part) == 5 and find(part[3]) and self.admin(who):
+                try:
+                    data = BACKUPS.read(part[3], part[4])
+                except (OSError, ValueError):
+                    return self.send(404, {"error": "There is no such backup."})
+                print("%s: downloaded backup %s of %s" % (who, part[4], part[3]), flush=True)
+                return self.send(200, data, "application/gzip", [("Content-Disposition", 'attachment; filename="%s-%s"' % (part[3], part[4]))])
+            return
+        if path in ("/api/noise", "/api/listening", "/api/spots", "/api/spottable"):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            receivers = [r for r in config()["receivers"] if r["name"] in query.get("name", [r["name"]])]
+            names = [r["name"] for r in receivers]
+            try:
+                hours = max(1, min(24 * 31, int(query.get("hours", ["24"])[0])))
+                after = int(query.get("after", ["0"])[0])
+            except ValueError:
+                return self.send(400, {"error": "bad request"})
+            if path == "/api/listening":
+                return self.send(200, HISTORY.listening(names, hours))
+            if path == "/api/spots":
+                return self.send(200, {"spots": HISTORY.spots(names, after, query.get("text", [""])[0][:60]), "mqtt": DECODES.about()})
+            if path == "/api/spottable":
+                return self.send(200, HISTORY.spot_table(names, min(hours, 168)))
+            with ThreadPoolExecutor(8) as pool:
+                found = list(pool.map(lambda r: ask(r, "noise", hours=hours), receivers))
+            return self.send(200, {"hours": hours, "now": time.time(),
+                                   "names": {n: a or {"error": e} for n, (a, e) in zip(names, found)}})
         if path.startswith("/api/term/"):
             terminal = TERMINALS.get(who, path[10:])
             if terminal:
                 return self.stream(terminal)
         self.send(404, {"error": "not found"})
+
+    def admin(self, who):
+        """People with terminals may change settings and touch backups; the others only look and press the update buttons."""
+        if linux_user(who, {}) or who == "terminal":
+            return True
+        self.send(403, {"error": "Only people with terminals may do this."})
+        return False
+
+    def manage(self, who, body):
+        """The Settings page. Returns an error or None."""
+        what = self.path[12:]
+        login, name = str(body.get("login", "")).strip().lower(), str(body.get("name", ""))
+        def change(conf):
+            one = next((r for r in conf["receivers"] if r["name"] == name), None)
+            if what in ("receiver", "remove", "move") and one is None:
+                raise ValueError("There is no receiver called %s." % name)
+            if what == "receiver":
+                url = str(body.get("url", "")).strip()
+                if url and not re.fullmatch(r"https?://[^\s\"'<>]{3,200}", url):
+                    raise ValueError("The address must start with http:// or https://")
+                one["url"] = url
+            elif what == "remove":
+                if one["host"] == "local":
+                    raise ValueError("This is the control machine. On it, run: fleet.sh uninstall")
+                conf["receivers"].remove(one)
+            elif what == "move":
+                at = conf["receivers"].index(one)
+                conf["receivers"].insert(max(0, at - 1), conf["receivers"].pop(at))
+            elif what == "allow":
+                user = str(body.get("user", "")).strip()
+                if not re.fullmatch(r"[^\s@\"'<>]{1,64}@[a-z0-9.-]{2,80}", login):
+                    raise ValueError("Give the login they use for Tailscale, like name@example.com")
+                if user and (user == "root" or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user)):
+                    raise ValueError("That is not a normal Linux user name.")
+                if conf.get("users", {}).get(login) == "*":
+                    raise ValueError("That is the owner. Nothing to change.")
+                if login not in [a.lower() for a in conf["allow"]]:
+                    conf["allow"].append(login)
+                users = conf.setdefault("users", {})
+                users.pop(login, None)
+                if user:
+                    users[login] = user
+            elif what == "deny":
+                if login == who or conf.get("users", {}).get(login) == "*":
+                    raise ValueError("You cannot remove yourself or the owner.")
+                conf["allow"] = [a for a in conf["allow"] if a.lower() != login]
+                conf.get("users", {}).pop(login, None)
+        try:
+            if what == "hot":
+                degrees = int(body["hot"])
+                if not 60 <= degrees <= 105:
+                    raise ValueError("Choose between 60 and 105 °C.")
+                change_settings(hot=degrees)
+            elif what == "heal" and find(name):
+                change_settings(heal={**settings()["heal"], name: bool(body.get("on"))})
+            elif what in ("receiver", "remove", "move", "allow", "deny"):
+                change_config(change)
+                if what == "remove":
+                    WATCH.forget(name)
+            else:
+                return "bad request"
+        except (ValueError, KeyError, TypeError) as e:
+            return str(e)
+        return None
+
+    def adding(self, who, body):
+        """Adding a receiver is fleet.sh add, in a terminal: its password questions are answered there, not here."""
+        name, target, url = (str(body.get(k, "")).strip() for k in ("name", "target", "url"))
+        here = next((r for r in config()["receivers"] if r["host"] == "local"), None)
+        user = linux_user(who, here) if here else ""
+        problem = ("You have no terminal on the control machine." if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user)
+                   else "Use only letters, digits, dots and dashes in the name." if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,30}", name)
+                   else "Give the receiver as user@address, with its normal user." if not re.fullmatch(r"(?!root@)[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9][A-Za-z0-9.:-]{0,100}", target)
+                   else "The address must start with http:// or https://" if url and not re.fullmatch(r"https?://[^\s\"'<>]{3,200}", url)
+                   else "The control machine is already on the page." if here["name"] == name else "")
+        if problem:
+            return self.send(409, {"error": problem})
+        run = " ".join(map(shlex.quote, ["bash", KIT, "add", name, target] + ([url] if url else [])))
+        try:
+            one = TERMINALS.open(who, "Adding " + name, user, "local", (body.get("cols", 80), body.get("rows", 24)), run)
+        except (ValueError, OSError) as e:
+            return self.send(409, {"error": str(e)})
+        print("%s: adding %s as %s" % (who, name, target), flush=True)
+        self.send(200, {"id": one.id, "name": one.name, "user": one.user})
+
+    def care(self, who, body, names):
+        """Alerts, backups and measurements. Returns True when it was one of these."""
+        what, receiver = self.path[5:], find(names[0]) if len(names) == 1 else None
+        if what.startswith("manage/"):
+            if self.admin(who):
+                error = self.manage(who, body)
+                print("%s: %s %s%s" % (who, what, body.get("name") or body.get("login") or "", " (%s)" % error if error else ""), flush=True)
+                self.send(409 if error else 200, {"error": error} if error else {"ok": True})
+        elif what == "add":
+            if self.admin(who):
+                self.adding(who, body)
+        elif what == "push/on":
+            try:
+                self.send(200, {"id": PUSH.add(who, body["subscription"], body.get("device", ""))})
+            except (KeyError, TypeError, ValueError) as e:
+                self.send(409, {"error": str(e) or "This browser's answer was not understood."})
+        elif what == "push/off":
+            PUSH.remove(who, str(body.get("id")))
+            self.send(200, {"ok": True})
+        elif what == "push/test":
+            error = PUSH.send("Fleet", "Alerts work on this device.", [who], str(body.get("id")))
+            self.send(409 if error else 200, {"error": error} if error else {"ok": True})
+        elif what in ("backup", "restore", "measuring") and receiver is None:
+            self.send(409, {"error": "No such receiver."})
+        elif what == "backup":
+            error = BACKUPS.make(receiver)
+            self.send(409 if error else 200, {"error": "The backup did not work: " + error} if error else {"ok": True})
+        elif what == "restore":
+            if self.admin(who):
+                self.restore(who, receiver, str(body.get("file")))
+        elif what == "measuring":
+            answer, error = ask(receiver, "noise-on" if body.get("on") else "noise-off", 200)
+            error = error or (None if answer["ok"] else answer["error"] or "It did not work.")
+            self.send(409 if error else 200, {"error": error} if error else {"ok": True})
+        elif what == "measure":
+            wanted = [r for r in config()["receivers"] if r["name"] in names]
+            at = body.get("at")
+            if not isinstance(at, int) or not 1000 <= at <= 2000000000 or not wanted:
+                self.send(400, {"error": "Give a frequency in kHz."})
+            else:
+                with ThreadPoolExecutor(8) as pool:
+                    found = list(pool.map(lambda r: ask(r, "measure", 80, at=at), wanted))
+                self.send(200, {"at": at, "names": {r["name"]: a or {"error": e} for r, (a, e) in zip(wanted, found)}})
+        else:
+            return False
+        return True
+
+    def restore(self, who, receiver, file):
+        name = receiver["name"]
+        if FLEET.job and FLEET.job["running"]:
+            return self.send(409, {"error": "Wait until the update is finished."})
+        try:
+            data = BACKUPS.read(name, file)
+        except (OSError, ValueError):
+            return self.send(404, {"error": "There is no such backup."})
+        BACKUPS.make(receiver)      # what is there now is worth keeping too
+        WATCH.expect(name, 300)
+        answer, error = ask(receiver, "restore", 280, stdin=data)
+        error = error or (None if answer["ok"] else answer["error"] or "It did not work.")
+        HISTORY.note(name, "bad" if error else "fix", "%s restored the settings of %s%s" % (who, file[:10], ": " + error if error else ""))
+        FLEET.wake.set()
+        self.send(409 if error else 200, {"error": error[0].upper() + error[1:]} if error else {"ok": True})
 
     def stream(self, terminal):
         """What the terminal says, a line of JSON at a time, for as long as the page listens."""
@@ -442,6 +728,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.terminal(who, body)
         if self.path == "/api/journal":
             return self.journal(body)
+        if self.care(who, body, names):
+            return
         if self.path == "/api/update":
             error = FLEET.start_update(names, who)
         elif self.path == "/api/linux":
@@ -451,6 +739,7 @@ class Handler(BaseHTTPRequestHandler):
             if receiver is None:
                 error = "No such receiver."
             else:
+                WATCH.expect(receiver["name"], 150)
                 answer, error = ask(receiver, "service", 90, unit=str(body.get("unit")))
                 error = error or (None if answer["ok"] else answer["error"] or "It did not restart.")
                 names = names + [str(body.get("unit"))]
@@ -461,10 +750,12 @@ class Handler(BaseHTTPRequestHandler):
             elif FLEET.job and FLEET.job["running"]:
                 error = "Wait until the update is finished."
             else:
+                WATCH.expect(receiver["name"], 150)
                 answer, error = ask(receiver, self.path[5:], 90)
                 if self.path == "/api/reboot" and (error or answer["ok"]):
                     # the connection may break before the answer arrives; the page shows whether it comes back
                     FLEET.rebooted[receiver["name"]], error = time.time(), None
+                    WATCH.expect(receiver["name"], 420)
                 else:
                     error = error or (None if answer["ok"] else answer["error"] or "It did not restart.")
                 FLEET.wake.set()
@@ -484,7 +775,12 @@ if __name__ == "__main__":
     os.replace(HOME + "/token.new", HOME + "/token")
     HISTORY = History(HOME + "/history.db")
     TERMINALS = Terminals(HOME + "/.ssh/known_hosts")
+    PUSH = Push(HOME)
+    BACKUPS = Backups(HOME, fetch_backup)
+    DECODES = Decodes(HISTORY)
+    WATCH = Watch(HOME, HISTORY, tell, repair, settings)
     FLEET = Fleet()
+    threading.Thread(target=FLEET.chores_forever, daemon=True).start()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
     if FLEET.job and FLEET.job["running"]:
         threading.Thread(target=FLEET.run_job, daemon=True).start()

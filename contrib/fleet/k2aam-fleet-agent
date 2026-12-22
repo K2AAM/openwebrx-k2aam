@@ -1,15 +1,18 @@
 #!/usr/bin/python3 -I
 """Answers the K2AAM Fleet page on one receiver. It knows these words and nothing else:
-status, details, log, journal, update, linux, restart, reboot, service. The Fleet page's SSH key can only run this program."""
+status, details, log, journal, update, linux, restart, reboot, service, noise, noise-on, noise-off,
+measure, backup, restore. The Fleet page's SSH key can only run this program."""
 import base64
 import json
 import os
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
+import time
 import urllib.request
 
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -64,6 +67,12 @@ def network():
 def port():
     conf = re.search(r"^\s*port\s*=\s*(\d+)", text("/etc/openwebrx/openwebrx.conf"), re.M)
     return conf.group(1) if conf else "8073"
+
+
+def failed_services():
+    done = subprocess.run([SYSTEMCTL, "list-units", "--failed", "--no-legend", "--plain", "--full"], capture_output=True, text=True)
+    names = [line.split()[0].removesuffix(".service") for line in done.stdout.splitlines() if line.strip()]
+    return [name for name in names if SERVICES.get(name)]
 
 
 def usb_radios():
@@ -249,7 +258,11 @@ def wants_reboot():
 def status():
     where = port()
     installed = text("/var/lib/k2aam-setup/installed").split()
-    listeners = None
+    listeners, page = None, {}
+    try:
+        page = json.loads(web(where, "/status.json"))
+    except (TypeError, ValueError):
+        pass
     try:
         listeners = json.loads(web(where, "/metrics.json"))["openwebrx"]["users"]
     except (TypeError, KeyError, ValueError):
@@ -264,8 +277,12 @@ def status():
         "sdrplay": active("sdrplay"),
         "cpu": cpu(),
         "net": network(),
-        "web": web(where, "/status.json") is not None,
-        "listeners": listeners,
+        "web": bool(page),
+        "radios": sum(1 for u in usb_radios() if u["sdrplay"]),
+        "broken": page.get("failed", []),
+        "sdrs": [{k: s.get(k) for k in ("name", "active_profile", "listeners", "modes")} for s in page.get("sdrs", [])],
+        "failed": failed_services(),
+        "listeners": page.get("listeners", listeners),
         "uptime": int(float(text("/proc/uptime", "0").split()[0])),
         "load": round(100 * os.getloadavg()[0] / (os.cpu_count() or 1)),
         "temp": temperature(),
@@ -275,6 +292,44 @@ def status():
         "linux": linux_updates(),
         "update": update_state(),
     }
+
+
+def noise(ask):
+    """The noise logger's measurements: band -> [[time, floor, hum], ...], averaged over steps."""
+    hours = max(1, min(24 * 31, int(ask.get("hours") or 168)))
+    out = {"on": active("k2aam-noise-logger") == "active", "bands": {}, "last": None}
+    path = "/var/lib/k2aam-noise/noise.db"
+    if not os.path.exists(path):
+        return out
+    step = max(900, hours * 3600 // 240)
+    query = ("SELECT band, ts / ? * ?, AVG(floor_db), AVG(hum_db), MIN(rowid) FROM band WHERE ts >= ? AND floor_db IS NOT NULL "
+             "GROUP BY 1, 2 ORDER BY 2, 5")
+    for mode in ("mode=ro", "immutable=1"):
+        try:
+            db = sqlite3.connect("file:%s?%s" % (path, mode), uri=True, timeout=3)
+            rows = db.execute(query, (step, step, int(time.time()) - hours * 3600)).fetchall()
+            out["last"] = (db.execute("SELECT MAX(ts) FROM sweep WHERE status = 'ok'").fetchone() or [None])[0]
+            db.close()
+            break
+        except sqlite3.Error:
+            rows = []
+    for band, t, floor, hum, _ in rows:
+        out["bands"].setdefault(band, []).append([t, round(floor, 1), None if hum is None else round(hum, 1)])
+    return out
+
+
+def measure(ask):
+    done = subprocess.run(["/usr/local/bin/k2aam-measure", "--at", str(int(ask["at"]))], capture_output=True, text=True, timeout=70)
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        return {"error": (done.stderr.strip().splitlines() or ["it did not work"])[-1][:200]}
+
+
+def helper(*args):
+    """One of our own programs that needs root. Its output goes straight through."""
+    done = subprocess.run(["/usr/bin/sudo", "-n", *args], capture_output=True, text=True, stdin=sys.stdin)
+    return {"ok": done.returncode == 0, "error": (done.stderr.strip().splitlines() or [""])[-1][-300:]}
 
 
 def privileged(*args):
@@ -291,6 +346,8 @@ def main():
     ask = {}
     if len(words) > 1:
         ask = json.loads(base64.urlsafe_b64decode(words[1]))
+    if word == "backup":
+        os.execv("/usr/bin/sudo", ["sudo", "-n", "/usr/local/sbin/k2aam-backup", "make"])
     if word == "status":
         answer = status()
     elif word == "log":
@@ -309,6 +366,17 @@ def main():
             answer = privileged("restart", name + ".service")
             if answer["ok"] and name == "sdrplay":      # the receiver loses the radio otherwise
                 answer = privileged("restart", "openwebrx.service")
+    elif word == "noise":
+        answer = noise(ask)
+    elif word == "measure":
+        answer = measure(ask)
+    elif word in ("noise-on", "noise-off"):
+        answer = helper("/usr/local/sbin/k2aam-update", word)
+    elif word == "restore":
+        if update_state()["state"] == "running":
+            answer = {"ok": False, "error": "An update is running. Wait until it is finished."}
+        else:
+            answer = helper("/usr/local/sbin/k2aam-backup", "restore")
     elif word == "update":
         answer = privileged("start", "--no-block", "k2aam-update.service")
     elif word == "linux":

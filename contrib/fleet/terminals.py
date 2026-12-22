@@ -17,7 +17,7 @@ MOST = 6             # per person
 
 
 class Terminal:
-    def __init__(self, who, name, user, host, known_hosts, size):
+    def __init__(self, who, name, user, host, known_hosts, size, run=None):
         self.id, self.who, self.name, self.user = secrets.token_hex(12), who, name, user
         self.data, self.start, self.done = b"", 0, False
         self.news = threading.Condition()
@@ -27,8 +27,10 @@ class Terminal:
         command = ["setsid", "--ctty", "--wait", "ssh", "-F", "/dev/null", "-tt", "-e", "none",
                    "-o", "UserKnownHostsFile=" + known_hosts, "-o", "StrictHostKeyChecking=yes",
                    "-o", "PubkeyAuthentication=no", "-o", "IdentityAgent=none", "-o", "GSSAPIAuthentication=no",
-                   "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20", "-l", user, "--",
+                   "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20", "-l", user,
                    "127.0.0.1" if host == "local" else host]
+        if run:
+            command.append(run)
         env = {"PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "C.UTF-8", "HOME": "/nonexistent"}
         self.process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=env, cwd="/", close_fds=True)
         os.close(slave)
@@ -100,11 +102,11 @@ class Terminals:
         self.known_hosts, self.all, self.lock = known_hosts, {}, threading.Lock()
         threading.Thread(target=self.tidy, daemon=True).start()
 
-    def open(self, who, name, user, host, size):
+    def open(self, who, name, user, host, size, run=None):
         with self.lock:
             if sum(1 for t in self.all.values() if t.who == who and not t.done) >= MOST:
                 raise ValueError("You have %d terminals open. Close one first." % MOST)
-            terminal = Terminal(who, name, user, host, self.known_hosts, size)
+            terminal = Terminal(who, name, user, host, self.known_hosts, size, run)
             self.all[terminal.id] = terminal
         return terminal
 

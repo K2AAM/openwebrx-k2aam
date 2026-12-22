@@ -1,0 +1,155 @@
+#!/usr/bin/python3 -I
+"""Installed as /usr/local/sbin/k2aam-backup, run as root for the Fleet page.
+
+  k2aam-backup make      writes an archive of OpenWebRX+'s settings to standard output
+  k2aam-backup restore   reads one from standard input and puts it back; the settings that were there are
+                         saved first, and return by themselves if the receiver does not start with the new ones
+"""
+import grp
+import io
+import json
+import os
+import pwd
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+
+FOLDERS = ("var/lib/openwebrx", "etc/openwebrx")
+BIG = 20 << 20          # single files above this are not settings
+LIMIT = 200 << 20
+BEFORE = "/var/lib/k2aam-update/before-restore.tgz"
+
+
+def make(out):
+    with tarfile.open(fileobj=out, mode="w:gz", compresslevel=6) as tar:
+        for folder in FOLDERS:
+            for path, folders, files in os.walk("/" + folder):
+                folders.sort()
+                tar.add(path, path[1:], recursive=False)
+                for name in sorted(files):
+                    full = os.path.join(path, name)
+                    if os.path.isfile(full) and os.path.getsize(full) <= BIG:
+                        info = tar.gettarinfo(os.path.realpath(full), full[1:])     # a link is saved as what it leads to
+                        with open(full, "rb") as f:
+                            tar.addfile(info, f)
+
+
+def checked(data):
+    """The members, if they are only plain files in the two folders."""
+    tar = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+    members, size = tar.getmembers(), 0
+    for m in members:
+        path = os.path.normpath(m.name)
+        if path != m.name or m.name.startswith("/") or not any(path == f or path.startswith(f + "/") for f in FOLDERS):
+            sys.exit("this archive holds something outside the settings folders: " + m.name[:100])
+        if not (m.isfile() or m.isdir()):
+            sys.exit("this archive holds something that is not a plain file: " + m.name[:100])
+        size += m.size
+    if size > LIMIT:
+        sys.exit("this archive is too big")
+    settings = next((m for m in members if m.name == "var/lib/openwebrx/settings.json"), None)
+    if settings is None:
+        sys.exit("this archive has no settings.json")
+    json.load(tar.extractfile(settings))
+    return tar, members
+
+
+def put(data):
+    tar, members = checked(data)
+    there = os.path.isdir("/var/lib/openwebrx")
+    owner = os.stat("/var/lib/openwebrx") if there else pwd.getpwnam("openwebrx")
+    uid, gid = (owner.st_uid, owner.st_gid) if there else (owner.pw_uid, owner.pw_gid)
+    for m in members:
+        target = "/" + m.name
+        mine = (uid, gid) if m.name.startswith(FOLDERS[0]) else (0, 0)
+        if os.path.islink(target) and not os.path.isdir(target):
+            os.unlink(target)
+        if m.isdir():
+            os.makedirs(target, exist_ok=True)
+        else:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            fresh = target + ".k2aam-new"
+            with open(fresh, "wb") as f:
+                shutil.copyfileobj(tar.extractfile(m), f)
+            os.chmod(fresh, m.mode & 0o777)
+            os.replace(fresh, target)
+        if m.name.startswith(FOLDERS[1]):       # keep the package's group where it exists
+            try:
+                mine = (0, grp.getgrnam(m.gname).gr_gid)
+            except KeyError:
+                pass
+        os.chown(target, *mine)
+
+
+def answers():
+    try:
+        with open("/etc/openwebrx/openwebrx.conf") as f:
+            found = re.search(r"^\s*port\s*=\s*(\d+)", f.read(), re.M)
+    except OSError:
+        found = None
+    port = found.group(1) if found else "8073"
+    for _ in range(45):
+        for scheme in ("http", "https"):
+            try:
+                context = ssl._create_unverified_context() if scheme == "https" else None
+                with urllib.request.urlopen("%s://127.0.0.1:%s/status.json" % (scheme, port), timeout=5, context=context) as r:
+                    json.load(r)
+                return True
+            except Exception:
+                pass
+        time.sleep(2)
+    return False
+
+
+def service(word):
+    subprocess.run(["/usr/bin/systemctl", word, "openwebrx.service"], check=False)
+
+
+def restore():
+    data = sys.stdin.buffer.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        sys.exit("this archive is too big")
+    try:
+        checked(data)
+    except (tarfile.TarError, ValueError, EOFError, OSError) as e:
+        sys.exit("this is not a good backup: %s" % e)
+    before = io.BytesIO()
+    make(before)
+    os.makedirs(os.path.dirname(BEFORE), exist_ok=True)
+    with open(os.open(BEFORE + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(before.getvalue())
+    os.replace(BEFORE + ".new", BEFORE)
+    service("stop")
+    failure = None
+    try:
+        put(data)
+    except Exception as e:
+        failure = "could not put the files back: %s" % e
+    service("start")
+    if failure is None and answers():
+        print(json.dumps({"ok": True}))
+        return
+    service("stop")
+    try:
+        put(before.getvalue())
+    finally:
+        service("start")
+    sys.exit((failure or "the receiver did not start with these settings") + ", so the ones from before are in use again")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["make"]:
+        with tempfile.TemporaryFile() as whole:     # all or nothing: half an archive must not look like one
+            make(whole)
+            whole.seek(0)
+            shutil.copyfileobj(whole, sys.stdout.buffer)
+    elif sys.argv[1:] == ["restore"]:
+        restore()
+    else:
+        sys.exit("k2aam-backup make or restore")
