@@ -17,6 +17,8 @@ the SDR device or profile settings; a browser's own calibration takes precedence
 A calibration holds for one gain setting. With AGC on, the reading moves with the gain and S-units
 mean nothing. Profiles with a different gain need their own number.
 
+Step by step, with the gain settings: [Gain and S-meter](../../../../contrib/GAIN-AND-S-METER.md).
+
 S9 is -73 dBm up to 30 MHz and -93 dBm above; one S-unit is 6 dB.
 
 ## Waterfall menu

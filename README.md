@@ -66,6 +66,7 @@ A backup holds password hashes and the magic key, so keep it private. Copying to
 | --- | --- |
 | **Rename the antenna buttons** | Settings → SDR devices and profiles → the RSPdx → *Antenna button labels*, for example `Loop, Longwire, Dummy load` |
 | **Change the frequency step a profile starts with** | Settings → the profile → *Tuning step* |
+| **Set the gain, or make the S-meter read right** | Follow [Gain and S-meter](contrib/GAIN-AND-S-METER.md) |
 | **Go back to the original look** | More controls → *Use stock controls*, or choose another *Interface* in the receiver settings |
 | **See new features after an update** | Reload with Ctrl+Shift+R |
 
@@ -116,7 +117,8 @@ A backup holds password hashes and the magic key, so keep it private. Copying to
 | [Setup](contrib/SETUP.md) | Every option of the install script, backups, copying a station |
 | [Plugins](contrib/PLUGINS.md) | What each plugin does and how to turn it off |
 | [Noise reduction](htdocs/plugins/receiver/k2aam_nr/README.md) | NR, Zero and the noise blanker in detail |
-| [Meter and waterfall](htdocs/plugins/receiver/k2aam_scope/README.md) | S-meter calibration, averaging, peak hold |
+| [Gain and S-meter](contrib/GAIN-AND-S-METER.md) | Setting the RSPdx gain and calibrating S-units, step by step |
+| [Meter and waterfall](htdocs/plugins/receiver/k2aam_scope/README.md) | Averaging, peak hold, signal details |
 | [Antenna switcher](contrib/antenna/README.md) | Naming ports, and limiting who may switch |
 | [ALE](contrib/ale/README.md) | The ALE decoder and scanner |
 | [Moving a remote receiver](contrib/MIGRATE.md) | Replacing stock OpenWebRX+ without losing access |
