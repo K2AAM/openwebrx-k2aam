@@ -4,7 +4,8 @@
 #   fleet.sh install                    set this machine up as the control machine (once)
 #   fleet.sh add NAME USER@HOST [URL]   add another receiver; asks for its password once
 #   fleet.sh remove NAME                take a receiver off the page
-#   fleet.sh allow LOGIN                let another Tailscale login use the page
+#   fleet.sh allow LOGIN [LINUXUSER]    let another Tailscale login use the page. With LINUXUSER they
+#                                       also get terminals, as that user and with its password
 #   fleet.sh deny LOGIN                 take that back
 #   fleet.sh list                       what is set up
 #
@@ -48,11 +49,19 @@ elif action == "remove":
     if not any(r["name"] == args[0] for r in conf["receivers"]): sys.exit("no receiver called " + args[0])
     conf["receivers"] = [r for r in conf["receivers"] if r["name"] != args[0]]
 elif action == "allow":
-    if args[0].lower() not in conf["allow"]: conf["allow"].append(args[0].lower())
+    login, user = args[0].lower(), args[1] if len(args) > 1 else ""
+    if login not in conf["allow"]: conf["allow"].append(login)
+    if user: conf.setdefault("users", {})[login] = user
 elif action == "deny":
     conf["allow"] = [a for a in conf["allow"] if a != args[0].lower()]
+    conf.get("users", {}).pop(args[0].lower(), None)
+elif action == "owner":     # set up before there were terminals: the first login is who installed it
+    if "users" not in conf: conf["users"] = {conf["allow"][0]: "*"} if conf["allow"] else {}
 elif action == "list":
-    print("    Who may use it: " + (", ".join(conf["allow"]) or "nobody yet"))
+    users = {**conf.get("users", {})}
+    for a in conf["allow"] or ["nobody yet"]:
+        print("    %-32s %s" % (a, {"": "", "*": "with terminals"}.get(users.get(a, ""), "with terminals as " + users.get(a, ""))))
+    print()
     for r in conf["receivers"]: print("    %-16s %-22s %s" % (r["name"], "this machine" if r["host"] == "local" else r["host"], r["url"]))
     sys.exit()
 with open(path + ".new", "w") as f: json.dump(conf, f, indent=2)
@@ -81,14 +90,15 @@ receiver_part() {
     # OpenWebRX+ and its libraries come from their own repository and must match the fork, so a Linux
     # update leaves them alone. Updating the receiver brings newer ones when the fork needs them.
     {   cat /etc/apt/preferences 2>/dev/null || true
-        printf '\nPackage: *\nPin: origin "luarvique.github.io"\nPin-Priority: 1\n'
+        # both, or apt swaps packages of one for the same version from the other
+        printf '\nPackage: *\nPin: origin "%s"\nPin-Priority: 1\n' luarvique.github.io repo.openwebrx.de
     } > /etc/k2aam-linux.pref
     chmod 644 /etc/k2aam-linux.pref
     printf 'OWNER=%s\n' "$owner" > /etc/k2aam-update.conf
     chmod 644 /etc/k2aam-update.conf
     rule=$(mktemp)
     {   echo "# The K2AAM Fleet page may start updates and restart the receiver or the machine. Nothing else."
-        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl reboot"
+        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl restart sdrplay.service, /usr/bin/systemctl restart cloudflared.service, /usr/bin/systemctl restart k2aam-noise-logger.service, /usr/bin/systemctl reboot"
     } > "$rule"
     visudo -cqf "$rule" || { rm -f "$rule"; stop "sudo did not accept the rule for the Fleet page"; }
     install -m 440 "$rule" /etc/sudoers.d/k2aam-fleet
@@ -98,15 +108,24 @@ receiver_part() {
         chown k2aam-fleet:k2aam-fleet "$FLEET_HOME/.ssh/authorized_keys"
         chmod 600 "$FLEET_HOME/.ssh/authorized_keys"
     fi
+    # reading the logs
+    if getent group systemd-journal >/dev/null; then usermod -aG systemd-journal k2aam-fleet; fi
     systemctl daemon-reload
     systemctl enable --now k2aam-linux-check.timer >/dev/null 2>&1 || true
     systemctl start --no-block k2aam-linux-check.service >/dev/null 2>&1 || true
 }
 
 app_part() {
-    install -d "$APP/web" /etc/k2aam-fleet
-    install -m 644 "$HERE/fleet.py" "$HERE/cli.py" "$APP/"
-    install -m 644 "$HERE"/web/* "$APP/web/"
+    install -d "$APP/web/vendor" /etc/k2aam-fleet
+    install -m 644 "$HERE"/*.py "$APP/"
+    install -m 644 "$HERE"/web/*.* "$APP/web/"
+    install -m 644 "$HERE"/web/vendor/* "$APP/web/vendor/"
+    # terminals on this machine itself: its own host keys, taken from the disk
+    local key
+    for key in /etc/ssh/ssh_host_*_key.pub; do
+        if [ -f "$key" ]; then echo "127.0.0.1 $(cut -d' ' -f1,2 "$key")"; fi
+    done | bash "$HERE/fleet.sh" _known 127.0.0.1
+    if [ -f "$CONF" ]; then config owner; fi
     install -m 644 "$HERE/k2aam-fleet.service" /etc/systemd/system/k2aam-fleet.service
     systemctl daemon-reload
 }
@@ -127,7 +146,7 @@ print(s.get("User", {}).get(str(me["UserID"]), {}).get("LoginName", "-"), me["DN
     as_root test -f "$FLEET_HOME/.ssh/id_ed25519" \
         || as_root runuser -u k2aam-fleet -- ssh-keygen -q -t ed25519 -N '' -C k2aam-fleet -f "$FLEET_HOME/.ssh/id_ed25519"
     config add "$name" local "" "$(id -un)@$dns"
-    case $login in *@*) config allow "$login" ;; *) note "Could not tell your Tailscale login. Add it with: $0 allow LOGIN" ;; esac
+    case $login in *@*) config allow "$login" "*" ;; *) note "Could not tell your Tailscale login. Add it with: $0 allow LOGIN" ;; esac
     as_root systemctl enable k2aam-fleet >/dev/null 2>&1
     as_root systemctl restart k2aam-fleet
     say "Putting it on your Tailscale network"
@@ -193,7 +212,12 @@ command=${1:-help}; [ $# = 0 ] || shift
 case $command in
     install) cmd_install "$@" ;;
     add) cmd_add "$@" ;;
-    remove|allow|deny) [ $# = 1 ] || stop "see $0 --help"; [ -f "$CONF" ] || stop "run '$0 install' first"; config "$command" "$1"; config list ;;
+    remove|deny) [ $# = 1 ] || stop "see $0 --help"; [ -f "$CONF" ] || stop "run '$0 install' first"; config "$command" "$1"; config list ;;
+    allow)
+        [ $# = 1 ] || [ $# = 2 ] || stop "like this: $0 allow somebody@example.com LINUXUSER"
+        [ $# = 1 ] || [[ $2 =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] && [ "${2:-}" != root ] || stop "that is not a normal Linux user name"
+        [ -f "$CONF" ] || stop "run '$0 install' first"
+        config allow "$@"; config list ;;
     list) [ -f "$CONF" ] || stop "run '$0 install' first"; config list ;;
     status|update|linux|restart|reboot)
         [ -f "$APP/cli.py" ] || stop "run this on the control machine, after '$0 install'"
@@ -213,6 +237,6 @@ case $command in
             app_part
             systemctl try-restart k2aam-fleet
         fi ;;
-    -h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) stop "unknown command $command (see $0 --help)" ;;
 esac

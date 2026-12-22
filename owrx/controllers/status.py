@@ -1,6 +1,7 @@
 from .receiverid import ReceiverIdController
 from owrx.version import openwebrx_version
 from owrx.sdr import SdrService
+from owrx.source import SdrClientClass
 from owrx.config import Config
 from owrx.jsons import Encoder
 import json
@@ -25,6 +26,13 @@ class StatusController(ReceiverIdController):
             "type": type(receiver).__name__,
             "profiles": [self.getProfileStats(p) for p in receiver.getProfiles().values()],
         }
+        try:
+            # which profile is on, for the K2AAM Fleet page
+            stats["active_profile"] = receiver.getProfileName()
+            stats["running"] = receiver.isAvailable()
+            stats["listeners"] = len(receiver.getClients(SdrClientClass.USER))
+        except Exception:
+            logger.exception("could not tell the state of %s", receiver.getName())
         return stats
 
     def indexAction(self):
