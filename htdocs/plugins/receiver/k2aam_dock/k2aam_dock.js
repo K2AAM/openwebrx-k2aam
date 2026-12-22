@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.9.6';
+    plugin._version = '0.9.9';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -312,6 +312,19 @@
             }}));
         } catch (error) { finishTune(error.message || String(error)); }
     }
+    // The smallest change the frequency readout can show, in Hz.
+    function shownStep() {
+        const display = UI.getDemodulatorPanel().tuneableFrequencyDisplay;
+        return display && Number.isInteger(display.precision) ? Math.pow(10, display.precision) : 1;
+    }
+    // One press of + or − beside the readout: the chosen step, but never less than its last
+    // digit. A 1 Hz step moved the receiver without anything visible happening.
+    function stepVisibly(direction) {
+        const shown = shownStep();
+        if (tuning_step >= shown) return tuneBySteps(direction);
+        const at = UI.getFrequency() / shown, down = Math.ceil(at) - 1;
+        UI.setFrequency((direction > 0 ? Math.floor(at) + 1 : down) * shown);
+    }
     function nudge(direction) {
         // Large touch target beside the readout; hold to keep stepping.
         const node = el('button', 'rd-button rd-nudge', direction < 0 ? '−' : '+');
@@ -327,7 +340,7 @@
                 const scan = window.owrxAleScanner;
                 repeat = setInterval(() => {
                     if (scan && (scan.blocksManual ? scan.blocksManual() : scan.isRunning())) return stop();
-                    try { tuneBySteps(direction); } catch (error) { stop(); message(error.message || String(error)); }
+                    try { stepVisibly(direction); } catch (error) { stop(); message(error.message || String(error)); }
                 }, 110);
             }, 400);
         });
@@ -335,7 +348,11 @@
         listeners.push(stop);
         on(node, 'click', () => {
             if (held) { held = false; return; }
-            safely(() => manualControl(() => tuneBySteps(direction)));
+            safely(() => manualControl(() => stepVisibly(direction)));
+        });
+        on(node, 'pointerenter', () => {
+            const hz = Math.max(tuning_step, shownStep());
+            node.title = (direction < 0 ? 'Down ' : 'Up ') + (hz >= 1000 ? hz / 1000 + ' kHz' : hz + ' Hz') + '. Hold to keep going.';
         });
         on(node, 'contextmenu', event => event.preventDefault());
         return node;
@@ -681,7 +698,7 @@
             button('Reset levels', () => safely(() => Waterfall.setDefaultRange())));
         refs.wfAuto = checkbox(pop.node, 'Continuous auto levels', value => Waterfall.toggleContinuousRange(value));
         refs.spectrum = checkbox(pop.node, 'Show spectrum', value => UI.toggleSpectrum(value));
-        const zoom = group(pop.node, 'Zoom');
+        const zoom = refs.wfZoom = group(pop.node, 'Zoom');
         zoom.append(button('−', () => zoomOutOneStep()), button('+', () => zoomInOneStep()),
             button('Full band', () => zoomOutTotal()));
     }
@@ -737,6 +754,32 @@
         refs.audio = nr.createAudioPanel();
         pop.node.append(refs.audio.node);
         refs.toolbar.append(pop.trigger);
+    }
+    // Noise options from k2aam_nr. It fills the pop-up and labels the button
+    // with what is on; without AudioWorklet it has no buttons and neither do we.
+    function buildNoise() {
+        const nr = Plugins.k2aam_nr, home = $('.rd-nr', dock);
+        if (refs.noise || !home || !nr || typeof nr.summary !== 'function' || !$('.k2aam-nr-buttons', home)) return;
+        const pop = popover('noise', 'Noise reduction', 'NR options ▴');
+        refs.noise = el('div', 'k2aam-nr-options'); pop.node.append(refs.noise);
+        pop.trigger.classList.add('k2aam-nr-menu'); home.append(pop.trigger);
+        nr.apply();
+    }
+    // Averaging, peak hold and S-meter calibration from k2aam_scope.
+    function buildScope() {
+        const scope = Plugins.k2aam_scope;
+        if (refs.scope || !refs.wfZoom || !scope || !scope._started) return;
+        const waterfall = scope.createWaterfallPanel(), meter = scope.createMeterPanel();
+        refs.scope = [waterfall, meter];
+        refs.wfZoom.before(waterfall.node);
+        const pop = popover('meter', 'S-meter'); pop.trigger.remove(); pop.node.append(meter.node);
+        const open = () => openPopup(pop.node, refs.meter);
+        refs.meter.title = 'Signal strength. Click to calibrate S-units.';
+        refs.meter.classList.add('rd-meter-button');
+        refs.meter.tabIndex = 0; refs.meter.setAttribute('role', 'button'); refs.meter.setAttribute('aria-label', 'S-meter calibration');
+        refs.meter.setAttribute('aria-haspopup', 'dialog'); refs.meter.setAttribute('aria-controls', pop.node.id);
+        on(refs.meter, 'click', open);
+        on(refs.meter, 'keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
     }
     function buildMore(toolbar) {
         const pop = popover('more', 'More controls'); toolbar.append(pop.trigger); refs.more = pop.node; refs.moreTrigger = pop.trigger;
@@ -1070,6 +1113,8 @@
         buildProp();
         buildSpots();
         buildAudio();
+        buildNoise();
+        buildScope();
         const antenna = $('.rsp-antenna', panel);
         if (antenna && !refs.antennas.contains(antenna)) move(antenna, refs.antennas);
         const sectionIds = new Set(['openwebrx-section-modes', 'openwebrx-section-controls',
@@ -1202,7 +1247,7 @@
         dock.append(main, toolbar, footer);
         buildTune(main);
         const meter = el('span', 'rd-meter'); move($('#openwebrx-smeter'), meter); move($('#openwebrx-smeter-db'), meter);
-        meter.title = 'Signal strength'; main.append(meter);
+        refs.meter = meter; meter.title = 'Signal strength'; main.append(meter);
         if (layout === 'console') {
             // Frequency with the meter directly beneath it.
             const tuning = el('div', 'rd-tuning'), frequency = $('.rd-frequency', main);
@@ -1221,7 +1266,7 @@
         const nr = group(toolbar, layout === 'console' ? 'Noise reduction' : undefined); nr.classList.add('rd-nr');
         move($('.openwebrx-nr-toggle', panel), nr); move($('#openwebrx-panel-nr'), nr);
         const step = group(toolbar, 'Step'); step.classList.add('rd-step'); move($('#openwebrx-tuning-step-listbox'), step);
-        step.append(button('−', () => safely(() => manualControl(() => tuneBySteps(-1)))), button('+', () => safely(() => manualControl(() => tuneBySteps(1)))));
+        step.append(button('−', () => safely(() => manualControl(() => tuneBySteps(-1))), 'rd-step-button'), button('+', () => safely(() => manualControl(() => tuneBySteps(1))), 'rd-step-button'));
         refs.toolbar = toolbar;
         buildBands(toolbar); buildBookmarks(toolbar); buildBandpass(toolbar); buildWaterfall(toolbar);
         const nativeRecord = $('.openwebrx-record-button', panel);
@@ -1286,7 +1331,10 @@
                 if (Date.now() > deadline) throw new Error('K2AAM Dock: receiver startup timed out; stock controls retained. Reload after the receiver connects.');
                 await new Promise(resolve => window.setTimeout(resolve, 100));
             }
-            mount(); return true;
+            mount();
+            // Part of the dock, loaded here so stations with their own init.js get it too.
+            if (!Plugins.k2aam_scope) Plugins.load('k2aam_scope');
+            return true;
         } catch (error) {
             console.error(error); if (mounted) plugin.destroy(false); return false;
         } finally {
@@ -1310,6 +1358,8 @@
         if (refs.prop) { refs.prop.destroy(); refs.prop = null; }
         if (refs.audio) { refs.audio.destroy(); refs.audio = null; }
         if (refs.spots) { refs.spots.destroy(); refs.spots = null; }
+        if (refs.scope) { refs.scope.forEach(part => part.destroy()); refs.scope = null; }
+        refs.noise = refs.wfZoom = refs.meter = null;
         refs.toolbar = null;
         clearInterval(timer); if (observer) observer.disconnect();
         if (socket) socket.removeEventListener('message', receive);

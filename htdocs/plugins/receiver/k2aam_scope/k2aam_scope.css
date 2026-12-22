@@ -1,0 +1,49 @@
+/* K2AAM Scope: S-meter peak marker and units, and the card under the pointer */
+#openwebrx-smeter { position: relative; }
+#openwebrx-smeter .ksc-peak {
+    position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -2px; background: #FFD479; pointer-events: none;
+}
+.ksc-units { font-size: 12px; font-weight: 700; white-space: nowrap; min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.ksc-units[hidden] { display: none; }
+.ksc-card {
+    position: fixed; z-index: 1001; max-width: 280px; padding: 6px 9px; border-radius: 6px; pointer-events: none;
+    background: rgba(13, 20, 30, .92); border: 1px solid #3b5068; color: #e7eff9;
+    font: 12px/1.45 system-ui, -apple-system, sans-serif; overflow-wrap: anywhere;
+}
+.ksc-card[hidden], .ksc-panel [hidden] { display: none !important; }
+.ksc-card-label { margin-top: 3px; color: #ffe2a3; }
+.ksc-card-detail { color: #a7bad0; font-size: 11px; }
+.ksc-panel select { width: 100%; }
+.ksc-actions { display: flex; gap: 6px; }
+
+/* Frequency labels that fit, each with a count of the ones it stands for */
+#openwebrx-bookmarks-container.ksc-tidy .bookmark:not(:hover) { max-width: 72px; }
+#openwebrx-bookmarks-container .bookmark.ksc-label-hidden { display: none; }
+.ksc-more {
+    position: absolute; left: calc(100% + 1px); bottom: 0; height: 18px; margin: 0; padding: 0 4px; border: 0; border-radius: 4px;
+    background: rgba(14, 20, 28, .85); color: #dfe8f3; font: 600 11px/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+}
+.ksc-more::before { content: ''; position: absolute; inset: -9px -3px; }   /* a finger-sized target */
+.ksc-more:hover { background: #2c4055; }
+.ksc-list {
+    position: fixed; z-index: 1053; width: 270px; max-width: calc(100vw - 16px); max-height: min(330px, 45vh); overflow: auto;
+    box-sizing: border-box; padding: 5px; border: 1px solid #4a647f; border-radius: 8px; background: #132135;
+    box-shadow: 0 10px 40px #0009; overscroll-behavior: contain;
+}
+.ksc-list-row {
+    display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 34px;
+    padding: 4px 7px; border: 0; border-radius: 5px; background: transparent; color: #e7eff9; text-align: left; cursor: pointer;
+    font: 12px system-ui, -apple-system, sans-serif;
+}
+.ksc-list-row:hover, .ksc-list-row:focus-visible { background: #283d55; outline: none; }
+.ksc-list-freq { font-variant-numeric: tabular-nums; color: #F2B441; }
+.ksc-list-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksc-list-mode { color: #a7bad0; font-size: 11px; }
+
+/* Back to the tuned frequency */
+.ksc-back {
+    position: fixed; z-index: 90; min-height: 36px; padding: 0 12px; cursor: pointer;
+    border: 1px solid #7A5A1C; border-radius: 18px; background: rgba(42, 33, 16, .92); color: #F2B441;
+    font: 600 13px system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+}
+.ksc-back[hidden] { display: none; }

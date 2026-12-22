@@ -7,6 +7,7 @@ load is decided by `htdocs/plugins/receiver/init.js`; none is forced by the fork
 | --- | --- | --- |
 | `ui_select` | Adds an **Interface** choice to the receiver settings: K2AAM Dock, K2AAM Console, RIG skin or Stock. Loads the chosen one. | — |
 | `k2aam_dock` | The K2AAM Dock: compact controls along the bottom and a shared decoder tray above them. Also provides the K2AAM Console arrangement. | — |
+| `k2aam_scope` | S-units and peak marker, waterfall averaging, peak hold, signal details under the pointer. Loaded by the dock. See its [README](../htdocs/plugins/receiver/k2aam_scope/README.md). | — |
 | `rig_skin` | The original RIG skin by SV1DOD / HB9ISH, pinned at 0.10.20 and unmodified. See its `PROVENANCE.md`. | — |
 | `ale` | ALE message panel, bank scanner controls, reception log and CSV export. | This fork's ALE backend |
 | `rsp_antenna` | Antenna buttons for an RSPdx. | This fork's antenna handler and a config file |

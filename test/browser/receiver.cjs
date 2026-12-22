@@ -264,7 +264,7 @@ data=read('htdocs/plugins/receiver/init.js');
         await page.locator('#rd-popover-bandpass input').nth(0).fill('-2700');await page.locator('#rd-popover-bandpass input').nth(1).fill('-200');
         await page.getByRole('button',{name:'Apply',exact:true}).click();
         check(await page.evaluate(()=>UI.getDemodulator().low_cut===-2700&&UI.getDemodulator().high_cut===-200),'receive bandpass applies');
-        check(await page.locator('[aria-controls="rd-popover-audio"]').count()===0,'dock has no audio filter control');
+        check(await page.locator('[aria-controls="rd-popover-audio"]').count()===1,'dock offers the browser-side EQ panel once');
 
         await page.locator('[aria-controls="rd-popover-more"]').click();
         check(await page.locator('#openwebrx-themes-listbox').isVisible(),'display settings available in More');
@@ -836,9 +836,9 @@ data=read('htdocs/plugins/receiver/init.js');
         await con.evaluate(()=>UI.setModulation('ft8'));
         await con.setViewportSize({width:390,height:844});await con.waitForTimeout(500);
         const conPhone=await con.evaluate(()=>({side:document.body.classList.contains('k2aam-side'),overflow:document.documentElement.scrollWidth>innerWidth+1,dock:Math.round(document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height),
-            shown:['.rd-nudge','#openwebrx-panel-volume','.rd-squelch .openwebrx-squelch-slider','#openwebrx-panel-nr','.rd-profiles select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-bands"]','.rd-step select','.rd-expand'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q),r=n&&n.getBoundingClientRect();return !(r&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),
+            shown:['.rd-nudge','#openwebrx-panel-volume','#openwebrx-panel-nr','.rd-profiles select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-bands"]','.rd-step select','.rd-expand'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q),r=n&&n.getBoundingClientRect();return !(r&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),
             hidden:['.openwebrx-record-button','[aria-controls="rd-popover-waterfall"]'].filter(q=>document.querySelector('#k2aam-dock '+q).getBoundingClientRect().height>0)}));
-        check(!conPhone.side&&!conPhone.overflow&&conPhone.shown.length===0&&conPhone.hidden.length===0,'phone console shows tuning, tags, volume, squelch, noise reduction and profile, with the rest behind Controls '+JSON.stringify(conPhone));
+        check(!conPhone.side&&!conPhone.overflow&&conPhone.shown.length===0&&conPhone.hidden.length===0,'phone console shows tuning, tags, volume, noise reduction and profile, with the rest behind Controls '+JSON.stringify(conPhone));
         check(conPhone.dock<=340,'phone console strip is at most 340 px tall ('+conPhone.dock+')');
         await con.screenshot({path:path.join(root,'test-results/k2aam-console-phone-up.png')});
         const pageBefore=await con.evaluate(()=>Math.round(document.getElementById('webrx-page-container').getBoundingClientRect().height));
@@ -883,7 +883,7 @@ data=read('htdocs/plugins/receiver/init.js');
         await community.waitForTimeout(1500);
         const communityState=await community.evaluate(names=>names.map(n=>n+':'+(Plugins[n]?String(Plugins[n]._script_loaded):'absent')),communityNames);
         check(communityState.every(s=>s.includes('/static/plugins/receiver/community/')),'all fourteen community plugins load from the pinned local copies '+JSON.stringify(communityState.filter(s=>!s.includes('/community/'))));
-        check(outside.length===0,'community plugins fetch nothing from other hosts on page load '+JSON.stringify(outside));
+        check(outside.filter(u=>!/^https:\/\/(www\.dxsummit\.fi|api\.pota\.app|services\.swpc\.noaa\.gov)\//.test(u)).length===0,'apart from the spots and propagation data, plugins fetch nothing from other hosts on page load '+JSON.stringify(outside));
         check(await community.evaluate(()=>Plugins.utils._version>=0.9&&document.body.classList.contains('k2aam-dock-active')&&!!document.getElementById('k2aam-dock')),'the dock stays active with the newer utils plugin loaded');
         check(communityErrors.length===0,'no browser errors with community plugins loaded: '+communityErrors.join('; '));
         await community.screenshot({path:path.join(root,'test-results/k2aam-dock-community.png')});

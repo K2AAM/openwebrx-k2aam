@@ -65,7 +65,7 @@ window.setupFixture = function () {
     gainNode.connect=function(target,...args){routeLog.push(['connect',target===ctx.destination?'direct':'filter']);return originalConnect(target,...args);};
     gainNode.disconnect=function(target,...args){routeLog.push(['disconnect',target===ctx.destination?'direct':'filter']);return originalDisconnect(target,...args);};
     window.originalAudioConnect=AudioNode.prototype.connect;
-    window.audioEngine={audioContext:ctx,gainNode,isStarted:()=>true,recording:false,lastHd:false,
+    window.audioEngine={audioContext:ctx,gainNode,onStart(){},isStarted:()=>true,recording:false,lastHd:false,
         recorder:new AudioRecorder(12000,128),hdRecorder:new AudioRecorder(48000,128,2),
         setVolume(v){gainNode.gain.value=v;},
         startRecording:AudioEngine.prototype.startRecording,stopRecording:AudioEngine.prototype.stopRecording};

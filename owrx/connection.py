@@ -133,6 +133,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         "sdr_id",
         "profile_id",
         "squelch_auto_margin",
+        "smeter_offset",
     ]
 
     global_config_keys = [

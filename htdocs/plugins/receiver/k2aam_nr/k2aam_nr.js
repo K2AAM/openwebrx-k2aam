@@ -53,7 +53,7 @@
  * Enable with:  Plugins.load('k2aam_nr');  in plugins/receiver/init.js
  */
 
-Plugins.k2aam_nr._version = 0.9;
+Plugins.k2aam_nr._version = 0.92;
 
 // Modes where the audio is already clean, is music, or is not audio at all.
 // Everything is bypassed in these.
@@ -407,12 +407,17 @@ Plugins.k2aam_nr._apply = function () {
             : this.nb === 1
                 ? 'Noise blanker: NB. Removes slow clicks such as power-line or electric-fence noise. Click for NB W'
                 : 'Noise blanker: NB W. Works on the whole received band, so it can also cut fast switching noise. Click to turn off');
+    // what is on, for the button that opens the dock's pop-up
+    var active = this.summary(s);
+    $('.k2aam-nr-menu').text((active ? 'NR: ' + active : 'NR options') + ' \u25b4').toggleClass('rd-active', !!active);
     var thr = $('.k2aam-nr-nbthr');
     if (thr.length) {
-        thr.toggle(this.nb > 0)
+        thr.toggle(this.nb > 0);
+        $('.k2aam-nr-nbrow').toggle(this.nb > 0);
+        thr
             .attr('title', 'Noise blanker threshold: ' + this.nbThreshold + ' dB above the background. '
                 + 'Lower catches weaker pulses but may start to touch the signal.');
-        if (document.activeElement !== thr[0]) thr.val(Math.min(this.NB_MAX, Math.max(this.NB_MIN, this.nbThreshold)));
+        thr.not(document.activeElement).val(Math.min(this.NB_MAX, Math.max(this.NB_MIN, this.nbThreshold)));
     }
     var zeroOk = !s.decoder;
     $('.k2aam-nr-zero')
@@ -440,6 +445,15 @@ Plugins.k2aam_nr._apply = function () {
     }
 };
 
+// The options doing something right now: "Voice", "Voice +1" when there is another, or ''.
+Plugins.k2aam_nr.summary = function (s) {
+    var on = [];
+    if (s.enabled && s.profile !== 'normal') on.push(s.profile === 'voice' ? 'Voice' : 'Beacon');
+    if (s.notch) on.push('Notch');
+    if (s.peak) on.push('Peak');
+    return on.length > 1 ? on[0] + ' +' + (on.length - 1) : on.join('');
+};
+
 // The Notch and Beacon buttons. They go wherever the NR control currently
 // lives: in the K2AAM Dock / Console noise reduction group when that UI is
 // mounted, otherwise on a line of their own under the stock NR slider. The
@@ -449,34 +463,55 @@ Plugins.k2aam_nr.placeButtons = function () {
     var self = this;
     var dockGroup = document.querySelector('#k2aam-dock .rd-nr');
     var $stockLine = $('.openwebrx-nr-toggle').closest('.openwebrx-panel-line');
-    var where = dockGroup ? 'dock' : ($stockLine.length ? 'stock' : '');
+    // The dock can offer a pop-up for the choices that are set once and left.
+    var menu = dockGroup && document.querySelector('.k2aam-nr-options');
+    var where = dockGroup ? (menu ? 'dock-menu' : 'dock') : ($stockLine.length ? 'stock' : '');
     var $box = $('.k2aam-nr-buttons');
 
     if ($box.length && $box.attr('data-where') === where && $box[0].isConnected
-        && $box.attr('data-nb') === String(this.nbSupported)) return false;
+        && (!menu || menu.firstChild) && $box.attr('data-nb') === String(this.nbSupported)) return false;
     $('.k2aam-nr-line').remove();
     $box.remove();
+    if (menu) $(menu).empty();
     if (!where) return false;
 
-    var kind = where === 'dock' ? 'rd-button' : 'openwebrx-button';
+    var kind = where === 'stock' ? 'openwebrx-button' : 'rd-button';
+    var button = function (name, text, title) {
+        return '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-' + name + '"'
+            + (title ? ' title="' + title + '"' : '') + '>' + text + '</button>';
+    };
+    var options = [
+        ['voice', 'Voice', 'Speech on AM and sideband'],
+        ['beacon', 'Beacon', 'Weak, steady carriers'],
+        ['notch', 'Notch', 'Removes steady whistles'],
+        ['peak', 'Peak', 'Lifts the CW tone'],
+        ['ab', 'A/B', 'Hold to hear it without any of this']
+    ];
+    var threshold = '<input type="range" class="k2aam-nr-nbthr" min="' + this.NB_MIN + '" max="' + this.NB_MAX + '" step="1"'
+        + ' aria-label="Noise blanker threshold (dB)">';
+    var abTitle = 'Hold to hear the audio without NR, Notch or Peak';
     $box = $(
         '<div class="k2aam-nr-buttons" data-where="' + where + '" data-nb="' + this.nbSupported + '">'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-notch">Notch</button>'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-beacon">Beacon</button>'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-voice">Voice</button>'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-peak">Peak</button>'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-ab" title="Hold to hear the audio without NR, Notch or Peak">A/B</button>'
-      + '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-zero">Zero</button>'
-      + (this.nbSupported ? '<button type="button" class="' + kind + ' k2aam-nr-btn k2aam-nr-nb">NB</button>'
-          + '<input type="range" class="k2aam-nr-nbthr" min="' + this.NB_MIN + '" max="' + this.NB_MAX + '" step="1"'
-          + ' aria-label="Noise blanker threshold (dB)">' : '')
+      + (menu ? '' : button('notch', 'Notch') + button('beacon', 'Beacon') + button('voice', 'Voice')
+          + button('peak', 'Peak') + button('ab', 'A/B', abTitle))
+      + button('zero', 'Zero')
+      + (this.nbSupported ? button('nb', 'NB') + threshold : '')
       + '</div>'
     );
-    if (where === 'dock') {
+    if (menu) {
+        options.forEach(function (o) {
+            $(menu).append('<div class="k2aam-nr-option">' + button(o[0], o[1], o[0] === 'ab' ? abTitle : '')
+                + '<span class="k2aam-nr-hint">' + o[2] + '</span></div>');
+        });
+        if (this.nbSupported) $(menu).append('<div class="k2aam-nr-option k2aam-nr-nbrow"><span>NB level</span>' + threshold + '</div>');
+        // before the pop-up's own button, so that stays last
+        $(dockGroup).children('.k2aam-nr-menu').before($box);
+    } else if (where === 'dock') {
         $(dockGroup).append($box);
     } else {
         $stockLine.after($('<div class="openwebrx-panel-line k2aam-nr-line"></div>').append($box));
     }
+    if (menu) $box = $box.add(menu);
     $box.find('.k2aam-nr-notch').on('click', function () { self.setNotch(!self.notch); });
     $box.find('.k2aam-nr-beacon').on('click', function () {
         self.setProfile(self.profile === 'beacon' ? 'normal' : 'beacon');

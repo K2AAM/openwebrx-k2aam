@@ -7,15 +7,25 @@
     border: 0; font-family: inherit; font-size: 11px; line-height: 14px; padding: 3px 10px; margin: 0;
 }
 
-/* In the K2AAM Dock / Console noise reduction group. On phones the pair
-   drops onto its own row under the slider. */
+/* In the K2AAM Dock / Console noise reduction group: Zero and NB stay in the
+   strip, the rest is in the pop-up. On phones everything shares one full-width
+   row under the squelch, and the NB level is set in the pop-up. */
+#k2aam-dock .rd-nr .k2aam-nr-menu { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 620px) {
-    #k2aam-dock .rd-nr { flex-wrap: wrap; }
-    /* keep the slider on the button's row instead of wrapping under it */
-    #k2aam-dock .rd-nr .openwebrx-panel-slider { flex: 1 1 0 !important; }
-    #k2aam-dock .rd-nr .k2aam-nr-buttons { flex: 1 1 100%; }
-    #k2aam-dock .rd-nr .k2aam-nr-btn { flex: 1 1 0; }
+    /* Only when there are buttons to fit. The doubled id outranks the Console's half-width rule,
+       whichever file loads first. */
+    #k2aam-dock#k2aam-dock > .rd-toolbar:has(.k2aam-nr-buttons) > .rd-squelch,
+    #k2aam-dock#k2aam-dock > .rd-toolbar:has(.k2aam-nr-buttons) > .rd-nr { flex: 1 1 100%; }
+    #k2aam-dock#k2aam-dock > .rd-toolbar > .rd-nr .openwebrx-panel-slider { flex: 1 1 40px !important; min-width: 40px; }
+    #k2aam-dock .rd-nr .k2aam-nr-buttons { flex: 0 0 auto; }
+    #k2aam-dock .rd-nr .rd-button { min-height: 44px; padding-left: 8px; padding-right: 8px; }
+    #k2aam-dock .rd-nr .k2aam-nr-menu { flex: 0 1 auto; max-width: 132px; }
+    #k2aam-dock .rd-nr .k2aam-nr-buttons .k2aam-nr-nbthr { display: none !important; }
 }
+.k2aam-nr-option { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: center; margin: 7px 0; }
+.k2aam-nr-option .k2aam-nr-btn { min-height: 38px; }
+.k2aam-nr-hint { color: #a7bad0; line-height: 1.35; }
+.k2aam-nr-option .k2aam-nr-nbthr { width: 100%; }
 
 /* EQ panel (Audio popover in the K2AAM Dock / Console) */
 .k2aam-nr-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
