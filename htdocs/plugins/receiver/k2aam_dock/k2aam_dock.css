@@ -340,3 +340,9 @@ html:has(body.k2aam-dock-active) { overscroll-behavior: none; }
 #k2aam-dock .rd-meter-button { cursor: pointer; border-radius: 4px; }
 #k2aam-dock .rd-meter-button[aria-expanded='true'] { background: transparent; border-color: transparent; }
 #k2aam-dock .rd-meter-button:focus-visible { outline: 2px solid #68d7f3; outline-offset: 3px; }
+
+/* Before the waterfall fills, and in the header bar: plain dark instead of the stock pictures.
+   Opening the header still shows the station's photo. */
+body.k2aam-dock-active #webrx-canvas-background { background: #0B0F15; }
+body.k2aam-dock-active .webrx-top-container:not(:has(.openwebrx-description-container.expanded)) { background: #12161D; }
+body.k2aam-dock-active .webrx-rx-title { color: #E6EAF0; }

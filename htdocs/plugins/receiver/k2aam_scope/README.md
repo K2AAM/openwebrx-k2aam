@@ -28,6 +28,15 @@ S9 is -73 dBm up to 30 MHz and -93 dBm above; one S-unit is 6 dB.
 - **Signal details under the pointer**: strength over the noise, width, and any bookmark or spot there.
   Desktop only. Strength is compared with the noise around it, not in S-units.
 
+- **Show only the frequency labels that fit**: where labels would pile up, the most useful one stays
+  (your own bookmarks, then digital calling frequencies, spots, station lists) with a count such as
+  "+12". Click the count for the list, or zoom in to bring more out.
+
+## Back to the tuned signal
+
+When the waterfall is zoomed in and scrolled away from the frequency being heard, a button with that
+frequency and an arrow appears at the edge it lies beyond. Pressing it scrolls back at the same zoom.
+
 From the console: `Plugins.k2aam_scope.setAveraging(2)`, `.setPeakHold('fall')`, `.calibrate(-73)`.
 
 Tests: see `test/k2aam_scope/sim.cjs`.

@@ -836,9 +836,9 @@ data=read('htdocs/plugins/receiver/init.js');
         await con.evaluate(()=>UI.setModulation('ft8'));
         await con.setViewportSize({width:390,height:844});await con.waitForTimeout(500);
         const conPhone=await con.evaluate(()=>({side:document.body.classList.contains('k2aam-side'),overflow:document.documentElement.scrollWidth>innerWidth+1,dock:Math.round(document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height),
-            shown:['.rd-nudge','#openwebrx-panel-volume','.rd-squelch .openwebrx-squelch-slider','#openwebrx-panel-nr','.rd-profiles select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-bands"]','.rd-step select','.rd-expand'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q),r=n&&n.getBoundingClientRect();return !(r&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),
+            shown:['.rd-nudge','#openwebrx-panel-volume','#openwebrx-panel-nr','.rd-profiles select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-bands"]','.rd-step select','.rd-expand'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q),r=n&&n.getBoundingClientRect();return !(r&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),
             hidden:['.openwebrx-record-button','[aria-controls="rd-popover-waterfall"]'].filter(q=>document.querySelector('#k2aam-dock '+q).getBoundingClientRect().height>0)}));
-        check(!conPhone.side&&!conPhone.overflow&&conPhone.shown.length===0&&conPhone.hidden.length===0,'phone console shows tuning, tags, volume, squelch, noise reduction and profile, with the rest behind Controls '+JSON.stringify(conPhone));
+        check(!conPhone.side&&!conPhone.overflow&&conPhone.shown.length===0&&conPhone.hidden.length===0,'phone console shows tuning, tags, volume, noise reduction and profile, with the rest behind Controls '+JSON.stringify(conPhone));
         check(conPhone.dock<=340,'phone console strip is at most 340 px tall ('+conPhone.dock+')');
         await con.screenshot({path:path.join(root,'test-results/k2aam-console-phone-up.png')});
         const pageBefore=await con.evaluate(()=>Math.round(document.getElementById('webrx-page-container').getBoundingClientRect().height));

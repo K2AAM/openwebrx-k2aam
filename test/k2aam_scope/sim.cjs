@@ -11,6 +11,7 @@ exports.start = async function (opts = {}) {
   const page = await ctx.newPage(); const errors = [], sent = [];
   page.on('pageerror', e => errors.push(e.message));
   const sim = { center: 14200000, span: 200000, n: 4096, smeter: -60, on: true, burst: 0, t: 0, voice: true, client: null };
+  Object.assign(sim, opts.sim || {});
   sim.reply = m => sim.client.send(JSON.stringify(m));
   sim.config = extra => sim.reply({ type: 'config', value: Object.assign({ waterfall_levels: { min: -110, max: -30 }, samp_rate: sim.span, start_mod: 'usb', start_freq: sim.center, center_freq: sim.center, start_offset_freq: 0, tuning_step: 100, initial_squelch_level: -150, sdr_id: 'dx', profile_id: 'p20', fft_size: sim.n, fft_compression: 'none', audio_compression: 'none' }, extra || {}) });
   await page.routeWebSocket(/\/ws\/?$/, ws => {

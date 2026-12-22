@@ -1,5 +1,6 @@
 /* K2AAM Scope: S-units and a peak marker on the signal meter, waterfall averaging, peak hold on
- * the spectrum, and a readout of the signal under the pointer. MIT License.
+ * the spectrum, a readout of the signal under the pointer, frequency labels that do not pile up,
+ * and a way back to the tuned signal after scrolling away. MIT License.
  *
  * The K2AAM Dock / Console loads this by itself and shows its controls in the Waterfall and S-meter
  * pop-ups. With other interfaces: Plugins.load('k2aam_scope') and drive it from the console:
@@ -10,7 +11,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_scope;
-    plugin._version = '0.1';
+    plugin._version = '0.2';
 
     const PEAK_FALL = 2;            // spectrum peak hold in "falls slowly": dB per second
     const HOVER_FALL = 6;           // the hover picture forgets this fast, so a voice survives a pause
@@ -33,6 +34,7 @@
     let averaging = AVERAGING.includes(load('averaging', 0)) ? load('averaging', 0) : 0;
     let peakHold = ['off', 'fall', 'hold'].includes(load('peak', 'off')) ? load('peak', 'off') : 'off';
     let hover = load('hover', true) !== false;
+    let tidy = load('tidy', true) !== false;
     let calibration = load('calibration', {});
     if (!calibration || typeof calibration !== 'object') calibration = {};
     let panels = [];
@@ -168,11 +170,11 @@
         meter.last = now;
         const bar = document.getElementById('openwebrx-smeter'), text = document.getElementById('openwebrx-smeter-db');
         if (!bar || !text) return;
-        let mark = bar.querySelector('.ks-peak');
-        if (!mark) { mark = el('div', 'ks-peak'); mark.setAttribute('aria-hidden', 'true'); bar.append(mark); }
+        let mark = bar.querySelector('.ksc-peak');
+        if (!mark) { mark = el('div', 'ksc-peak'); mark.setAttribute('aria-hidden', 'true'); bar.append(mark); }
         mark.style.left = (meterFraction(meter.peak) * 100).toFixed(1) + '%';
-        let units = document.querySelector('.ks-units');
-        if (!units || units.nextElementSibling !== text) { if (units) units.remove(); units = el('span', 'ks-units'); text.before(units); }
+        let units = document.querySelector('.ksc-units');
+        if (!units || units.nextElementSibling !== text) { if (units) units.remove(); units = el('span', 'ksc-units'); text.before(units); }
         const info = offsetInfo();
         units.hidden = !info;
         if (info) units.textContent = sUnits(level + info.value, UI.getFrequency());
@@ -214,8 +216,9 @@
         const floor = around[Math.floor(around.length * 0.4)];
         const above = db[best] - floor;
         if (above < HOVER_MIN_DB) return null;
-        // its sides: 12 dB down, or just clear of the noise when it is weaker than that
-        const cut = Math.max(floor + 4, db[best] - 12), far = Math.ceil(100000 / hzPerBin);
+        // its sides: 26 dB down, or just clear of the noise when it is weaker than that. A voice falls
+        // away gradually towards its high tones, so a closer limit would only measure its loud end.
+        const cut = Math.max(floor + 5, db[best] - 26), far = Math.ceil(100000 / hzPerBin);
         let l = best, h = best;
         // a voice has gaps between its tones: step over up to 150 Hz of them
         const gap = Math.max(1, Math.round(150 / hzPerBin));
@@ -228,7 +231,7 @@
         const beyond = (i, o) => { const d = db[i] - db[o]; return d > 0 ? Math.min(1, Math.max(0, (db[i] - cut) / d)) : 0.5; };
         const hzAt = bin => p.center + (bin - n / 2) * hzPerBin;
         const low = hzAt(l - beyond(l, l - 1)), high = hzAt(h + beyond(h, h + 1));
-        return { hz: hzAt(best), above: above, width: high - low, low: low, high: high, narrow: h - l <= 3, resolution: hzPerBin };
+        return { hz: hzAt(best), above: above, width: high - low, low: low, high: high, narrow: h - l <= 5, resolution: hzPerBin };
     };
 
     const decode = text => String(text).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
@@ -256,22 +259,22 @@
         // a bookmark sits on the dial frequency, just outside a sideband signal
         const reach = 8 * hzPerPixel, labels = labelsNear(Math.min(hz - reach, signal ? signal.low - 400 : hz), Math.max(hz + reach, signal ? signal.high + 400 : hz));
         if (!signal && !labels.length) { if (card) card.hidden = true; return; }
-        if (!card) { card = el('div', 'ks-card'); document.body.append(card); }
+        if (!card) { card = el('div', 'ksc-card'); document.body.append(card); }
         const rows = [];
         if (signal) {
-            const strength = el('div', 'ks-card-main');
+            const strength = el('div', 'ksc-card-main');
             strength.append(el('strong', '', Math.round(signal.above) + ' dB'), ' over noise · ' +
                 (signal.narrow ? 'narrow, under ' + width(Math.max(signal.width, 2 * signal.resolution)) : width(signal.width) + ' wide'));
             rows.push(strength);
         }
         // names come from other people: text only
         labels.slice(0, 3).forEach(b => {
-            const row = el('div', 'ks-card-label');
+            const row = el('div', 'ksc-card-label');
             row.append(el('strong', '', b.name), ' ' + (b.hz / 1e3).toFixed(1) + (b.mode ? ' ' + String(b.mode).toUpperCase() : ''));
-            if (b.detail) row.append(el('div', 'ks-card-detail', b.detail));
+            if (b.detail) row.append(el('div', 'ksc-card-detail', b.detail));
             rows.push(row);
         });
-        if (labels.length > 3) rows.push(el('div', 'ks-card-detail', '+' + (labels.length - 3) + ' more'));
+        if (labels.length > 3) rows.push(el('div', 'ksc-card-detail', '+' + (labels.length - 3) + ' more'));
         card.replaceChildren(...rows);
         card.hidden = false;
         // under the frequency label that follows the pointer, and always on the screen
@@ -294,6 +297,143 @@
         window.setInterval(drawCard, 150);
     }
 
+    // ---- frequency labels ---------------------------------------------------------------------------
+    // Shows the labels that fit and adds "+12" to the one nearest the rest. The choice depends only on
+    // the labels and the zoom, not on scrolling, so nothing flickers while the waterfall is dragged.
+    const LABEL_MAX = 72, MORE_WIDTH = 30, LABEL_GAP = 4;
+    // most useful first: your own, digital calling frequencies, spots, then the station's lists
+    const rank = source => source === 'local' ? 1 : source === 'dial_frequencies' ? 2 : /spots$/.test(source) ? 3 : 4;
+    const textWidth = new Map();
+    let ruler = null, list = null, listOwner = null, layoutKey = '', layoutQueued = false;
+    function labelWidth(node) {
+        const text = node.querySelector('.bookmark-content').textContent;
+        let w = textWidth.get(text);
+        if (w === undefined) {
+            if (!ruler) { ruler = document.createElement('canvas').getContext('2d'); ruler.font = '12px ' + getComputedStyle(document.body).fontFamily; }
+            if (textWidth.size > 5000) textWidth.clear();
+            textWidth.set(text, w = Math.min(LABEL_MAX, Math.ceil(ruler.measureText(text).width) + 1) + 12);
+        }
+        return w;
+    }
+    function closeList() { if (list) list.remove(); list = listOwner = null; }
+    function tuneLabel(b) {
+        const go = () => {
+            UI.toggleScanner(false);
+            // not UI.tuneBookmark: it renders the name as HTML, and names come from other people
+            if (b.modulation) UI.setModulation(b.modulation, b.underlying);
+            UI.setFrequency(b.frequency, false);
+        };
+        const scan = window.owrxAleScanner;
+        if (scan && (scan.blocksManual ? scan.blocksManual() : scan.isRunning())) scan.takeControl().then(go); else go();
+    }
+    function openList(badge, items) {
+        const again = listOwner === badge;
+        closeList();
+        if (again) return;
+        listOwner = badge;
+        list = el('div', 'ksc-list'); list.setAttribute('role', 'menu');
+        items.slice().sort((a, b) => a.frequency - b.frequency).forEach(b => {
+            const row = el('button', 'ksc-list-row'); row.type = 'button'; row.setAttribute('role', 'menuitem');
+            row.append(el('span', 'ksc-list-freq', (b.frequency / 1e3).toFixed(1)), el('span', 'ksc-list-name', decode(b.name)),
+                el('span', 'ksc-list-mode', String(b.modulation || '').toUpperCase()));
+            if (b.description) row.title = decode(b.description);
+            row.addEventListener('click', () => { closeList(); tuneLabel(b); });
+            list.append(row);
+        });
+        document.body.append(list);
+        const at = badge.getBoundingClientRect(), size = list.getBoundingClientRect();
+        list.style.left = Math.max(8, Math.min(at.left, document.documentElement.clientWidth - size.width - 8)) + 'px';
+        list.style.top = at.bottom + 8 + 'px';
+    }
+    function tidyLabels() {
+        layoutQueued = false;
+        const box = document.getElementById('openwebrx-bookmarks-container');
+        if (!box || !window.jQuery) return;
+        const nodes = Array.from(box.querySelectorAll('.bookmark'));
+        const perHz = tidy && bandwidth ? waterfallWidth() * zoom_levels[zoom_level] / bandwidth : 0;
+        // render() replaces every element, so a new first or last one means new labels
+        const key = [tidy, perHz.toPrecision(6), center_freq, nodes.length].join();
+        if (key === layoutKey && nodes.every(n => n._ksDone)) return;
+        layoutKey = key; closeList();
+        box.querySelectorAll('.ksc-more').forEach(n => n.remove());
+        nodes.forEach(n => { n._ksDone = true; n.classList.remove('ksc-label-hidden'); });
+        box.classList.toggle('ksc-tidy', !!tidy);
+        if (!perHz) return;
+        const labels = nodes.map((node, i) => ({ node: node, data: window.jQuery(node).data(), i: i }))
+            .filter(l => Number.isFinite(l.data.frequency));
+        labels.forEach(l => {
+            l.x = (l.data.frequency - center_freq) * perHz; l.half = labelWidth(l.node) / 2;
+            l.rank = l.node.classList.contains('selected') ? 0 : rank(l.data.source || '');
+        });
+        // cells as wide as the widest label with its count: only neighbours can overlap
+        const cell = LABEL_MAX + 12 + MORE_WIDTH + LABEL_GAP, grid = new Map(), shown = [], rest = [];
+        const near = x => { const c = Math.floor(x / cell); return [c - 1, c, c + 1].flatMap(k => grid.get(k) || []); };
+        labels.slice().sort((a, b) => a.rank - b.rank || a.x - b.x || a.i - b.i).forEach(l => {
+            const clash = near(l.x).some(o => l.x - l.half < o.x + o.half + MORE_WIDTH + LABEL_GAP && o.x - o.half < l.x + l.half + MORE_WIDTH + LABEL_GAP);
+            if (clash) { rest.push(l); return; }
+            const c = Math.floor(l.x / cell);
+            if (!grid.has(c)) grid.set(c, []);
+            grid.get(c).push(l); shown.push(l);
+        });
+        rest.forEach(l => {
+            l.node.classList.add('ksc-label-hidden');
+            const home = near(l.x).reduce((best, o) => !best || Math.abs(o.x - l.x) < Math.abs(best.x - l.x) ? o : best, null);
+            if (home) (home.more = home.more || []).push(l.data);
+        });
+        shown.filter(l => l.more).forEach(l => {
+            const badge = el('button', 'ksc-more', l.more.length > 99 ? '99+' : '+' + l.more.length); badge.type = 'button';
+            badge.title = l.more.length + ' more here. Click for the list, or zoom in.';
+            badge.setAttribute('aria-label', badge.title);
+            badge.addEventListener('click', event => { event.stopPropagation(); openList(badge, [l.data].concat(l.more)); });
+            l.node.append(badge);
+        });
+    }
+    function queueTidy() {
+        if (layoutQueued) return;
+        layoutQueued = true; window.requestAnimationFrame(() => { try { tidyLabels(); } catch (e) { layoutQueued = false; console.error(e); } });
+    }
+    plugin.setTidyLabels = function (on) { tidy = !!on; save('tidy', tidy); layoutKey = ''; queueTidy(); changed(); };
+    function hookLabels() {
+        const wait = window.setInterval(() => {
+            if (typeof bookmarks === 'undefined' || !bookmarks || typeof zoom_levels === 'undefined' || typeof bookmarks.render !== 'function') return;
+            window.clearInterval(wait);
+            wrap(bookmarks, 'position', orig => function () { const r = orig.apply(this, arguments); queueTidy(); showWayBack(); return r; });
+            queueTidy();
+        }, 200);
+        document.addEventListener('pointerdown', event => { if (list && !list.contains(event.target) && !event.target.closest('.ksc-more')) closeList(); });
+        document.addEventListener('keydown', event => { if (event.key === 'Escape') closeList(); });
+    }
+
+    // ---- back to the tuned signal ----------------------------------------------------------------------
+    let wayBack = null;
+    function showWayBack() {
+        const area = document.getElementById('webrx-canvas-background'), demod = typeof UI !== 'undefined' && UI.getDemodulator && UI.getDemodulator();
+        if (!area || !demod || typeof zoom_level === 'undefined' || !bandwidth) return;
+        const vis = get_visible_freq_range(), hz = center_freq + demod.get_offset_frequency();
+        const side = !vis || hz >= vis.start && hz <= vis.end ? '' : hz < vis.start ? 'left' : 'right';
+        if (!wayBack) {
+            if (!side) return;
+            wayBack = el('button', 'ksc-back'); wayBack.type = 'button';
+            wayBack.title = 'Scroll the waterfall back to the frequency you are listening to';
+            wayBack.addEventListener('click', plugin.backToSignal);
+            document.body.append(wayBack);
+        }
+        wayBack.hidden = !side;
+        if (!side) return;
+        const box = area.getBoundingClientRect(), edge = side === 'left' ? box.left : document.documentElement.clientWidth - box.right;
+        wayBack.style.top = box.top + 12 + 'px';
+        wayBack.style.left = side === 'left' ? edge + 10 + 'px' : 'auto'; wayBack.style.right = side === 'right' ? edge + 10 + 'px' : 'auto';
+        const mhz = (UI.getFrequency() / 1e6).toFixed(3), text = side === 'left' ? '◀ ' + mhz : mhz + ' ▶';
+        if (wayBack.textContent !== text) wayBack.textContent = text;
+    }
+    plugin.backToSignal = function () {
+        const demod = UI.getDemodulator();
+        if (!demod) return;
+        // the same zoom, with the tuned frequency in the middle
+        zoom_center_rel = demod.get_offset_frequency(); zoom_center_where = 0.5;
+        resize_canvases(true); mkscale(); bandplan.draw(); bookmarks.position();
+    };
+
     // ---- controls for the dock --------------------------------------------------------------------
     function choice(parent, title, options, get, set) {
         const label = el('label', 'rd-field', title), select = el('select');
@@ -307,27 +447,30 @@
         return { node: node, destroy: () => { panels = panels.filter(fn => fn !== render); node.remove(); } };
     }
     plugin.createWaterfallPanel = function () {
-        const node = el('div', 'ks-panel');
+        const node = el('div', 'ksc-panel');
         const averagingChoice = choice(node, 'Averaging', [[0, 'Off'], [0.5, 'Light (½ s)'], [2, 'Medium (2 s)'], [6, 'Heavy (6 s)']],
             () => averaging, value => plugin.setAveraging(Number(value)));
         const peakChoice = choice(node, 'Peak hold (on the spectrum)', [['off', 'Off'], ['fall', 'Falls slowly'], ['hold', 'Holds until cleared']],
             () => peakHold, plugin.setPeakHold);
         const clear = el('button', 'rd-button', 'Clear peaks'); clear.type = 'button';
         clear.addEventListener('click', plugin.clearPeaks); node.append(clear);
-        const check = el('label', 'rd-check ks-hover-check'), box = el('input'); box.type = 'checkbox';
+        const check = el('label', 'rd-check ksc-hover-check'), box = el('input'); box.type = 'checkbox';
         box.addEventListener('change', () => plugin.setHover(box.checked));
         check.append(box, document.createTextNode('Signal details under the pointer')); node.append(check);
+        const tidyCheck = el('label', 'rd-check'), tidyBox = el('input'); tidyBox.type = 'checkbox';
+        tidyBox.addEventListener('change', () => plugin.setTidyLabels(tidyBox.checked));
+        tidyCheck.append(tidyBox, document.createTextNode('Show only the frequency labels that fit')); node.append(tidyCheck);
         node.append(el('p', 'rd-note', 'Averaging steadies the noise so weak, steady carriers show. It smears Morse and voice.'));
-        return panel(node, () => { averagingChoice(); peakChoice(); clear.hidden = peakHold === 'off'; box.checked = hover; });
+        return panel(node, () => { averagingChoice(); peakChoice(); clear.hidden = peakHold === 'off'; box.checked = hover; tidyBox.checked = tidy; });
     };
     plugin.createMeterPanel = function () {
-        const node = el('div', 'ks-panel'), state = el('p', 'rd-note ks-state'), result = el('p', 'rd-note ks-result');
+        const node = el('div', 'ksc-panel'), state = el('p', 'rd-note ksc-state'), result = el('p', 'rd-note ksc-result');
         node.append(state);
         const label = el('label', 'rd-field', 'Signal at the antenna input (dBm)'), input = el('input');
         input.type = 'number'; input.step = 'any'; input.value = '-73'; label.append(input); node.append(label);
         const check = el('label', 'rd-check'), every = el('input'); every.type = 'checkbox'; every.checked = true;
         check.append(every, document.createTextNode('Use for every profile of this radio')); node.append(check);
-        const actions = el('div', 'ks-actions'), go = el('button', 'rd-button rd-primary', 'Calibrate'), clear = el('button', 'rd-button', 'Forget');
+        const actions = el('div', 'ksc-actions'), go = el('button', 'rd-button rd-primary', 'Calibrate'), clear = el('button', 'rd-button', 'Forget');
         go.type = clear.type = 'button'; actions.append(go, clear); node.append(actions, result);
         node.append(el('p', 'rd-note', 'Feed a steady carrier from a signal generator into the antenna input, tune it in, and wait two seconds. −73 dBm (50 µV) is S9 below 30 MHz.'));
         node.append(el('p', 'rd-note', 'A calibration holds for one gain setting. Turn AGC off for the radio, and calibrate profiles with a different gain separately.'));
@@ -376,7 +519,8 @@
             try { showMeter(value); } catch (e) { /* the stock meter still works */ }
             return result;
         };
-        hookWaterfall(); hookPointer();
+        hookWaterfall(); hookPointer(); hookLabels();
+        window.setInterval(() => { try { showWayBack(); } catch (e) { /* not ready */ } }, 400);
         // the spectrum object is made when the page starts, which may be after this
         const wait = window.setInterval(() => {
             if (typeof spectrum === 'undefined' || !spectrum || typeof spectrum.update !== 'function') return;
