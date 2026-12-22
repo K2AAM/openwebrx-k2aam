@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Installed as /usr/local/sbin/k2aam-update and started by k2aam-update.service, as root.
+# Runs the normal one-line update as the station's own user and records how it went.
+set -uo pipefail
+umask 022
+CONF=/etc/k2aam-update.conf
+OWNER=""; SCRIPT_URL=https://raw.githubusercontent.com/K2AAM/openwebrx-k2aam/master/contrib/k2aam-sdr-setup.sh
+# shellcheck disable=SC1090
+. "$CONF"
+DIR=/var/lib/k2aam-update; RULE=/etc/sudoers.d/k2aam-update-run
+mkdir -p "$DIR"
+STARTED=$(date +%s)
+record() {   # state exit
+    printf '{"state":"%s","started":%s,"finished":%s,"exit":%s}\n' "$1" "$STARTED" "$( [ "$1" = running ] && echo null || date +%s)" "$2" > "$DIR/state.new"
+    mv -f "$DIR/state.new" "$DIR/state.json"
+}
+WORK=""
+cleanup() { rm -f "$RULE"; [ -z "$WORK" ] || rm -rf "$WORK"; }
+trap cleanup EXIT
+trap 'record failed 143; exit 143' TERM INT
+record running null
+exec > "$DIR/log" 2>&1
+
+fail() { printf '\nSTOPPED: %s\n' "$*"; record failed 1; exit 1; }
+[ -n "$OWNER" ] && [ "$OWNER" != root ] && id "$OWNER" >/dev/null 2>&1 || fail "$CONF does not name the station's user"
+HOME_DIR=$(getent passwd "$OWNER" | cut -d: -f6)
+
+# The setup script calls sudo and nobody is here to type a password. Allow it for this run only: the
+# rule is removed at the end, and expires by itself should the machine lose power before that.
+WORK=$(mktemp -d); chmod 755 "$WORK"
+{ printf 'Defaults:%s verifypw=any\n' "$OWNER"
+  printf '%s ALL=(ALL:ALL) NOTAFTER=%s NOPASSWD: ALL\n' "$OWNER" "$(date -u -d '+90 minutes' +%Y%m%d%H%M%SZ)"; } > "$WORK/rule"
+visudo -cqf "$WORK/rule" || fail "could not prepare sudo for the update"
+install -m 440 "$WORK/rule" "$RULE"
+
+wget -qO "$WORK/setup.sh" "$SCRIPT_URL" && [ -s "$WORK/setup.sh" ] || fail "could not download the update script from GitHub"
+cd "$HOME_DIR" || fail "$HOME_DIR is missing"
+runuser -u "$OWNER" -- env -i HOME="$HOME_DIR" USER="$OWNER" LOGNAME="$OWNER" LANG=C.UTF-8 \
+    PATH="$HOME_DIR/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    bash "$WORK/setup.sh" </dev/null
+code=$?
+if [ "$code" = 0 ]; then record ok 0; else record failed "$code"; fi
+exit "$code"

@@ -1,0 +1,15 @@
+[Unit]
+Description=K2AAM Fleet: status and updates for the receivers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=k2aam-fleet
+ExecStart=/usr/bin/python3 -I /usr/local/lib/k2aam-fleet/fleet.py
+Restart=on-failure
+RestartSec=5
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

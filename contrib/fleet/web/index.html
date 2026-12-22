@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>K2AAM Fleet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1216">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fleet">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="headline">Checking the receivers</h1>
+    <p id="sub"></p>
+  </header>
+  <section id="news" hidden>
+    <button id="all" class="main"></button>
+    <details><summary>What's new</summary><ul id="changes"></ul></details>
+  </section>
+  <p id="problem" role="alert" hidden></p>
+  <div id="list"></div>
+  <footer><span id="github"></span><button id="check" class="link">Check now</button></footer>
+</main>
+<dialog id="log"><div class="bar"><h2 id="logname"></h2><button id="close">Close</button></div><pre id="lines"></pre></dialog>
+<script src="/app.js"></script>
+</body>
+</html>
