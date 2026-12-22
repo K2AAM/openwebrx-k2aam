@@ -32,14 +32,17 @@ exec > "$DIR/log" 2>&1
 
 fail() { printf '\nSTOPPED: %s\n' "$*"; record failed 1; exit 1; }
 
+# What the package manager itself gave as the reason: its first error is the cause, later ones follow from it.
+apt_reason() { grep -m1 -E '^(E: |dpkg: error|dpkg: unrecoverable|You might want to run|No space left)' "$DIR/log" | cut -c1-240 || true; }
+
 if [ "$KIND" = linux ]; then
     trap '' TERM    # never stop the package manager half way
     printf '\n==> Looking for Linux updates\n'
     dpkg --configure -a || fail "the package system needs repair. In a terminal: sudo dpkg --configure -a"
-    apt-get "${APT[@]}" update || fail "could not get the list of Linux updates"
+    apt-get "${APT[@]}" update || fail "could not get the list of Linux updates. $(apt_reason)"
     printf '\n==> Installing Linux updates\n'
     apt-get "${APT[@]}" -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        upgrade --with-new-pkgs -y || fail "installing the Linux updates failed"
+        upgrade --with-new-pkgs -y || fail "the Linux updates did not install. $(apt_reason)"
     printf '\n==> Checking the receiver\n'
     port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' /etc/openwebrx/openwebrx.conf 2>/dev/null | head -1)
     answers() {

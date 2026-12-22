@@ -97,7 +97,7 @@ function notes(r) {
         out.push(el('div', 'track'));
         note('busy', plain(live ? item.text : d.update.step) || 'Starting');
     } else {
-        if (item && item.state === 'failed') note('bad', 'Update failed: ' + item.text);
+        if (item && item.state === 'failed') note('bad', (state.job.kind === 'linux' ? 'Linux update failed: ' : 'Update failed: ') + item.text);
         else if (d && (d.update.state === 'failed' || d.update.state === 'interrupted')) {
             note('bad', (d.update.kind === 'linux' ? 'Last Linux update failed: ' : 'Last update failed: ') + (d.update.error || d.update.state));
         }
@@ -208,7 +208,8 @@ views.server = {
         if (!r) { this.body.replaceChildren(el('p', '', 'There is no receiver called ' + this.name + '.')); return; }
         const [cls, word] = condition(r);
         this.parts.state.className = 'state ' + cls; this.parts.state.textContent = word;
-        if (this.tab === 'services' && this.info) this.drawDetails();
+        if (this.info && this.info.error && r.data) this.details();      // it was just updated, or came back
+        else if (this.tab === 'services' && this.info) this.drawDetails();
         if (this.tab !== 'overview') return;
         if (!this.graphs.loaded) this.graphs.load();
         const actions = el('div', 'actions wide');
