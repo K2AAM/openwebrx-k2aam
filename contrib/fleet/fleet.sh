@@ -76,6 +76,19 @@ make_user() {
     install -d -m 700 -o k2aam-fleet -g k2aam-fleet "$FLEET_HOME/.ssh"
 }
 
+# need MODULE PACKAGE ...: Python parts from the system. Without them only some pages miss something.
+need() {
+    local missing=()
+    while [ $# -ge 2 ]; do
+        /usr/bin/python3 -c "import $1" 2>/dev/null || missing+=("$2")
+        shift 2
+    done
+    if [ ${#missing[@]} = 0 ]; then return 0; fi
+    note "installing ${missing[*]}"
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq "${missing[@]}" >/dev/null 2>&1 \
+        || note "could not install ${missing[*]}. Some pages will miss something until you do: sudo apt install ${missing[*]}"
+}
+
 # The part every receiver gets, as root: agent PROGRAM_OWNER [PUBLIC KEY]
 receiver_part() {
     local owner=$1 key=${2:-} rule
@@ -83,6 +96,15 @@ receiver_part() {
     make_user
     install -m 755 "$HERE/k2aam-fleet-agent" /usr/local/bin/k2aam-fleet-agent
     install -m 755 "$HERE/k2aam-update" /usr/local/sbin/k2aam-update
+    install -m 755 "$HERE/k2aam-backup" /usr/local/sbin/k2aam-backup
+    # the noise logger's program also measures single frequencies; its hourly service is started from the page
+    local noise=$HERE/../noise-logger
+    [ -d "$noise" ] || noise=$HERE      # sent here by "fleet.sh add", all in one folder
+    install -m 755 "$noise/k2aam-noise-logger" /usr/local/bin/k2aam-measure
+    install -d /usr/local/lib/k2aam-receiver
+    install -m 644 "$HERE/VERSION" /usr/local/lib/k2aam-receiver/VERSION
+    install -m 644 "$noise/k2aam-noise-logger.service" /usr/local/lib/k2aam-receiver/k2aam-noise-logger.service
+    need numpy python3-numpy websocket python3-websocket
     local unit
     for unit in k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer; do
         install -m 644 "$HERE/$unit" "/etc/systemd/system/$unit"
@@ -97,8 +119,8 @@ receiver_part() {
     printf 'OWNER=%s\n' "$owner" > /etc/k2aam-update.conf
     chmod 644 /etc/k2aam-update.conf
     rule=$(mktemp)
-    {   echo "# The K2AAM Fleet page may start updates and restart the receiver or the machine. Nothing else."
-        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl restart sdrplay.service, /usr/bin/systemctl restart cloudflared.service, /usr/bin/systemctl restart k2aam-noise-logger.service, /usr/bin/systemctl reboot"
+    {   echo "# The K2AAM Fleet page may start updates, restart things, and save or restore the settings. Nothing else."
+        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl restart sdrplay.service, /usr/bin/systemctl restart cloudflared.service, /usr/bin/systemctl restart k2aam-noise-logger.service, /usr/bin/systemctl reboot, /usr/local/sbin/k2aam-backup make, /usr/local/sbin/k2aam-backup restore, /usr/local/sbin/k2aam-update noise-on, /usr/local/sbin/k2aam-update noise-off"
     } > "$rule"
     visudo -cqf "$rule" || { rm -f "$rule"; stop "sudo did not accept the rule for the Fleet page"; }
     install -m 440 "$rule" /etc/sudoers.d/k2aam-fleet
@@ -117,9 +139,19 @@ receiver_part() {
 
 app_part() {
     install -d "$APP/web/vendor" /etc/k2aam-fleet
+    need cryptography python3-cryptography
     install -m 644 "$HERE"/*.py "$APP/"
     install -m 644 "$HERE"/web/*.* "$APP/web/"
     install -m 644 "$HERE"/web/vendor/* "$APP/web/vendor/"
+    # a copy of this script and what it sends, for adding receivers from the page
+    if [ "$HERE" != "$APP/kit/fleet" ]; then
+        rm -rf "$APP/kit"
+        install -d "$APP/kit/fleet" "$APP/kit/noise-logger"
+        install -m 644 "$HERE"/VERSION "$HERE"/fleet.sh "$HERE"/k2aam-* "$APP/kit/fleet/"
+        install -m 644 "$HERE"/../noise-logger/k2aam-* "$APP/kit/noise-logger/"
+    fi
+    # the Settings page changes the list of receivers and people
+    chown k2aam-fleet:k2aam-fleet /etc/k2aam-fleet
     # terminals on this machine itself: its own host keys, taken from the disk
     local key
     for key in /etc/ssh/ssh_host_*_key.pub; do
@@ -179,7 +211,7 @@ cmd_add() {
     ssh -M -f -N -o ControlPersist=yes "${mux[@]}" "$target" || stop "could not log in to $target"
     remote=$(ssh "${mux[@]}" "$target" 'mktemp -d')
     [[ $remote == /tmp/* ]] || stop "unexpected answer from $target"
-    tar -C "$HERE" -cf - fleet.sh k2aam-fleet-agent k2aam-update \
+    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup \
         k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
         | ssh "${mux[@]}" "$target" "tar -xf - -C '$remote'"
     say "Setting up $name (its sudo password, if it asks)"
@@ -202,7 +234,7 @@ cmd_uninstall() {
     as_root tailscale serve --https=$PORT off 2>/dev/null || true
     as_root rm -rf /etc/systemd/system/k2aam-fleet.service /etc/systemd/system/k2aam-update.service \
         /etc/systemd/system/k2aam-linux-{update.service,check.service,check.timer} /etc/k2aam-linux.pref "$APP" /etc/k2aam-fleet \
-        /usr/local/bin/k2aam-fleet-agent /usr/local/sbin/k2aam-update /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
+        /usr/local/bin/k2aam-fleet-agent /usr/local/bin/k2aam-measure /usr/local/sbin/k2aam-update /usr/local/sbin/k2aam-backup /usr/local/lib/k2aam-receiver /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
     if id k2aam-fleet >/dev/null 2>&1; then as_root userdel -r k2aam-fleet 2>/dev/null || true; fi
     as_root systemctl daemon-reload
     say "Removed from this machine"

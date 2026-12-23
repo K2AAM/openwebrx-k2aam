@@ -3,12 +3,23 @@
 #   k2aam-update          the normal one-line update of the receiver, as the station's own user
 #   k2aam-update linux    the system's own updates (apt), leaving OpenWebRX+ and its libraries alone
 #   k2aam-update check    only look for system updates (once a day)
+#   k2aam-update noise-on / noise-off    measure the noise on the ham bands every hour, or stop
 # The first two record how it went for the Fleet page.
 set -uo pipefail
 umask 022
 KIND=${1:-receiver}
 APT=(-o Dir::Etc::Preferences=/etc/k2aam-linux.pref -o DPkg::Lock::Timeout=600)
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 LANG=C.UTF-8
+if [ "$KIND" = noise-on ]; then
+    parts=/usr/local/lib/k2aam-receiver
+    /usr/bin/python3 -c 'import numpy, websocket' 2>/dev/null || apt-get "${APT[@]}" install -y -qq python3-numpy python3-websocket >&2 || exit 1
+    install -m 755 /usr/local/bin/k2aam-measure /usr/local/bin/k2aam-noise-logger
+    install -m 644 "$parts/k2aam-noise-logger.service" /etc/systemd/system/k2aam-noise-logger.service
+    [ -e /etc/default/k2aam-noise-logger ] || echo 'NOISE_ARGS=--interval 60' > /etc/default/k2aam-noise-logger
+    systemctl daemon-reload
+    exec systemctl enable --now k2aam-noise-logger.service
+fi
+if [ "$KIND" = noise-off ]; then exec systemctl disable --now k2aam-noise-logger.service; fi
 if [ "$KIND" = check ]; then exec apt-get "${APT[@]}" update -qq; fi
 exec 9> /run/k2aam-update.lock
 flock -n 9 || { echo "an update is already running"; exit 1; }

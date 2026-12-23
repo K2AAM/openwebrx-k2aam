@@ -1,7 +1,7 @@
 from .receiverid import ReceiverIdController
 from owrx.version import openwebrx_version
 from owrx.sdr import SdrService
-from owrx.source import SdrClientClass
+from owrx.client import ClientRegistry
 from owrx.config import Config
 from owrx.jsons import Encoder
 import json
@@ -30,10 +30,25 @@ class StatusController(ReceiverIdController):
             # which profile is on, for the K2AAM Fleet page
             stats["active_profile"] = receiver.getProfileName()
             stats["running"] = receiver.isAvailable()
-            stats["listeners"] = len(receiver.getClients(SdrClientClass.USER))
+            people = [c for c in self.getListeners() if getattr(c, "sdr", None) is receiver]
+            stats["listeners"] = len(people)
+            stats["modes"] = {}
+            for mode in map(self.getMode, people):
+                stats["modes"][mode] = stats["modes"].get(mode, 0) + 1
         except Exception:
             logger.exception("could not tell the state of %s", receiver.getName())
         return stats
+
+    def getListeners(self):
+        return [c for c in ClientRegistry.getSharedInstance().clients.copy()
+                if not getattr(getattr(c, "conn", None), "k2aam_tool", False)]
+
+    def getMode(self, client):
+        dsp = getattr(client, "dsp", None)
+        for key in ("secondary_mod", "mod"):
+            if dsp is not None and key in dsp.props and dsp.props[key]:
+                return str(dsp.props[key])
+        return "?"
 
     def indexAction(self):
         pm = Config.get()
@@ -48,5 +63,7 @@ class StatusController(ReceiverIdController):
             "max_clients": pm["max_clients"],
             "version": openwebrx_version,
             "sdrs": [self.getReceiverStats(r) for r in SdrService.getActiveSources().values()],
+            "listeners": len(self.getListeners()),
+            "failed": [s.getName() for s in SdrService.getAllSources().values() if s.isEnabled() and s.isFailed()],
         }
         self.send_response(json.dumps(status, cls=Encoder), content_type="application/json")

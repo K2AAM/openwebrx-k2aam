@@ -92,6 +92,7 @@ function notes(r) {
     if (!d && r.checked) {
         note('small', 'Since ' + new Date(r.since * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + '. ' + (r.error || ''));
     }
+    state.trouble.filter(t => t.name === r.name && (d || t.fixing)).forEach(t => note(t.fixing ? 'busy' : 'bad', t.fixing ? 'It ' + t.text + '. Fleet is restarting it' : t.text[0].toUpperCase() + t.text.slice(1)));
     const live = item && state.job.running && item.state === 'updating';
     if (live || d && d.update.state === 'running') {
         out.push(el('div', 'track'));
@@ -181,7 +182,7 @@ views.server = {
         const head = el('header', 'server'), top = el('div', 'top');
         top.append(el('h1', '', name), this.parts.state = el('span', 'state'));
         const tabs = el('nav', 'tabs');
-        for (const [id, text] of [['overview', 'Overview'], ['logs', 'Logs'], ['services', 'Services']]) {
+        for (const [id, text] of [['overview', 'Overview'], ['logs', 'Logs'], ['services', 'Services'], ['backups', 'Backups']]) {
             const a = link(text, page({name}, id === 'overview' ? '' : id));
             if (id === this.tab) a.setAttribute('aria-current', 'page');
             tabs.append(a);
@@ -189,6 +190,7 @@ views.server = {
         head.append(top, tabs); box.append(head);
         this.body = el('div'); box.append(this.body);
         if (this.tab === 'logs') { views.logs.build(this.body, [name]); return; }
+        if (this.tab === 'backups') { this.body.append(this.parts.backups = el('div')); this.care(); return; }
         if (this.tab === 'services') { this.body.append(this.parts.services = el('div', 'services')); this.details(); return; }
         this.body.append(this.parts.now = el('section', 'panel'), this.parts.radio = el('section', 'panel'),
             this.parts.graphs = el('section'), this.parts.machine = el('section', 'panel'));
@@ -201,13 +203,19 @@ views.server = {
         try { this.info = await call('/api/details/' + encodeURIComponent(name)); } catch (e) { this.info = {error: e.message}; }
         if (this.body === body && this.name === name) this.drawDetails();
     },
-    tick() { if (this.tab === 'logs') views.logs.tick(); else { this.details(); if (this.graphs && this.tab === 'overview') this.graphs.load(); } },
-    leave() { if (this.tab === 'logs') views.logs.leave(); this.info = null; },
+    async care() {
+        const name = this.name, body = this.body;
+        try { this.saved = (await call('/api/care')); } catch (e) { problem(e.message); return; }
+        if (this.body === body && this.name === name) drawBackups(this.parts.backups, name, this.saved, () => this.care());
+    },
+    tick() { if (this.tab === 'backups') return; if (this.tab === 'logs') views.logs.tick(); else { this.details(); if (this.graphs && this.tab === 'overview') this.graphs.load(); } },
+    leave() { this.saved = null; if (this.tab === 'logs') views.logs.leave(); this.info = null; },
     update() {
         const r = state.receivers.find(one => one.name === this.name);
         if (!r) { this.body.replaceChildren(el('p', '', 'There is no receiver called ' + this.name + '.')); return; }
         const [cls, word] = condition(r);
         this.parts.state.className = 'state ' + cls; this.parts.state.textContent = word;
+        if (this.tab === 'backups') { if (this.saved && this.saved.backups[this.name]) drawBackups(this.parts.backups, this.name, this.saved, () => this.care()); return; }
         if (this.info && this.info.error && r.data) this.details();      // it was just updated, or came back
         else if (this.tab === 'services' && this.info) this.drawDetails();
         if (this.tab !== 'overview') return;
@@ -277,8 +285,10 @@ views.graphs = {
 function drawNav() {
     const nav = $('nav'), here = route.split('/'), items = [['', 'Receivers', !here[0]]];
     state.receivers.forEach(r => items.push(['s/' + encodeURIComponent(r.name), r.name, here[0] === 's' && decodeURIComponent(here[1]) === r.name, condition(r)]));
-    items.push(['graphs', 'Graphs', here[0] === 'graphs'], ['logs', 'Logs', here[0] === 'logs']);
+    const alarms = state.trouble.length;
+    items.push(['radio', 'Radio', here[0] === 'radio'], ['graphs', 'Graphs', here[0] === 'graphs'], ['logs', 'Logs', here[0] === 'logs']);
     if (state.terminal) items.push(['terminal', 'Terminal', here[0] === 'terminal']);
+    items.push(['alerts', 'Alerts' + (alarms ? ' (' + alarms + ')' : ''), here[0] === 'alerts'], ['settings', 'Settings', here[0] === 'settings']);
     const key = JSON.stringify(items);
     if (nav.dataset.key === key) return;
     nav.dataset.key = key;
@@ -301,14 +311,18 @@ function go() {
     view = kind === 's' ? views.server : views[kind] || views.home;
     const box = $('view'); box.replaceChildren(); box.className = kind || 'home';
     window.scrollTo(0, 0);
-    if (kind === 's') view.build(box, decodeURIComponent(name || ''), tab); else view.build(box);
+    if (kind === 's') view.build(box, decodeURIComponent(name || ''), tab); else view.build(box, name);
     draw();
 }
 function draw() { if (state) { drawNav(); if (view && view.update) view.update(); } }
 window.addEventListener('hashchange', go);
 
 async function load() {
-    try { state = await call('/api/state'); if (load.broken) problem(''); load.broken = false; draw(); }
+    try {
+        const next = await call('/api/state');
+        if (load.build !== undefined && next.build !== load.build && !(view === views.terminal && terminals.size)) { location.reload(); return; }
+        if (load.build === undefined) load.build = next.build;
+        state = {trouble: [], ...next}; if (load.broken) problem(''); load.broken = false; draw(); }
     catch (e) { load.broken = true; problem(e.message); }
     if (logFor && $('log').open) showLog();
 }

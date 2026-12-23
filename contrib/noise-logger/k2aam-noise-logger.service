@@ -5,7 +5,9 @@ Wants=openwebrx.service
 
 [Service]
 User=openwebrx
-ExecStart=/usr/local/bin/k2aam-noise-logger --print
+# The Fleet page sets NOISE_ARGS here, for example "--interval 60"
+EnvironmentFile=-/etc/default/k2aam-noise-logger
+ExecStart=/usr/local/bin/k2aam-noise-logger --print $NOISE_ARGS
 StateDirectory=k2aam-noise
 Restart=on-failure
 RestartSec=60

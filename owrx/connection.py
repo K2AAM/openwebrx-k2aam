@@ -692,6 +692,8 @@ class HandshakeMessageHandler(Handler):
                 logger.debug("handshake complete, handing off to %s", client.__name__)
                 # hand off all further communication to the correspondig connection
                 conn.send("CLIENT DE SERVER server=openwebrx version={version}".format(version=openwebrx_version))
+                # K2AAM: our own measuring tools connect like a listener; status.json does not count them as one
+                conn.k2aam_tool = handshake.get("client", "").startswith("k2aam-")
                 conn.setMessageHandler(client(conn))
             else:
                 logger.warning('invalid handshake received')

@@ -25,11 +25,11 @@ function clock(t, hours) {
     return new Date(t * 1000).toLocaleString([], hours > 24 ? {weekday: 'short', hour: 'numeric'} : {hour: 'numeric', minute: '2-digit'});
 }
 
-function chart(box, title, unit, least, series, data, hours) {
+function chart(box, title, unit, least, series, data, hours, range) {
     const W = Math.max(240, box.clientWidth - 32), H = 170, left = 40, right = 8, top = 10, bottom = 24;
     const all = series.flatMap(s => s.values.filter(v => v !== null));
-    const max = niceTop(Math.max(least, ...all));
-    const x = t => left + (t - data.from) / (data.to - data.from) * (W - left - right), y = v => top + (1 - Math.max(0, v) / max) * (H - top - bottom);
+    const min = range ? range[0] : 0, max = range ? range[1] : niceTop(Math.max(least, ...all));
+    const x = t => left + (t - data.from) / (data.to - data.from) * (W - left - right), y = v => top + (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min)) * (H - top - bottom);
     const head = el('div', 'charthead'); head.append(el('h3', '', title + (unit && unit !== '%' ? ', ' + unit : '')));
     if (series.length === 1) {
         const last = series[0].values.filter(v => v !== null).pop();
@@ -37,7 +37,7 @@ function chart(box, title, unit, least, series, data, hours) {
     }
     const art = svg('svg', {width: W, height: H, role: 'img', 'aria-label': title + ' over time. The numbers are in the table below.'});
     for (let i = 0; i <= 2; i++) {
-        const v = max * i / 2;
+        const v = min + (max - min) * i / 2;
         art.append(svg('line', {x1: left, x2: W - right, y1: y(v), y2: y(v), class: i ? 'grid' : 'base'}));
         const label = svg('text', {x: left - 7, y: y(v) + 4, 'text-anchor': 'end'}); label.textContent = +v.toFixed(2) + (unit === '%' ? '%' : ''); art.append(label);
     }
