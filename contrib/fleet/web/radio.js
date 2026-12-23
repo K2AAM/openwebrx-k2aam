@@ -41,10 +41,10 @@ pages.compare = {
         input.type = 'text'; input.inputMode = 'decimal'; input.placeholder = 'kHz'; input.setAttribute('aria-label', 'Frequency in kHz'); input.className = 'freq';
         input.value = this.value || '10000'; form.append(input, go);
         const quick = el('div', 'legend');
-        [['WWV 5', 5000], ['WWV 10', 10000], ['WWV 15', 15000], ['CHU 3.33', 3330], ['CHU 7.85', 7850], ['40 m FT8', 7075], ['20 m FT8', 14075]].forEach(([text, khz]) => {
+        [['WWV 2.5', 2500], ['WWV 5', 5000], ['WWV 10', 10000], ['WWV 15', 15000], ['WWV 20', 20000], ['40 m FT8', 7075], ['20 m FT8', 14075]].forEach(([text, khz]) => {
             const b = el('button', '', text); b.type = 'button'; b.onclick = () => { input.value = khz; run(); }; quick.append(b);
         });
-        const about = el('p', 'small gap', 'Time signals such as WWV and CHU are best for this: steady, and strong everywhere. If a receiver has to change its profile for it, that takes half a minute, and it only does so when nobody is listening.');
+        const about = el('p', 'small gap', 'WWV is best for this, because it is steady and always on. Pick the one that is strongest at this time of day. If a receiver has to change its profile for it, that takes half a minute, and it only does so when nobody is listening.');
         const out = el('div', 'charts two'); box.append(form, quick, about, out);
         const run = async () => {
             const khz = parseFloat(input.value.replace(',', '.'));
