@@ -23,11 +23,12 @@ window.addEventListener('DOMContentLoaded', () => { views.radio = {
         this.tab = pages[tab] ? tab : 'compare';
         const head = el('header', 'server'), tabs = el('nav', 'tabs');
         head.append(el('h1', '', 'Radio'), tabs); box.append(head);
-        for (const [id, text] of [['compare', 'Compare'], ['decodes', 'Decodes'], ['noise', 'Noise floor'], ['listening', 'Listeners']]) {
+        for (const [id, text] of [['compare', 'Compare'], ['decodes', 'Decodes'], ['beacons', 'Beacons'], ['noise', 'Noise floor'], ['listening', 'Listeners']]) {
             const a = link(text, '#radio/' + id); if (id === this.tab) a.setAttribute('aria-current', 'page'); tabs.append(a);
         }
         this.body = el('div'); box.append(this.body); this.ready = false;
         this.page = pages[this.tab];
+        const on = tabs.querySelector('[aria-current]'); tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2;
     },
     update() { if (!this.ready) { this.ready = true; this.page.build(this.body); } },
     tick() { if (this.page.tick) this.page.tick(); },
@@ -199,5 +200,47 @@ pages.listening = {
         r.hourly.forEach((v, h) => { const c = el('div'), i = el('i'); i.style.height = v / top * 100 + '%'; c.title = h + ':00, ' + v + ' listeners on average'; c.append(i); if (h % 6 === 0) c.append(el('span', '', (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'))); clock.append(c); });
         this.out.replaceChildren(el('h2', 'gap', 'Favorite profiles, in hours listened'), this.bars(r.profiles.map(p => { const l = el('span'); l.append(named(p.name), ' ' + p.profile); return [l, p.hours, colorOf(p.name)]; })),
             el('h2', 'gap', 'Modes'), this.bars(r.modes.map(m => [m.mode.toUpperCase(), m.hours])), el('h2', 'gap', 'Time of day, listeners on average'), clock);
+    }
+};
+
+// ---- radio beacons at night
+const far_ = km => /^en-(US|GB)/.test(navigator.language) ? Math.round(km / 1.609).toLocaleString() + ' mi' : km.toLocaleString() + ' km';
+pages.beacons = {
+    build(box) {
+        this.when = this.when || 'night'; this.text = '';
+        const bar = el('div', 'filters'); ranges(bar, [['night', 'This night'], ['week', 'Last week'], ['all', 'Ever']], this.when, w => { this.when = w; this.load(); });
+        const search = el('input'); search.type = 'search'; search.placeholder = 'Ident, place, kHz'; search.setAttribute('aria-label', 'Search beacons'); search.oninput = () => { this.text = search.value.trim().toLowerCase(); this.draw(); };
+        bar.append(search); this.top = el('div'); this.out = el('div'); box.append(this.top, bar, this.out); this.load();
+        this.timer = setInterval(() => { if (this.data && this.data.running) this.load(); }, 5000);
+    },
+    leave() { clearInterval(this.timer); },
+    tick() { this.load(); },
+    async load() { const when = this.when; try { const d = await call('/api/beacons?when=' + when); if (when === this.when) { this.data = d; this.draw(); } } catch (e) { problem(e.message); } },
+    draw() {
+        const d = this.data; if (!d || !this.out.isConnected) return;
+        const names = state.receivers.map(r => r.name), panel = el('section', 'panel'), act = el('div', 'actions wide');
+        panel.append(el('p', '', d.running ? 'Listening now. This takes about five minutes.' : 'Listens to 190–535 kHz for 75 seconds every two hours from 8 PM to 6 AM, when nobody else is listening. Background decoding pauses for about two minutes.'));
+        if (!d.allowed) panel.append(el('p', 'warn', 'Switched off under Settings, or Fleet is paused.'));
+        names.forEach(n => {
+            const run = d.runs[n], l = el('label', 'check'), t = el('input'); t.type = 'checkbox'; t.checked = !!d.on[n];
+            t.onchange = () => call('/api/manage/beacons', {name: n, on: t.checked}).then(() => { problem(''); this.load(); }).catch(e => { problem(e.message); this.load(); });
+            const words = el('span'); words.append(named(n), el('span', 'small dim', run ? ' ' + (run.note === 'busy' ? 'somebody was listening' : run.note) + ', ' + ago(d.now - run.last) : ' every night')); l.append(t, words); panel.append(l);
+        });
+        const go = el('button', 'main', d.running ? 'Listening' : 'Listen now'); go.disabled = d.running;
+        go.onclick = async () => { go.disabled = true; try { await call('/api/beacons/now', {names: state.receivers.filter(r => r.data).map(r => r.name)}); problem(''); } catch (e) { problem(e.message); } this.load(); };
+        act.append(go); panel.append(act); this.top.replaceChildren(panel);
+        const all = d.heard.filter(b => !this.text || [b.ident, b.place, b.country, b.khz].join(' ').toLowerCase().includes(this.text)), sure = all.filter(b => b.certain), maybe = all.filter(b => !b.certain);
+        if (!all.length) return this.out.replaceChildren(el('p', 'panel', this.text ? 'Nothing matches.' : 'No beacons yet. Switch it on for tonight, or listen now. Beacons carry far only after dark.'));
+        const heard = names.filter(n => all.some(b => b.names[n])), cell = (b, n) => {
+            const h = b.names[n]; if (!h) return null;
+            const s = el('span', heard.some(o => o !== n && b.names[o]) && heard.every(o => o === n || !b.names[o] || b.names[o].db <= h.db - 2) ? 'ok' : ''); s.append(h.db.toFixed(0) + ' dB'); s.title = h.times + (h.times === 1 ? ' time' : ' times') + ', last ' + day(h.last); return s;
+        };
+        const table = list => tableOf(['kHz', 'Ident', 'Where', 'Distance', ...heard.map(named)], list.map(b => {
+            const id = el('span'); id.append(el('b', '', b.ident)); if (this.when !== 'all' && b.first >= d.since && d.since) id.append(el('span', 'new', 'new'));
+            return [String(b.khz), id, b.place ? b.place + ', ' + b.country : '–', b.km === undefined ? null : far_(b.km) + ' ' + b.way, ...heard.map(n => cell(b, n))];
+        }));
+        const far = sure.filter(b => b.km).sort((a, b) => b.km - a.km)[0];
+        this.out.replaceChildren(el('p', 'verdict', sure.length + (sure.length === 1 ? ' beacon' : ' beacons') + (far ? '. Farthest: ' + far.ident + ', ' + far.place + ', ' + far_(far.km) : '')),
+            ...(sure.length ? [table(sure)] : []), ...(maybe.length ? [el('h2', 'gap', 'Perhaps'), el('p', 'small gap', 'Heard once and weakly, so it may be chance.'), table(maybe)] : []));
     }
 };

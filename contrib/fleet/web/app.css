@@ -134,3 +134,6 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--go); outlin
   .spot { grid-template-columns: 66px 1fr auto auto; } .spot .dim:nth-of-type(3) { display: none; } .spot .who { order: 5; grid-column: 1 / 4; } .spot .n:last-child { order: 6; } .spot b { order: -1; grid-column: 2; grid-row: 1; } .spot time { order: -2; }
   .event { grid-template-columns: 1fr auto; } .event span { grid-column: 1 / -1; } .event time { order: 2; } .fields label { max-width: none; }
 }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; } label.check input { flex: none; width: 20px; height: 20px; accent-color: var(--go); }
+p.verdict { font-size: 18px; font-weight: 600; margin: 0 0 12px; } .new { margin-left: 8px; color: var(--go); font-size: 13px; } #paused { margin-top: 8px; } #paused a { color: inherit; }
+.tabs { overflow-x: auto; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } .tabs a { white-space: nowrap; flex: none; }

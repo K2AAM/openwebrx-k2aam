@@ -1,0 +1,274 @@
+#!/usr/bin/python3 -I
+"""K2AAM beacon listener: which radio beacons (NDBs, 190 to 535 kHz) can this receiver hear right now?
+
+Listens to the whole band at once for a bit over a minute, through the radio profile that shows most of it,
+and only when nobody is listening. For the Fleet page, which sends the beacons to look for on standard
+input:  {"seconds": 75, "beacons": [[kHz, "IDENT"], ...]}
+
+A beacon repeats its ident in Morse every few seconds. So for each channel this finds what repeats, lays all
+repetitions on top of each other, which digs weak ones out of the noise, and compares the result with the
+idents listed on that frequency. A match counts only if it beats a few dozen made-up idents too.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import random
+import socket
+import sys
+import time
+
+import numpy as np
+
+TOOLS = ("/usr/local/bin/k2aam-measure", "/usr/local/bin/k2aam-noise-logger")
+LOW, HIGH = 190000, 535000
+STEP = 25               # Hz per bin
+HOP = 0.016             # seconds per frame
+OFFSETS = [15, 16, 17, 39, 40, 41, 42]      # Morse tone beside the carrier in bins: 400 Hz (Canada) or 1020 Hz
+DRIFT = range(-2, 3)    # the carrier may be a little off
+MORSE = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", (
+    ".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --.. "
+    "----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----.").split()))
+QUIET = 5               # dots of silence before and after
+UNITS = [0.075 * 1.065 ** i for i in range(16)]     # seconds per dot, about 16 down to 6 words a minute
+
+
+def keying(ident):
+    """On and off, one value per dot length."""
+    out = []
+    for letter in ident:
+        for mark in MORSE.get(letter, letter):      # a letter, or its dots and dashes themselves
+            out += [1] * (3 if mark == "-" else 1) + [0]
+        out += [0, 0]
+    return out[:-3]
+
+
+def near_misses(ident):
+    """Everything one dot or dash away from an ident, as lists of dots and dashes."""
+    marks, out = [MORSE[c] for c in ident], []
+    for i, one in enumerate(marks):
+        changed = [one[:n] + (".-"[m == "."]) + one[n + 1:] for n, m in enumerate(one)] + [one[1:], one[:-1], "." + one, "-" + one, one + ".", one + "-"]
+        out += [tuple(filter(None, marks[:i] + [c] + marks[i + 1:])) for c in changed]
+    return [o for o in out if o]
+
+
+def kernel(ident, unit):
+    """What the ident looks like in frames, sums to zero, length one. The silence around it is longer than
+    between letters, so that AT is not found inside CAT."""
+    keys = np.array([0] * QUIET + keying(ident) + [0] * QUIET, np.float32)
+    n = int(round(len(keys) * unit / HOP))
+    k = keys[np.minimum((np.arange(n) * HOP / unit).astype(int), len(keys) - 1)]
+    k = np.convolve(k, [0.25, 0.5, 0.25], "same")       # the filter rounds the edges
+    k = k - k.mean()
+    return k / np.sqrt((k * k).sum())
+
+
+def waterfall(blocks, rate, center, seconds, low, high):
+    """Levels in half dB, frames x bins from low to high. blocks yields complex samples."""
+    n, hop = int(round(rate / STEP)), int(round(rate * HOP))
+    first = int(round((low - center) / STEP)) + n // 2
+    count = int(round((high - low) / STEP)) + 1
+    window = np.hanning(n).astype(np.float32)
+    frames = int(seconds / HOP)
+    out = np.zeros((frames, count), np.uint8)
+    rest, i, zero = np.zeros(0, np.complex64), 0, None
+    for block in blocks:
+        rest = np.concatenate((rest, block))
+        while len(rest) >= n and i < frames:
+            spec = np.fft.fftshift(np.fft.fft(rest[:n] * window))[first:first + count]
+            level = 20 * np.log10(spec.real ** 2 + spec.imag ** 2 + 1e-30)
+            if zero is None:
+                zero = np.median(level) - 80        # room for 40 dB below the usual level and 87 above
+            out[i] = np.clip(level - zero, 0, 255)
+            rest, i = rest[hop:], i + 1
+        if i >= frames:
+            break
+    return out[:i]
+
+
+def repeats(series):
+    """For each row the period (in frames) with which it repeats best, and how clearly."""
+    rows, n = series.shape
+    size = 1 << int(np.ceil(np.log2(2 * n)))
+    spectrum = np.fft.rfft(series, size, axis=1)
+    ac = np.fft.irfft(spectrum.real ** 2 + spectrum.imag ** 2, axis=1)[:, :n].astype(np.float32)
+    ac /= ac[:, :1] + 1e-9
+    periods = np.arange(2.8 / HOP, min(16 / HOP, n / 3), 0.15)
+    score = np.zeros((rows, len(periods)), np.float32)
+    count = np.zeros(len(periods), np.float32)
+    for k in range(1, 9):
+        at = np.rint(k * periods).astype(int)
+        good = at < n * 0.75
+        score[:, good] += ac[:, at[good]] / (1 - at[good] / n)
+        count[good] += 1
+    score *= 1 / np.sqrt(count)
+    best = score.argmax(1)
+    return periods[best], score[np.arange(rows), best]
+
+
+def fold(row, period):
+    size = int(round(period))
+    place = (np.arange(len(row)) % period / period * size).astype(int) % size
+    return np.bincount(place, row, size) / np.maximum(1, np.bincount(place, minlength=size)), len(row) / period
+
+
+def match(profile, turns, spread, idents):
+    """[(likeness, clearness, on over off, ident)] best first."""
+    size = len(profile)
+    spectrum = np.fft.rfft(profile, size)
+    level = np.concatenate((profile, profile))
+
+    def best_of(ident, units):
+        best = None
+        for unit in units:
+            k = kernel(ident, unit)
+            if len(k) > size:
+                continue
+            fit = np.fft.irfft(spectrum * np.conj(np.fft.rfft(k, size)), size)
+            at = int(fit.argmax())
+            part = level[at:at + len(k)]
+            alike = float(fit[at] / (np.sqrt(((part - part.mean()) ** 2).sum()) + 1e-9))
+            if best is None or alike * fit[at] > best[0]:
+                on = k > 0
+                best = (alike * fit[at], alike, float(fit[at] / (spread / np.sqrt(turns))), float(part[on].mean() - part[~on].mean()), ident, unit)
+        return best
+    # first roughly, for all; then the speed to one percent, because over a long ident a small error adds up to a dot
+    rough = sorted(filter(None, (best_of(i, UNITS) for i in idents)), key=lambda b: -b[0])[:8]
+    fine = [best_of(r[4], [r[5] * (1 + 0.01 * n) for n in range(-4, 5)]) for r in rough]
+    return sorted((f[1:5] for f in fine if f), key=lambda f: -f[0])
+
+
+def search(levels, low, beacons):
+    """levels: from waterfall(). Returns the beacons heard."""
+    crash = np.median(levels, axis=1).astype(np.float32) / 2       # static hits all channels at once
+
+    def column(at):     # one bin over time, in dB from its usual level; made when needed, the whole would be big
+        x = levels[:, at].astype(np.float32) / 2 - crash
+        x = np.clip(x - np.median(x), -10, 30)
+        x[1:-1] = (x[:-2] + x[1:-1] + x[2:]) / 3        # shorter than any dot
+        return x
+    listed = {}
+    for khz, ident in beacons:
+        if ident and all(c in MORSE for c in ident) and len(ident) <= 4:
+            listed.setdefault(khz, set()).add(ident)
+    dice = random.Random(7)
+    heard = []
+    for khz, idents in sorted(listed.items()):
+        carrier = int(round((khz * 1000 - low) / STEP))
+        pairs = [(d, o) for o in OFFSETS for d in DRIFT if carrier + d - o >= 0 and carrier + d + o < levels.shape[1]]
+        if not pairs:
+            continue
+        bins = {at: column(at) for d, o in pairs for at in (carrier + d + o, carrier + d - o)}
+        series = np.stack([bins[carrier + d + o] + bins[carrier + d - o] for d, o in pairs], 0)
+        series -= series.mean(1, keepdims=True)
+        spread = series.std(1)
+        periods, clear = repeats(series)
+        decoys = set()
+        while len(decoys) < 40:
+            other = "".join(dice.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ") for _ in range(dice.choice([len(i) for i in sorted(idents)])))
+            if other not in idents:
+                decoys.add(other)
+        best = {}
+        for row in np.argsort(-clear)[:5]:
+            profile, turns = fold(series[row], periods[row])
+            ranking = match(profile, turns, spread[row], sorted(idents) + sorted(decoys))
+            if not ranking:
+                continue
+            alike, sure, over, ident = ranking[0]
+            # the louder, the better it must fit: loud with a poor fit is some other beacon
+            if ident not in idents or sure < 12 or alike < min(0.93, 0.72 + 0.0042 * sure):
+                continue
+            rival = next((r[0] for r in ranking if r[3] in decoys), 0)
+            if alike - rival < 0.05:
+                continue
+            # one dot more or less would fit better: that is some other beacon, not on the list
+            close = match(profile, turns, spread[row], [ident, *near_misses(ident)])
+            own = next((c[0] for c in close if c[3] == ident), 0)
+            if own < close[0][0] - 0.015:
+                continue
+            if ident not in best or sure > best[ident]["sure"]:
+                best[ident] = {"khz": khz, "ident": ident, "db": round(over / 2, 1), "sure": round(sure, 1), "alike": round(alike, 2),
+                               "every": round(float(periods[row]) * HOP, 1), "tone": pairs[row][1] * STEP}
+        heard += best.values()
+    return heard
+
+
+def main():
+    path = next(t for t in TOOLS if os.path.exists(t))
+    loader = importlib.machinery.SourceFileLoader("tool", path)
+    spec = importlib.util.spec_from_loader("tool", loader)
+    tool = importlib.util.module_from_spec(spec)
+    loader.exec_module(tool)
+    real, sys.stdout = sys.stdout, sys.stderr
+    print(json.dumps(listen(tool, json.load(sys.stdin))), file=real)
+
+
+def stream(tool, stop):
+    """Complex samples from the radio, a tenth of a second or so at a time."""
+    with socket.create_connection(("127.0.0.1", tool.connector_port()), timeout=5) as s:
+        left = b""
+        while not stop():
+            data = left + s.recv(1 << 20)
+            if data == left:
+                raise RuntimeError("the radio stopped")
+            whole = len(data) // 8 * 8
+            left = data[whole:]
+            yield np.frombuffer(data[:whole], np.complex64)
+
+
+def listen(tool, ask):
+    seconds = max(30, min(120, int(ask.get("seconds", 75))))
+    o = tool.Owrx()
+    home = switched = None
+    try:
+        home = o.ready()
+        if tool.listeners(1) > 0:
+            return {"busy": True}
+        wanted = tool.choose(o.profiles, tool.fetch("status.json"), LOW, HIGH)
+        if wanted is None:
+            return {"error": "No profile covers 190 to 535 kHz."}
+        if wanted[0] != home:
+            switched = wanted[0]
+            o.select(switched)
+            o.wait_profile(switched)
+            time.sleep(tool.SETTLE_S)
+        c = o.config()
+        half = c["samp_rate"] * 0.45
+        low, high = max(LOW - 2000, c["center_freq"] - half), min(HIGH + 2000, c["center_freq"] + half)
+        low = round(low / STEP) * STEP
+        came = []
+
+        def stop():         # somebody comes to listen: let them have the radio
+            now = time.time()
+            if not came or now - came[-1] > 5:
+                came.append(now)
+                if tool.listeners(1) > 0:
+                    raise InterruptedError
+            return False
+        began = time.time()
+        levels = waterfall(stream(tool, stop), c["samp_rate"], c["center_freq"], seconds, low, high)
+        if len(levels) < 25 / HOP:
+            return {"error": "The radio gave too little to listen to."}
+        if home and switched:       # give the radio back before the thinking starts
+            o.select(home)
+            o.wait_profile(home)
+            switched = None
+        inside = [b for b in ask["beacons"] if low + 1100 <= b[0] * 1000 <= high - 1100]
+        return {"heard": search(levels, low, inside), "looked": len(inside), "low": round(low / 1000), "high": round(high / 1000),
+                "seconds": round(time.time() - began), "profile": o.profiles.get(wanted[0], "")}
+    except InterruptedError:
+        return {"busy": True}
+    except Exception as e:
+        return {"error": str(e)[:200]}
+    finally:
+        try:
+            if switched and home and tool.listeners(1) == 0:
+                o.select(home)
+                o.wait_profile(home)
+        except Exception as e:
+            print("could not restore the profile", home, e, file=sys.stderr)
+        o.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -127,7 +127,7 @@ class Watch:
             return False
         recent = [t for t in self.repairs.get(name, []) if now - t < WINDOW]
         self.repairs[name] = recent
-        return self.settings()["heal"].get(name, True) and one["tries"] < 2 and len(recent) < TRIES
+        return self.settings()["repairs"] and self.settings()["heal"].get(name, True) and one["tries"] < 2 and len(recent) < TRIES
 
     def fix(self, name, kind, one):
         # first the receiver; if that was not it, or it was the radio, the driver and then the receiver
