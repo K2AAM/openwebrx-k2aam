@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Answers the K2AAM Fleet page on one receiver. It knows these words and nothing else:
 status, details, log, journal, update, linux, restart, reboot, service, noise, noise-on, noise-off,
-measure, backup, restore, rollback, guard, keep, kept, keep-only, give. The Fleet page's SSH key can only run this program."""
+measure, beacons, backup, restore, rollback, guard, keep, kept, keep-only, give. The Fleet page's SSH key can only run this program."""
 import base64
 import json
 import os
@@ -125,7 +125,7 @@ def details():
     memory = re.search(r"^MemTotal:\s+(\d+)", text("/proc/meminfo"), re.M)
     disk = shutil.disk_usage("/")
     return {
-        "services": services(), "usb": usb_radios(),
+        "gps": gps(), "services": services(), "usb": usb_radios(),
         "sdrs": [{k: s.get(k) for k in ("name", "type", "active_profile", "running", "listeners")} | {"profiles": len(s.get("profiles", []))}
                  for s in page.get("sdrs", [])],
         "machine": {"system": release.group(1) if release else "", "kernel": os.uname().release,
@@ -383,6 +383,24 @@ def previous():
     return (text("/var/lib/k2aam-setup/previous").split() + ["", ""])[1] or "unknown"
 
 
+def beacons():
+    """Listen for radio beacons; what to look for comes on standard input."""
+    done = subprocess.run(["/usr/bin/nice", "-n", "15", "/usr/local/bin/k2aam-beacons"], stdin=sys.stdin, capture_output=True, text=True, timeout=600)
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        return {"error": (done.stderr.strip().splitlines() or ["it did not work"])[-1][:200]}
+
+
+def gps():
+    """Where the receiver says it is, for distances."""
+    try:
+        place = json.loads(web(port(), "/status.json"))["receiver"]["gps"]
+        return [round(float(place["lat"]), 3), round(float(place["lon"]), 3)]
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
 def helper(*args):
     """One of our own programs that needs root. Its output goes straight through."""
     done = subprocess.run(["/usr/bin/sudo", "-n", *args], capture_output=True, text=True, stdin=sys.stdin)
@@ -443,6 +461,8 @@ def main():
                 answer = privileged("restart", "openwebrx.service")
     elif word == "noise":
         answer = noise(ask)
+    elif word == "beacons":
+        answer = beacons()
     elif word == "measure":
         answer = measure(ask)
     elif word in ("noise-on", "noise-off"):

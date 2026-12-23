@@ -29,7 +29,6 @@ DRIFT = range(-2, 3)    # the carrier may be a little off
 MORSE = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", (
     ".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --.. "
     "----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----.").split()))
-DEBUG = None
 QUIET = 5               # dots of silence before and after
 UNITS = [0.075 * 1.065 ** i for i in range(16)]     # seconds per dot, about 16 down to 6 words a minute
 
@@ -38,10 +37,19 @@ def keying(ident):
     """On and off, one value per dot length."""
     out = []
     for letter in ident:
-        for mark in MORSE[letter]:
+        for mark in MORSE.get(letter, letter):      # a letter, or its dots and dashes themselves
             out += [1] * (3 if mark == "-" else 1) + [0]
         out += [0, 0]
     return out[:-3]
+
+
+def near_misses(ident):
+    """Everything one dot or dash away from an ident, as lists of dots and dashes."""
+    marks, out = [MORSE[c] for c in ident], []
+    for i, one in enumerate(marks):
+        changed = [one[:n] + (".-"[m == "."]) + one[n + 1:] for n, m in enumerate(one)] + [one[1:], one[:-1], "." + one, "-" + one, one + ".", one + "-"]
+        out += [tuple(filter(None, marks[:i] + [c] + marks[i + 1:])) for c in changed]
+    return [o for o in out if o]
 
 
 def kernel(ident, unit):
@@ -106,25 +114,28 @@ def fold(row, period):
 
 def match(profile, turns, spread, idents):
     """[(likeness, clearness, on over off, ident)] best first."""
-    size, found = len(profile), []
+    size = len(profile)
     spectrum = np.fft.rfft(profile, size)
     level = np.concatenate((profile, profile))
-    for ident in idents:
+
+    def best_of(ident, units):
         best = None
-        for unit in UNITS:
+        for unit in units:
             k = kernel(ident, unit)
             if len(k) > size:
-                break
+                continue
             fit = np.fft.irfft(spectrum * np.conj(np.fft.rfft(k, size)), size)
             at = int(fit.argmax())
             part = level[at:at + len(k)]
             alike = float(fit[at] / (np.sqrt(((part - part.mean()) ** 2).sum()) + 1e-9))
             if best is None or alike * fit[at] > best[0]:
                 on = k > 0
-                best = (alike * fit[at], alike, float(fit[at] / (spread / np.sqrt(turns))), float(part[on].mean() - part[~on].mean()))
-        if best:
-            found.append((best[1], best[2], best[3], ident))
-    return sorted(found, reverse=True)
+                best = (alike * fit[at], alike, float(fit[at] / (spread / np.sqrt(turns))), float(part[on].mean() - part[~on].mean()), ident, unit)
+        return best
+    # first roughly, for all; then the speed to one percent, because over a long ident a small error adds up to a dot
+    rough = sorted(filter(None, (best_of(i, UNITS) for i in idents)), key=lambda b: -b[0])[:8]
+    fine = [best_of(r[4], [r[5] * (1 + 0.01 * n) for n in range(-4, 5)]) for r in rough]
+    return sorted((f[1:5] for f in fine if f), key=lambda f: -f[0])
 
 
 def search(levels, low, beacons):
@@ -164,14 +175,16 @@ def search(levels, low, beacons):
             if not ranking:
                 continue
             alike, sure, over, ident = ranking[0]
-            if DEBUG is not None:
-                true = [q for q in ranking if q[3] in idents][:1]
-                if true: DEBUG.append((khz, true[0], next(q for q in ranking if q[3] in decoys)[0], periods[row], pairs[row]))
             # the louder, the better it must fit: loud with a poor fit is some other beacon
-            if ident not in idents or sure < 12 or alike < min(0.9, 0.72 + 0.0035 * sure):
+            if ident not in idents or sure < 12 or alike < min(0.93, 0.72 + 0.0042 * sure):
                 continue
-            rival = next(r for r in ranking if r[3] in decoys)
-            if alike - rival[0] < 0.05:
+            rival = next((r[0] for r in ranking if r[3] in decoys), 0)
+            if alike - rival < 0.05:
+                continue
+            # one dot more or less would fit better: that is some other beacon, not on the list
+            close = match(profile, turns, spread[row], [ident, *near_misses(ident)])
+            own = next((c[0] for c in close if c[3] == ident), 0)
+            if own < close[0][0] - 0.015:
                 continue
             if ident not in best or sure > best[ident]["sure"]:
                 best[ident] = {"khz": khz, "ident": ident, "db": round(over / 2, 1), "sure": round(sure, 1), "alike": round(alike, 2),

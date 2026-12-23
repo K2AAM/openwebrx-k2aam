@@ -87,6 +87,12 @@ stopped on purpose. Turn this off per receiver under **Settings**.
 minutes, and their own internet works, they send the alert themselves. For that they hold a copy of the key
 that sends alerts to your devices.
 
+## Switching things off
+
+**Settings** has a switch for each thing Fleet does by itself, and **Pause all of it**. While it is paused, the page and
+its buttons still work. To stop Fleet altogether, on the control machine: `sudo systemctl disable --now k2aam-fleet`,
+and `enable --now` to bring it back.
+
 ## Backups
 
 Every receiver's settings, profiles, bookmarks, users and plugin list are copied to the control machine each
@@ -104,6 +110,12 @@ of those receivers again, and all backups come back by themselves within a coupl
   [S-meter calibrated](../GAIN-AND-S-METER.md) it shows dBm; without, compare *Above noise*.
 - **Decodes** shows what all receivers decode, and which one hears the same transmissions stronger. It reads this
   from MQTT, so turn on MQTT reporting in each receiver's own settings. Fleet finds the broker there, at the next backup.
+- **Beacons** listens for radio beacons (190 to 535 kHz) on every receiver at the same moment, every two hours from
+  8 PM to 6 AM, for the receivers you tick there. It lays the repetitions of each Morse ident on top of each other,
+  so it hears beacons down in the noise, and names them from the
+  [OurAirports](https://ourairports.com/data/) list. A beacon that is not on the list is not reported, and the list has
+  some that are gone. At 8 in the morning you get a summary. It needs a profile that covers the band (one centered
+  near 360 kHz, for example) and the receiver's location in its own settings.
 - **Noise floor** measures the ham bands every hour once you press **Start measuring**, and shows new noise as
   a step. It uses the [noise logger](../noise-logger/README.md).
 - **Listeners** shows which profiles and modes are popular, and when. It counts; it does not record who.

@@ -24,7 +24,7 @@ class Mirror:
         return {name: [f["file"] for f in self.backups.files(name)]
                 for name in sorted(os.listdir(self.backups.home)) if self.backups.files(name)}
 
-    def step(self, helper, rank, plan, changed):
+    def step(self, helper, rank, plan, changed, copies=True):
         """Bring one helper up to date. plan: what it needs to raise the alarm for us."""
         one = self.state.setdefault(helper["name"], {"at": 0, "plan": "", "error": "", "copies": 0})
         plan = dict(plan, wait=600 + 300 * rank)
@@ -35,7 +35,7 @@ class Mirror:
             if one["error"]:
                 return
             one["plan"] = mark
-        if time.time() - one["at"] < EVERY and not changed:
+        if not copies or time.time() - one["at"] < EVERY and not changed:
             return
         kept, error = self.ask(helper, "kept")
         if error:

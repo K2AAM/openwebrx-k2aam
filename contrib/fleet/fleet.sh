@@ -101,6 +101,7 @@ receiver_part() {
     local noise=$HERE/../noise-logger
     [ -d "$noise" ] || noise=$HERE      # sent here by "fleet.sh add", all in one folder
     install -m 755 "$noise/k2aam-noise-logger" /usr/local/bin/k2aam-measure
+    install -m 755 "$noise/k2aam-beacons" /usr/local/bin/k2aam-beacons
     install -d /usr/local/lib/k2aam-receiver
     install -m 644 "$HERE/VERSION" /usr/local/lib/k2aam-receiver/VERSION
     install -m 644 "$noise/k2aam-noise-logger.service" /usr/local/lib/k2aam-receiver/k2aam-noise-logger.service
@@ -141,7 +142,7 @@ receiver_part() {
 
 app_part() {
     install -d "$APP/web/vendor" /etc/k2aam-fleet
-    install -m 644 "$HERE"/*.py "$APP/"
+    install -m 644 "$HERE"/*.py "$HERE/beacons.csv" "$APP/"
     install -m 644 "$HERE"/web/*.* "$APP/web/"
     install -m 644 "$HERE"/web/vendor/* "$APP/web/vendor/"
     # a copy of this script and what it sends, for adding receivers from the page
@@ -212,7 +213,7 @@ cmd_add() {
     ssh -M -f -N -o ControlPersist=yes "${mux[@]}" "$target" || stop "could not log in to $target"
     remote=$(ssh "${mux[@]}" "$target" 'mktemp -d')
     [[ $remote == /tmp/* ]] || stop "unexpected answer from $target"
-    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup guard.py push.py \
+    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-beacons k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup guard.py push.py \
         k2aam-rollback.service k2aam-fleet-guard.service k2aam-fleet-guard.timer \
         k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
         | ssh "${mux[@]}" "$target" "tar -xf - -C '$remote'"
@@ -237,7 +238,7 @@ cmd_uninstall() {
     as_root rm -rf /etc/systemd/system/k2aam-fleet.service /etc/systemd/system/k2aam-update.service \
         /etc/systemd/system/k2aam-linux-{update.service,check.service,check.timer} /etc/systemd/system/k2aam-rollback.service \
         /etc/systemd/system/k2aam-fleet-guard.{service,timer} /etc/k2aam-linux.pref "$APP" /etc/k2aam-fleet \
-        /usr/local/bin/k2aam-fleet-agent /usr/local/bin/k2aam-measure /usr/local/sbin/k2aam-update /usr/local/sbin/k2aam-backup /usr/local/lib/k2aam-receiver /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
+        /usr/local/bin/k2aam-fleet-agent /usr/local/bin/k2aam-measure /usr/local/bin/k2aam-beacons /usr/local/sbin/k2aam-update /usr/local/sbin/k2aam-backup /usr/local/lib/k2aam-receiver /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
     if id k2aam-fleet >/dev/null 2>&1; then as_root userdel -r k2aam-fleet 2>/dev/null || true; fi
     as_root systemctl daemon-reload
     say "Removed from this machine"

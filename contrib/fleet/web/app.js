@@ -139,7 +139,7 @@ const views = {};
 let view = null, route = '';
 
 views.home = {
-    build(box) { box.innerHTML = '<header><h1 id="headline"></h1><p id="sub"></p></header><section id="news"><button id="all"></button>'
+    build(box) { box.innerHTML = '<header><h1 id="headline"></h1><p id="sub"></p><p id="paused" class="warn"><a href="#settings">Fleet is paused: no alerts, repairs or backups. Resume it in Settings.</a></p></header><section id="news"><button id="all"></button>'
         + '<button id="linux"></button><details><summary>What\'s new</summary><ul id="changes"></ul></details></section><div id="list"></div>'
         + '<footer><span id="github"></span><button id="check" class="link">Check now</button></footer>';
         $('check').onclick = async () => { try { await call('/api/check', {names: []}); } catch (e) { problem(e.message); } setTimeout(load, 3000); };
@@ -159,6 +159,7 @@ function drawHome() {
         : listeners + (listeners === 1 ? ' person' : ' people') + ' listening right now';
 
     const linux = list.filter(r => r.data && r.data.linux);
+    $('paused').hidden = !state.paused;
     $('news').hidden = !behind.length && !linux.length || !!job;
     if (!$('news').hidden) {
         const count = some => some.length === list.length && some.length > 1 ? 'all ' + some.length + ' receivers' : some.length === 1 ? some[0].name : some.length + ' receivers';

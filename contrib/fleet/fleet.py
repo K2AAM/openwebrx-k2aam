@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backups import Backups        # noqa: E402
+from beacons import MORNING, Beacons    # noqa: E402
 from decodes import Decodes, where    # noqa: E402
 from history import History        # noqa: E402
 from mirror import HELPERS, Mirror     # noqa: E402
@@ -75,12 +76,20 @@ def change_config(change):
 
 def settings():
     """What can be set on the Settings page, apart from receivers and people."""
-    out = {"hot": 90, "heal": {}}
+    out = {"hot": 90, "heal": {}, "beacons": {}, "paused": False, **{k: True for k in AUTO}}
     try:
         with open(HOME + "/settings.json") as f:
             out.update(json.load(f))
     except (OSError, ValueError):
         pass
+    return out
+
+
+def active_settings():
+    """The same, with everything automatic off while Fleet is paused."""
+    out = settings()
+    if out["paused"]:
+        out.update({k: False for k in AUTO})
     return out
 
 
@@ -94,6 +103,8 @@ def change_settings(**new):
 
 
 CHANGING = threading.RLock()
+# What Fleet does by itself; each can be switched off, and "paused" stops them all
+AUTO = ("alerts", "guard", "repairs", "watching", "backups", "copies", "beaconing", "summary")
 
 
 def from_root(client):
@@ -171,6 +182,8 @@ def repair(name, service):
 
 
 def tell(name, text, tag):
+    if not active_settings()["alerts"]:
+        return
     PUSH.send(name, text, [a.lower() for a in config()["allow"]], tag=tag)
 
 
@@ -256,10 +269,10 @@ class Fleet:
 
     def chores(self):
         """Backups that are due, and listening to the brokers the receivers report to."""
-        receivers, changed = config()["receivers"], False
+        receivers, changed, auto = config()["receivers"], False, active_settings()
         for receiver in receivers:
             name = receiver["name"]
-            if (self.seen.get(name) or {}).get("data") and BACKUPS.due(name) and not (self.job and self.job["running"]):
+            if (self.seen.get(name) or {}).get("data") and auto["backups"] and BACKUPS.due(name) and not (self.job and self.job["running"]):
                 error = BACKUPS.make(receiver)
                 changed = True
                 if error and BACKUPS.complain(name):
@@ -270,7 +283,65 @@ class Fleet:
         helpers = [r for r in receivers if r["host"] != "local"][:HELPERS]
         for rank, helper in enumerate(helpers):
             if (self.seen.get(helper["name"]) or {}).get("data"):
-                MIRROR.step(helper, rank, dict(PUSH.plan([a.lower() for a in config()["allow"]]), name=here), changed)
+                MIRROR.step(helper, rank, dict(PUSH.plan([a.lower() for a in config()["allow"]] if auto["guard"] and auto["alerts"] else []), name=here),
+                            changed, auto["copies"])
+        self.beacon_time(auto)
+
+    def beacon_time(self, auto):
+        now, slot = time.localtime(), BEACONS.slot()
+        if auto["beaconing"] and slot and BEACONS.state["slot"] != slot and any(auto["beacons"].values()):
+            BEACONS.state["slot"] = slot
+            BEACONS.save()
+            self.start_beacons([n for n, on in auto["beacons"].items() if on])
+        today = time.strftime("%Y-%m-%d", now)
+        if now.tm_hour == MORNING and BEACONS.state["told"] != today:
+            BEACONS.state["told"] = today
+            BEACONS.save()
+            names = [n for n, on in auto["beacons"].items() if on and find(n)]
+            text = BEACONS.summary(names, next((BEACONS.places[n] for n in names if BEACONS.places.get(n)), None)) if names else ""
+            if text:
+                HISTORY.note("Beacons", "good", text)
+                if auto["summary"]:
+                    tell("Beacons", text, "beacons")
+
+    def start_beacons(self, names):
+        """Listen on these receivers at the same time. Returns why not, or None."""
+        receivers = [r for r in config()["receivers"] if r["name"] in names and (self.seen.get(r["name"]) or {}).get("data")]
+        with self.lock:
+            if BEACONS.running:
+                return "Already listening. This takes a few minutes."
+            if self.job and self.job["running"]:
+                return "Wait until the update is finished."
+            if not receivers:
+                return "No such receiver is online."
+            BEACONS.running = True
+
+        def one(receiver):
+            name, began = receiver["name"], time.time()
+            try:
+                place = BEACONS.places.get(name)
+                if not place:
+                    answer, _ = ask(receiver, "details")
+                    place = (answer or {}).get("gps")
+                    if place and any(place):
+                        BEACONS.places[name] = place
+                        BEACONS.save()
+                    else:
+                        return HISTORY.beacon_run(name, began, {"error": "Set the receiver's location in its own settings first."})
+                wanted = json.dumps({"seconds": 75, "beacons": [b[:2] for b in BEACONS.near(place)]}).encode()
+                answer, error = ask(receiver, "beacons", 620, stdin=wanted)
+                HISTORY.beacon_run(name, began, answer or {"error": "Update this receiver once." if "unknown request" in error else error})
+            except Exception as e:
+                print("beacons:", name, e, file=sys.stderr, flush=True)
+
+        def everyone():
+            try:
+                with ThreadPoolExecutor(8) as pool:
+                    list(pool.map(one, receivers))
+            finally:
+                BEACONS.running = False
+        threading.Thread(target=everyone, daemon=True).start()
+        return None
 
     def chores_forever(self):
         time.sleep(float(os.environ.get("K2AAM_FLEET_FIRST", "20")))
@@ -324,7 +395,7 @@ class Fleet:
                     continue
                 kind = job.get("kind", "update")
                 self.update_one(receiver, item, kind)
-                if kind == "update" and item["state"] == "done" and item.get("new"):
+                if kind == "update" and item["state"] == "done" and item.get("new") and active_settings()["watching"]:
                     self.save_job()
                     self.look_after(receiver, item, WATCH_LAST if item is job["items"][-1] else WATCH_NEXT)
                 self.save_job()
@@ -434,7 +505,7 @@ class Fleet:
                             "changes": self.changes.get(have, [])})
             return {"now": time.time(), "receivers": out, "job": self.job, "latest": self.latest,
                     "terminal": bool(linux_user(who, {})), "terminals": TERMINALS.mine(who),
-                    "trouble": WATCH.now(), "build": BUILD}
+                    "trouble": WATCH.now(), "build": BUILD, "paused": settings()["paused"]}
 
 
 def linux_user(who, receiver):
@@ -529,6 +600,16 @@ class Handler(BaseHTTPRequestHandler):
                 print("%s: downloaded backup %s of %s" % (who, part[4], part[3]), flush=True)
                 return self.send(200, data, "application/gzip", [("Content-Disposition", 'attachment; filename="%s-%s"' % (part[3], part[4]))])
             return
+        if path == "/api/beacons":
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            when, names = query.get("when", ["night"])[0], [r["name"] for r in config()["receivers"]]
+            since, until = BEACONS.night() if when == "night" else (time.time() - 7 * 86400 if when == "week" else 0, None)
+            heard, runs = HISTORY.beacons(names, since, until)
+            place = next((BEACONS.places[n] for n in names if BEACONS.places.get(n)), None)
+            for b in heard:
+                b.update(BEACONS.who(b["khz"], b["ident"], place))
+            return self.send(200, {"heard": heard, "runs": runs, "since": since, "on": settings()["beacons"], "running": BEACONS.running,
+                                   "allowed": active_settings()["beaconing"], "now": time.time()})
         if path in ("/api/noise", "/api/listening", "/api/spots", "/api/spottable"):
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             receivers = [r for r in config()["receivers"] if r["name"] in query.get("name", [r["name"]])]
@@ -607,8 +688,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not 60 <= degrees <= 105:
                     raise ValueError("Choose between 60 and 105 °C.")
                 change_settings(hot=degrees)
-            elif what == "heal" and find(name):
-                change_settings(heal={**settings()["heal"], name: bool(body.get("on"))})
+            elif what in ("heal", "beacons") and find(name):
+                change_settings(**{what: {**settings()[what], name: bool(body.get("on"))}})
+            elif what == "auto" and body.get("key") in AUTO + ("paused",):
+                change_settings(**{body["key"]: bool(body.get("on"))})
+                if body["key"] == "paused":
+                    HISTORY.note("Fleet", "fix", "%s %s Fleet" % (who, "paused" if body.get("on") else "resumed"))
             elif what in ("receiver", "remove", "move", "allow", "deny"):
                 change_config(change)
                 if what == "remove":
@@ -675,6 +760,9 @@ class Handler(BaseHTTPRequestHandler):
         elif what == "measuring":
             answer, error = ask(receiver, "noise-on" if body.get("on") else "noise-off", 200)
             error = error or (None if answer["ok"] else answer["error"] or "It did not work.")
+            self.send(409 if error else 200, {"error": error} if error else {"ok": True})
+        elif what == "beacons/now":
+            error = FLEET.start_beacons(names)
             self.send(409 if error else 200, {"error": error} if error else {"ok": True})
         elif what == "measure":
             wanted = [r for r in config()["receivers"] if r["name"] in names]
@@ -847,7 +935,8 @@ if __name__ == "__main__":
     BACKUPS = Backups(HOME, fetch_backup)
     MIRROR = Mirror(HOME, BACKUPS, ask, fetch_copy)
     DECODES = Decodes(HISTORY)
-    WATCH = Watch(HOME, HISTORY, tell, repair, settings)
+    WATCH = Watch(HOME, HISTORY, tell, repair, active_settings)
+    BEACONS = Beacons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "beacons.csv"), HOME, HISTORY)
     FLEET = Fleet()
     threading.Thread(target=FLEET.chores_forever, daemon=True).start()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()

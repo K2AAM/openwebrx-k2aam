@@ -32,6 +32,9 @@ class History:
             CREATE INDEX IF NOT EXISTS listen_t ON listen (t);
             CREATE TABLE IF NOT EXISTS spot (t REAL, name TEXT, mode TEXT, call TEXT, grid TEXT, freq REAL, db REAL, country TEXT, text TEXT, band TEXT);
             CREATE INDEX IF NOT EXISTS spot_t ON spot (t);
+            CREATE TABLE IF NOT EXISTS beacon (t INTEGER, name TEXT, khz REAL, ident TEXT, db REAL, sure REAL);
+            CREATE INDEX IF NOT EXISTS beacon_t ON beacon (t);
+            CREATE TABLE IF NOT EXISTS beaconrun (t INTEGER, name TEXT, looked INTEGER, heard INTEGER, note TEXT);
         """ % ", ".join(f + " REAL" for f in FIELDS))
         self.db.commit()
         self.cleaned = 0
@@ -105,6 +108,32 @@ class History:
             hourly[hour] = round(total / max(1, min(measured, hours / 24)), 2)
         return {"profiles": [{"name": n, "profile": p, "hours": round(h, 1)} for n, p, h in profiles],
                 "modes": [{"mode": m, "hours": round(h, 1)} for m, h in modes], "hourly": hourly}
+
+    # ---- beacons
+    def beacon_run(self, name, t, answer):
+        with self.lock:
+            heard = answer.get("heard", [])
+            self.db.executemany("INSERT INTO beacon VALUES (?,?,?,?,?,?)", [(int(t), name, b["khz"], b["ident"], b["db"], b["sure"]) for b in heard])
+            note = answer.get("error") or ("busy" if answer.get("busy") else "%s to %s kHz with %s" % (answer.get("low"), answer.get("high"), answer.get("profile")))
+            self.db.execute("INSERT INTO beaconrun VALUES (?,?,?,?,?)", (int(t), name, answer.get("looked", 0), len(heard), note))
+            self.db.commit()
+
+    def beacons(self, names, since, until=None):
+        """Per beacon what each receiver heard: times, best level, and when it was ever first heard."""
+        marks, until = ",".join("?" * len(names)), until or time.time() + 9
+        with self.lock:
+            rows = self.db.execute("SELECT khz, ident, name, COUNT(*), MAX(db), MAX(sure), MAX(t), AVG(db) FROM beacon WHERE t >= ? AND t < ? AND name IN (%s) "
+                                   "GROUP BY 1, 2, 3" % marks, (since, until, *names)).fetchall()
+            first = {(k, i): t for k, i, t in self.db.execute("SELECT khz, ident, MIN(t) FROM beacon GROUP BY 1, 2")}
+            runs = {n: dict(zip(("runs", "worked", "last", "note"), r)) for n, *r in self.db.execute(
+                "SELECT name, COUNT(*), SUM(looked > 0), MAX(t), note FROM beaconrun WHERE t >= ? AND t < ? AND name IN (%s) GROUP BY 1" % marks, (since, until, *names))}
+        out = {}
+        for khz, ident, name, count, best, sure, last, mean in rows:
+            one = out.setdefault((khz, ident), {"khz": khz, "ident": ident, "first": first[(khz, ident)], "names": {}})
+            one["names"][name] = {"times": count, "db": round(mean, 1), "sure": sure, "last": last}
+        for one in out.values():        # one weak hit may be chance; two, or a loud one, are not
+            one["certain"] = sum(n["times"] for n in one["names"].values()) > 1 or max(n["sure"] for n in one["names"].values()) >= 30
+        return sorted(out.values(), key=lambda b: (b["khz"], b["ident"])), runs
 
     # ---- decodes; they come in bursts, so they are written together
     def spot(self, row):

@@ -114,8 +114,17 @@ window.addEventListener('DOMContentLoaded', () => {
             adding.onsubmit = async event => { event.preventDefault(); add.disabled = true; try { const info = await call('/api/add', {name: name.value, target: target.value, url: url.value, cols: 80, rows: 24}); problem(''); attach(info); shown = info.id; location.hash = 'terminal'; } catch (e) { problem(e.message); } add.disabled = false; };
             const inviting = el('form', 'panel'), [p1, login] = this.field('Tailscale login', '', 'name@example.com'), [p2, user] = this.field('Linux user, for terminals and settings (optional)', '', 'n2yqt'), let_ = el('button', 'main', 'Allow');
             const line2 = el('div', 'fields'); line2.append(p1, p2, let_); inviting.append(line2); inviting.onsubmit = event => { event.preventDefault(); this.save(let_, 'Saving', 'allow', () => ({login: login.value, user: user.value})); };
+            const auto = el('section', 'panel'), change = (key, on) => this.change('auto', {key, on}).catch(e => { problem(e.message); this.load(); });
+            const pause = el('button', c.settings.paused ? 'main' : '', c.settings.paused ? 'Resume Fleet' : 'Pause all of it'); pause.onclick = () => { pause.disabled = true; change('paused', !c.settings.paused); };
+            [['alerts', 'Send alerts', 'To the devices that turned them on. What happened is always listed under Alerts.'], ['guard', 'Watch the control machine', 'Two other receivers tell you when it goes quiet.'], ['repairs', 'Restart what hangs', 'For the receivers ticked above.'],
+                ['watching', 'Watch updates', 'And bring the version before back when one goes bad.'], ['backups', 'Back up every night', 'Back up now still works when this is off.'], ['copies', 'Keep second copies', 'Of the backups, on other receivers.'],
+                ['beaconing', 'Listen for beacons at night', 'On the receivers chosen under Radio, Beacons.'], ['summary', 'Send the beacon summary', 'At 8 in the morning.']].forEach(([key, title, more]) => {
+                const l = el('label', 'check'), t = el('input'), words = el('span'); t.type = 'checkbox'; t.checked = c.settings[key]; t.disabled = c.settings.paused; t.onchange = () => change(key, t.checked);
+                words.append(title, el('span', 'small dim', ' ' + more)); l.append(t, words); auto.append(l);
+            });
+            const line0 = el('div', 'actions wide'); line0.append(pause); auto.append(el('p', 'small', 'Hourly noise measuring runs on the receivers themselves. Stop it under Radio, Noise floor.'), line0);
             const hot = el('form', 'panel'), [h1, degrees] = this.field('Alert above, °C', c.settings.hot, '90', 'short'), set = el('button', '', 'Save'), line3 = el('div', 'fields'); degrees.inputMode = 'numeric'; line3.append(h1, set); hot.append(line3); hot.onsubmit = event => { event.preventDefault(); this.save(set, 'Saving', 'hot', () => ({hot: degrees.value})); };
-            this.box.replaceChildren(el('h2', 'gap', 'Receivers'), receivers, adding, el('h2', 'gap', 'People'), people, inviting, el('h2', 'gap', 'Temperature'), hot);
+            this.box.replaceChildren(el('h2', 'gap', 'Receivers'), receivers, adding, el('h2', 'gap', 'People'), people, inviting, el('h2', 'gap', 'What Fleet does by itself'), auto, el('h2', 'gap', 'Temperature'), hot);
             this.lists();
         }
     };
