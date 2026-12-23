@@ -1,0 +1,9 @@
+[Unit]
+Description=Notice when the K2AAM Fleet control machine falls silent
+
+[Service]
+Type=oneshot
+User=k2aam-fleet
+ExecStart=/usr/bin/python3 -I /usr/local/lib/k2aam-receiver/guard.py
+ProtectHome=yes
+PrivateTmp=yes

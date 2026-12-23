@@ -72,6 +72,14 @@ class Push:
             json.dump({"key": enc(number), "devices": self.devices}, f)
         os.replace(self.path + ".new", self.path)
 
+    def plan(self, allowed):
+        """What another machine needs to send an alert in our place."""
+        if not READY:
+            return {"key": "", "devices": []}
+        with self.lock:
+            return {"key": enc(self.key.private_numbers().private_value.to_bytes(32, "big")),
+                    "devices": [d for d in self.devices if d["who"] in allowed]}
+
     def public(self):
         return enc(point(self.key.public_key())) if READY else None
 

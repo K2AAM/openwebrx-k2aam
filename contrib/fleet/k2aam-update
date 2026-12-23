@@ -2,9 +2,10 @@
 # Installed as /usr/local/sbin/k2aam-update and started by systemd, as root:
 #   k2aam-update          the normal one-line update of the receiver, as the station's own user
 #   k2aam-update linux    the system's own updates (apt), leaving OpenWebRX+ and its libraries alone
+#   k2aam-update rollback the version of the receiver from before the last update
 #   k2aam-update check    only look for system updates (once a day)
 #   k2aam-update noise-on / noise-off    measure the noise on the ham bands every hour, or stop
-# The first two record how it went for the Fleet page.
+# The first three record how it went for the Fleet page.
 set -uo pipefail
 umask 022
 KIND=${1:-receiver}
@@ -54,6 +55,51 @@ downgrades() {
 HELD=()
 unhold() { if [ ${#HELD[@]} != 0 ]; then apt-mark unhold "${HELD[@]}" >/dev/null; HELD=(); fi; }
 
+answers() {     # does the receiver's web page answer, looking this many times
+    local n port
+    port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' /etc/openwebrx/openwebrx.conf 2>/dev/null | head -1)
+    for n in $(seq 1 "$1"); do
+        wget -q -T 5 -t 1 -O /dev/null "http://127.0.0.1:${port:-8073}/" && return 0
+        wget -q -T 5 -t 1 --no-check-certificate -O /dev/null "https://127.0.0.1:${port:-8073}/" && return 0
+        sleep 2
+    done
+    return 1
+}
+
+WORK=$(mktemp -d); chmod 755 "$WORK"
+if [ "$KIND" = rollback ]; then
+    STATE=/var/lib/k2aam-setup; PLUGINS=/usr/lib/python3/dist-packages/htdocs/plugins/receiver
+    put() {     # install one of our packages, whatever its version
+        apt-mark unhold openwebrx >/dev/null 2>&1
+        apt-get -o DPkg::Lock::Timeout=600 install -y --reinstall --allow-downgrades "$1" || return 1
+        apt-mark hold openwebrx >/dev/null
+        if [ -f /etc/openwebrx/k2aam-init.js ] && [ -d "$PLUGINS" ]; then install -m 644 /etc/openwebrx/k2aam-init.js "$PLUGINS/init.js"; fi
+        systemctl restart openwebrx
+        answers 45
+    }
+    swap() {    # the two versions trade places, so going back twice is going forward again
+        mv -f "$STATE/current.deb" "$STATE/swap.deb"; mv -f "$STATE/previous.deb" "$STATE/current.deb"; mv -f "$STATE/swap.deb" "$STATE/previous.deb"
+        touch "$STATE/installed" "$STATE/previous"
+        mv -f "$STATE/installed" "$STATE/swap"; mv -f "$STATE/previous" "$STATE/installed"; mv -f "$STATE/swap" "$STATE/previous"
+    }
+    printf '\n==> Looking for the previous version\n'
+    [ -f "$STATE/previous.deb" ] && [ -f "$STATE/current.deb" ] || fail "there is no previous version here"
+    if cmp -s "$STATE/previous.deb" "$STATE/current.deb"; then fail "the previous version is the same one"; fi
+    contents=$(dpkg-deb -c "$STATE/previous.deb") && grep -q "plugins/receiver/k2aam_dock/" <<<"$contents" \
+        || fail "the previous version is not the K2AAM one"
+    trap '' TERM
+    printf '\n==> Putting the previous version back\n'
+    cp -f "$STATE/previous.deb" "$WORK/previous.deb"; cp -f "$STATE/current.deb" "$WORK/current.deb"; chmod 644 "$WORK"/*.deb
+    if put "$WORK/previous.deb"; then
+        swap
+        printf '\n==> Done\n'
+        record ok 0
+        exit 0
+    fi
+    put "$WORK/current.deb"
+    fail "the previous version did not start, so the newer one is in use again"
+fi
+
 if [ "$KIND" = linux ]; then
     trap '' TERM    # never stop the package manager half way
     printf '\n==> Looking for Linux updates\n'
@@ -69,16 +115,6 @@ if [ "$KIND" = linux ]; then
         upgrade --with-new-pkgs -y || fail "the Linux updates did not install. $(apt_reason)"
     unhold
     printf '\n==> Checking the receiver\n'
-    port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' /etc/openwebrx/openwebrx.conf 2>/dev/null | head -1)
-    answers() {
-        local n
-        for n in $(seq 1 "$1"); do
-            wget -q -T 5 -t 1 -O /dev/null "http://127.0.0.1:${port:-8073}/" && return 0
-            wget -q -T 5 -t 1 --no-check-certificate -O /dev/null "https://127.0.0.1:${port:-8073}/" && return 0
-            sleep 2
-        done
-        return 1
-    }
     if ! answers 5; then
         echo "    not answering; restarting it"
         systemctl restart openwebrx
@@ -95,7 +131,6 @@ HOME_DIR=$(getent passwd "$OWNER" | cut -d: -f6)
 
 # The setup script calls sudo and nobody is here to type a password. Allow it for this run only: the
 # rule is removed at the end, and expires by itself should the machine lose power before that.
-WORK=$(mktemp -d); chmod 755 "$WORK"
 { printf 'Defaults:%s verifypw=any\n' "$OWNER"
   printf '%s ALL=(ALL:ALL) NOTAFTER=%s NOPASSWD: ALL\n' "$OWNER" "$(date -u -d '+90 minutes' +%Y%m%d%H%M%SZ)"; } > "$WORK/rule"
 visudo -cqf "$WORK/rule" || fail "could not prepare sudo for the update"

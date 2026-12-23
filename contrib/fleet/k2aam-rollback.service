@@ -1,0 +1,7 @@
+[Unit]
+Description=Put the previous version of the K2AAM OpenWebRX+ receiver back
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k2aam-update rollback
+TimeoutStartSec=20min

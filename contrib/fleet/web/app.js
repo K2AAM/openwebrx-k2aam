@@ -51,7 +51,8 @@ function confirmButton(key, label, question, cls, action) {
     return button;
 }
 const STEPS = {'Getting the K2AAM fork': 'Getting the update', 'Fork source': 'Getting the update', 'Build tools': 'Checking the system',
-    'Fork package': 'Building, this is the slow part', 'Installing the fork': 'Installing', 'OpenWebRX+ service': 'Restarting the receiver', 'Done': 'Finishing'};
+    'Fork package': 'Building, this is the slow part', 'Installing the fork': 'Installing', 'OpenWebRX+ service': 'Restarting the receiver', 'Done': 'Finishing',
+    'Looking for the previous version': 'Going back', 'Putting the previous version back': 'Going back to the version before'};
 const plain = step => STEPS[step] || step;
 const post = (action, names) => () => call('/api/' + action, {names});
 
@@ -98,13 +99,13 @@ function notes(r) {
         out.push(el('div', 'track'));
         note('busy', plain(live ? item.text : d.update.step) || 'Starting');
     } else {
-        if (item && item.state === 'failed') note('bad', (state.job.kind === 'linux' ? 'Linux update failed: ' : 'Update failed: ') + item.text);
+        if (item && item.state === 'failed') note('bad', (state.job.kind === 'linux' ? 'Linux update failed: ' : state.job.kind === 'rollback' ? 'Going back failed: ' : 'Update failed: ') + item.text);
         else if (d && (d.update.state === 'failed' || d.update.state === 'interrupted')) {
-            note('bad', (d.update.kind === 'linux' ? 'Last Linux update failed: ' : 'Last update failed: ') + (d.update.error || d.update.state));
+            note('bad', (d.update.kind === 'rollback' ? 'Going back failed: ' : d.update.kind === 'linux' ? 'Last Linux update failed: ' : 'Last update failed: ') + (d.update.error || d.update.state));
         }
         if (item && item.state === 'skipped') note('warn', 'Not updated: ' + item.text);
         if (d && d.commit) note(r.behind ? 'warn' : 'small', (r.behind ? 'Update available' : 'Up to date')
-            + (d.update.finished && d.update.kind !== 'linux' ? ', updated ' + ago(state.now - d.update.finished) : ''));
+            + (d.update.finished && (d.update.kind || 'receiver') === 'receiver' ? ', updated ' + ago(state.now - d.update.finished) : ''));
         if (d && d.linux) note('small', d.linux + (d.linux === 1 ? ' Linux update' : ' Linux updates') + ' waiting');
         if (d && d.reboot) note('warn', 'Needs a reboot to finish Linux updates');
         if (d) (d.update.notes || []).forEach(text => note('small', text));
@@ -226,6 +227,7 @@ views.server = {
             actions.append(confirmButton('u:' + r.name, 'Update', 'Update now?', '', post('update', [r.name])),
                 confirmButton('l:' + r.name, 'Update Linux', 'Update Linux now?', '', post('linux', [r.name])),
                 confirmButton('r:' + r.name, 'Restart receiver', 'Restart now?', '', post('restart', [r.name])),
+                ...(r.data.previous ? [confirmButton('p:' + r.name, 'Previous version', 'Go back a version?', '', post('rollback', [r.name]))] : []),
                 confirmButton('b:' + r.name, 'Reboot machine', 'Reboot now?', '', post('reboot', [r.name])));
         }
         if (state.terminal) { const t = el('button', '', 'Terminal'); t.onclick = () => openTerminal(r.name); actions.append(t); }
