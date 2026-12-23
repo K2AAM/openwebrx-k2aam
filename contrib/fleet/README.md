@@ -114,8 +114,10 @@ of those receivers again, and all backups come back by themselves within a coupl
   8 PM to 6 AM, for the receivers you tick there. It lays the repetitions of each Morse ident on top of each other,
   so it hears beacons down in the noise, and names them from the
   [OurAirports](https://ourairports.com/data/) list. A beacon that is not on the list is not reported, and the list has
-  some that are gone. At 8 in the morning you get a summary. It needs a profile that covers the band (one centered
-  near 360 kHz, for example) and the receiver's location in its own settings.
+  some that are gone. At 8 in the morning you get a summary. It needs the receiver's location in its own settings, and a
+  profile that covers the band: center 340 kHz, sample rate 1 MS/s, starting on a beacon in USB with 1000 Hz steps. On an
+  RSPdx, tick *Enable HDR mode* in that profile, which also keeps AM stations out with a 500 kHz filter, and add the
+  same setting, unticked, to the device, or HDR stays on in the other profiles.
 - **Noise floor** measures the ham bands every hour once you press **Start measuring**, and shows new noise as
   a step. It uses the [noise logger](../noise-logger/README.md).
 - **Listeners** shows which profiles and modes are popular, and when. It counts; it does not record who.
