@@ -495,6 +495,10 @@ step_fleet() {
     local prefix=${K2AAM_FLEET_PREFIX:-/usr/local} f same=1
     [ -x "$prefix/sbin/k2aam-update" ] || return 0
     say "Fleet page"
+    # Somebody may be trying a newer Fleet than this branch has. An update must not take it back.
+    local mine theirs
+    mine=$(cat "$REPO/contrib/fleet/VERSION" 2>/dev/null || echo 0); theirs=$(cat "$prefix/lib/k2aam-receiver/VERSION" 2>/dev/null || echo 0)
+    if [ "$theirs" -gt "$mine" ]; then note "a newer version is installed; left alone"; return 0; fi
     cmp -s "$REPO/contrib/fleet/k2aam-update" "$prefix/sbin/k2aam-update" || same=0
     cmp -s "$REPO/contrib/fleet/k2aam-fleet-agent" "$prefix/bin/k2aam-fleet-agent" || same=0
     if [ -d "$prefix/lib/k2aam-fleet" ]; then cmp -s "$REPO/contrib/fleet/fleet.sh" "$prefix/lib/k2aam-fleet/kit/fleet/fleet.sh" || same=0; fi

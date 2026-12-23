@@ -4,6 +4,7 @@ Listens on this machine only. `tailscale serve` puts it on the tailnet with HTTP
 asking (Tailscale-User-Login, which callers cannot forge). Only logins in the config may use it.
 """
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -374,7 +375,7 @@ class Fleet:
                             "changes": self.changes.get(have, [])})
             return {"now": time.time(), "receivers": out, "job": self.job, "latest": self.latest,
                     "terminal": bool(linux_user(who, {})), "terminals": TERMINALS.mine(who),
-                    "trouble": WATCH.now()}
+                    "trouble": WATCH.now(), "build": BUILD}
 
 
 def linux_user(who, receiver):
@@ -769,6 +770,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    # the page reloads itself when this changes, so an open page never talks to another version
+    BUILD = hashlib.sha256(b"".join(open(os.path.join(WEB, f), "rb").read() for f, _ in sorted(set(FILES.values())))).hexdigest()[:12]
     TOKEN = secrets.token_hex(24)
     with open(os.open(HOME + "/token.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(TOKEN)

@@ -318,7 +318,11 @@ function draw() { if (state) { drawNav(); if (view && view.update) view.update()
 window.addEventListener('hashchange', go);
 
 async function load() {
-    try { state = await call('/api/state'); if (load.broken) problem(''); load.broken = false; draw(); }
+    try {
+        const next = await call('/api/state');
+        if (load.build !== undefined && next.build !== load.build && !(view === views.terminal && terminals.size)) { location.reload(); return; }
+        if (load.build === undefined) load.build = next.build;
+        state = {trouble: [], ...next}; if (load.broken) problem(''); load.broken = false; draw(); }
     catch (e) { load.broken = true; problem(e.message); }
     if (logFor && $('log').open) showLog();
 }

@@ -102,6 +102,7 @@ receiver_part() {
     [ -d "$noise" ] || noise=$HERE      # sent here by "fleet.sh add", all in one folder
     install -m 755 "$noise/k2aam-noise-logger" /usr/local/bin/k2aam-measure
     install -d /usr/local/lib/k2aam-receiver
+    install -m 644 "$HERE/VERSION" /usr/local/lib/k2aam-receiver/VERSION
     install -m 644 "$noise/k2aam-noise-logger.service" /usr/local/lib/k2aam-receiver/k2aam-noise-logger.service
     need numpy python3-numpy websocket python3-websocket
     local unit
@@ -146,7 +147,7 @@ app_part() {
     if [ "$HERE" != "$APP/kit/fleet" ]; then
         rm -rf "$APP/kit"
         install -d "$APP/kit/fleet" "$APP/kit/noise-logger"
-        install -m 644 "$HERE"/fleet.sh "$HERE"/k2aam-* "$APP/kit/fleet/"
+        install -m 644 "$HERE"/VERSION "$HERE"/fleet.sh "$HERE"/k2aam-* "$APP/kit/fleet/"
         install -m 644 "$HERE"/../noise-logger/k2aam-* "$APP/kit/noise-logger/"
     fi
     # the Settings page changes the list of receivers and people
@@ -210,7 +211,7 @@ cmd_add() {
     ssh -M -f -N -o ControlPersist=yes "${mux[@]}" "$target" || stop "could not log in to $target"
     remote=$(ssh "${mux[@]}" "$target" 'mktemp -d')
     [[ $remote == /tmp/* ]] || stop "unexpected answer from $target"
-    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup \
+    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup \
         k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
         | ssh "${mux[@]}" "$target" "tar -xf - -C '$remote'"
     say "Setting up $name (its sudo password, if it asks)"
