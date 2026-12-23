@@ -10,6 +10,9 @@ function drawBackups(box, name, care, again) {
     now.append(el('p', '', b.ok ? 'Last checked ' + ago(Date.now() / 1000 - b.ok) + '. A new copy is kept only when something changed.' : 'Not backed up yet.'));
     if (b.error) now.append(el('p', 'bad', 'The last try did not work: ' + b.error));
     now.append(el('p', 'small', 'Every night at 3: settings, profiles, bookmarks, users and the plugin list. The last 14 copies stay, and one a month for half a year. They are on the control machine and hold password hashes, so keep downloads private.'));
+    const second = Object.entries(care.helpers || {}).filter(([, h]) => h.at), other = Object.entries(care.helpers || {}).find(([, h]) => h.error);
+    now.append(el('p', second.length ? 'small' : 'small warn', second.length ? 'Second copies are on ' + second.map(([n, h]) => n + ' (' + ago(Date.now() / 1000 - h.at) + ')').join(' and ') + '.'
+        : other ? 'No second copies yet. ' + other[0] + ': ' + (/unknown request/.test(other[1].error) ? 'update it once' : other[1].error) : 'No second copies yet. They go to the other receivers within the hour.'));
     const act = el('div', 'actions wide'); act.append(make); now.append(act);
     box.replaceChildren(now, ...b.files.map(f => {
         const row = el('article', 'service'), what = el('div', 'what'), right = el('div', 'actions');
@@ -56,6 +59,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 const b = el('button', on ? '' : 'main', on ? 'Turn off here' : 'Turn on for this device'); run(b, on ? 'Turning off' : 'Turning on', () => on ? device.off(id) : device.on(this.care.key)); act.append(b);
                 if (on) { const t = el('button', '', 'Send a test'); run(t, 'Sending', () => call('/api/push/test', {id})); act.append(t); }
             }
+            const guards = Object.keys(this.care.helpers || {}).filter(n => !this.care.helpers[n].error);
+            if (this.care.devices.length) say.push(guards.length ? 'If the control machine itself goes quiet, ' + guards.join(' and ') + ' will tell you after ten minutes.' : 'Nothing watches the control machine itself yet. Update another receiver once, and it will.');
             const others = this.care.devices.filter(d => d.id !== id);
             if (others.length) say.push('Also on: ' + others.map(d => d.name + ' since ' + new Date(d.at * 1000).toLocaleDateString()).join(', ') + '.');
             this.device.replaceChildren(...say.map((t, i) => el('p', i ? 'small' : '', t)), act);

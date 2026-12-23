@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backups import Backups        # noqa: E402
 from decodes import Decodes, where    # noqa: E402
 from history import History        # noqa: E402
+from mirror import HELPERS, Mirror     # noqa: E402
 from push import Push              # noqa: E402
 from terminals import Terminals    # noqa: E402
 from watch import Watch            # noqa: E402
@@ -36,6 +37,8 @@ KIT = "/usr/local/lib/k2aam-fleet/kit/fleet/fleet.sh"
 REPO = "K2AAM/openwebrx-k2aam"
 PORT = int(os.environ.get("K2AAM_FLEET_PORT", "8099"))
 UPDATE_LIMIT = 85 * 60
+# After an update the receiver is watched before the next one gets it, and before the last one counts as done
+WATCH_NEXT, WATCH_LAST = [int(n) for n in os.environ.get("K2AAM_FLEET_WATCH", "600,180").split(",")]
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
@@ -142,6 +145,22 @@ def fetch_backup(receiver):
     return done.stdout
 
 
+def fetch_copy(receiver, name, file):
+    done = subprocess.run(command_for(receiver, "give", name=name, file=file), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        raise RuntimeError("could not get a copy back")
+    return done.stdout
+
+
+def sick(data):
+    """What an update may have broken, or nothing."""
+    if data["service"] != "active" or not data["web"]:
+        return "the receiver does not answer"
+    if data.get("broken"):
+        return "the receiver lost its radio"
+    return ""
+
+
 def repair(name, service):
     """For the watcher: restart something. Returns an error or None."""
     receiver = find(name)
@@ -237,15 +256,21 @@ class Fleet:
 
     def chores(self):
         """Backups that are due, and listening to the brokers the receivers report to."""
-        receivers = config()["receivers"]
+        receivers, changed = config()["receivers"], False
         for receiver in receivers:
             name = receiver["name"]
             if (self.seen.get(name) or {}).get("data") and BACKUPS.due(name) and not (self.job and self.job["running"]):
                 error = BACKUPS.make(receiver)
+                changed = True
                 if error and BACKUPS.complain(name):
                     HISTORY.note(name, "bad", "The nightly backup does not work: " + error)
                     tell(name, "The nightly backup does not work: " + error, name + " backup")
         DECODES.follow({r["name"]: broker for r in receivers for broker in [where(BACKUPS.known_settings(r["name"]), r["host"])] if broker})
+        here = next((r["name"] for r in receivers if r["host"] == "local"), "The control machine")
+        helpers = [r for r in receivers if r["host"] != "local"][:HELPERS]
+        for rank, helper in enumerate(helpers):
+            if (self.seen.get(helper["name"]) or {}).get("data"):
+                MIRROR.step(helper, rank, dict(PUSH.plan([a.lower() for a in config()["allow"]]), name=here), changed)
 
     def chores_forever(self):
         time.sleep(float(os.environ.get("K2AAM_FLEET_FIRST", "20")))
@@ -297,7 +322,11 @@ class Fleet:
                 if receiver is None:
                     item.update(state="skipped", text="Removed")
                     continue
-                self.update_one(receiver, item, job.get("kind", "update"))
+                kind = job.get("kind", "update")
+                self.update_one(receiver, item, kind)
+                if kind == "update" and item["state"] == "done" and item.get("new"):
+                    self.save_job()
+                    self.look_after(receiver, item, WATCH_LAST if item is job["items"][-1] else WATCH_NEXT)
                 self.save_job()
                 stop = item["state"] == "failed"
         except Exception as e:
@@ -308,24 +337,27 @@ class Fleet:
         finally:
             job["running"] = False
             self.save_job()
-            what = "Linux update" if job.get("kind") == "linux" else "update"
+            what = {"linux": "Linux update", "rollback": "way back"}.get(job.get("kind"), "update")
             for item in job["items"]:
                 if item["state"] == "failed":
                     HISTORY.note(item["name"], "bad", "The %s failed: %s" % (what, item["text"]))
                     tell(item["name"], "The %s failed: %s" % (what, item["text"]), item["name"] + " update")
                 elif item["state"] == "done":
-                    HISTORY.note(item["name"], "good", "Installed Linux updates" if what[0] == "L" else "Updated the receiver")
+                    HISTORY.note(item["name"], "good", {"linux": "Installed Linux updates", "rollback": "Went back to the version before"}.get(job.get("kind"), "Updated the receiver"))
             self.latest["at"] = 0
             self.wake.set()
 
     def update_one(self, receiver, item, kind):
+        if item.get("calm"):        # it was being watched when this program restarted
+            item.update(state="done")
+            return
         if item["state"] == "waiting":
             data = self.look(receiver)
             if data is None:
                 item.update(state="skipped", text="Offline")
                 return
             busy = data["update"]["state"] == "running"
-            item.update(state="updating", text="Starting", before=None if busy else data["update"]["started"],
+            item.update(state="updating", text="Starting", had=data["commit"], well=not sick(data), before=None if busy else data["update"]["started"],
                         began=time.time())
             self.save_job()
             if not busy:
@@ -352,12 +384,39 @@ class Fleet:
             if now["state"] == "running":
                 item["text"] = now["step"] or "Starting"
             elif now["state"] == "ok":
-                item.update(state="done", text="Updated")
+                item.update(state="done", text={"linux": "Linux is up to date", "rollback": "Went back"}.get(kind, "Updated"),
+                            new=data["commit"] != item.get("had"))
                 return
             else:
                 why = "The update was interrupted" if now["state"] == "interrupted" else "The update failed. Look at the log"
                 item.update(state="failed", text=now["error"] or why)
                 return
+
+    def look_after(self, receiver, item, seconds):
+        """Watch a freshly updated receiver. If it goes bad, put the version before back."""
+        item["calm"] = item.get("calm") or time.time()
+        item.update(state="updating")
+        bad = 0
+        while time.time() - item["calm"] < seconds:
+            left = seconds - (time.time() - item["calm"])
+            item["text"] = "Updated. Watching it for %d more minute%s" % (left // 60 + 1, "" if left < 60 else "s")
+            time.sleep(float(os.environ.get("K2AAM_FLEET_STEP", "4")))
+            data = self.look(receiver)
+            why = "it went offline" if data is None else sick(data)
+            bad = (bad or time.time()) if why else 0
+            # a machine that is offline cannot be told to go back; one that was already ill is not the update's fault
+            if bad and time.time() - bad > min(90, seconds / 2) and item.get("well", True):
+                if data is None or not data.get("previous"):
+                    item.update(state="failed", text="Updated, but then " + why)
+                    return
+                item["text"] = "Going back, because " + why
+                self.save_job()
+                again = {"state": "waiting"}
+                self.update_one(receiver, again, "rollback")
+                item.update(state="failed", text="Updated, but then %s. %s" % (
+                    why, "The version before is back" if again["state"] == "done" else "Going back did not work either: " + again["text"]))
+                return
+        item.update(state="done", text="Updated")
 
     def view(self, who):
         self.last_view, idle = time.time(), time.time() - self.last_view > 30
@@ -457,7 +516,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {
                 "events": HISTORY.events(), "key": PUSH.public(), "devices": PUSH.mine(who), "settings": settings(), "me": who,
                 "admin": bool(linux_user(who, {})), "allow": [{"login": a, "user": conf.get("users", {}).get(a, "")} for a in conf["allow"]],
-                "receivers": conf["receivers"], "mqtt": DECODES.about(),
+                "receivers": conf["receivers"], "mqtt": DECODES.about(), "helpers": MIRROR.about(),
                 "backups": {r["name"]: {**{k: BACKUPS.about(r["name"])[k] for k in ("ok", "error")}, "files": BACKUPS.files(r["name"])}
                             for r in conf["receivers"]}})
         if path.startswith("/api/backup/"):
@@ -541,6 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("You cannot remove yourself or the owner.")
                 conf["allow"] = [a for a in conf["allow"] if a.lower() != login]
                 conf.get("users", {}).pop(login, None)
+        gone = find(name) if what == "remove" else None
         try:
             if what == "hot":
                 degrees = int(body["hot"])
@@ -553,6 +613,9 @@ class Handler(BaseHTTPRequestHandler):
                 change_config(change)
                 if what == "remove":
                     WATCH.forget(name)
+                    MIRROR.forget(name)
+                    if gone:       # it need not watch us any more
+                        threading.Thread(target=ask, args=(gone, "guard"), kwargs={"stdin": b'{"name":"","wait":600,"key":"","devices":[]}'}, daemon=True).start()
             else:
                 return "bad request"
         except (ValueError, KeyError, TypeError) as e:
@@ -733,6 +796,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/update":
             error = FLEET.start_update(names, who)
+        elif self.path == "/api/rollback":
+            error = FLEET.start_update(names, who, "rollback") if len(names) == 1 else "Choose one receiver."
         elif self.path == "/api/linux":
             error = FLEET.start_update(names, who, "linux")
         elif self.path == "/api/service":
@@ -780,6 +845,7 @@ if __name__ == "__main__":
     TERMINALS = Terminals(HOME + "/.ssh/known_hosts")
     PUSH = Push(HOME)
     BACKUPS = Backups(HOME, fetch_backup)
+    MIRROR = Mirror(HOME, BACKUPS, ask, fetch_copy)
     DECODES = Decodes(HISTORY)
     WATCH = Watch(HOME, HISTORY, tell, repair, settings)
     FLEET = Fleet()

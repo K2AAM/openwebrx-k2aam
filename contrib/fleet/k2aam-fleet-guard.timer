@@ -1,0 +1,10 @@
+[Unit]
+Description=Look every minute whether the K2AAM Fleet control machine is there
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Answers the K2AAM Fleet page on one receiver. It knows these words and nothing else:
 status, details, log, journal, update, linux, restart, reboot, service, noise, noise-on, noise-off,
-measure, backup, restore. The Fleet page's SSH key can only run this program."""
+measure, backup, restore, rollback, guard, keep, kept, keep-only, give. The Fleet page's SSH key can only run this program."""
 import base64
 import json
 import os
@@ -17,7 +17,9 @@ import urllib.request
 
 SYSTEMCTL = "/usr/bin/systemctl"
 UPDATE = "/var/lib/k2aam-update"
-UNITS = ("k2aam-update.service", "k2aam-linux-update.service")
+UNITS = ("k2aam-update.service", "k2aam-linux-update.service", "k2aam-rollback.service")
+GUARD = "/var/lib/k2aam-fleet/guard"
+KEPT = "/var/lib/k2aam-fleet/kept"
 CACHE = "/var/lib/k2aam-fleet/linux.json"
 # What the Services page shows. Only the ones marked True may be restarted; sudo has the same list.
 SERVICES = {"openwebrx": True, "sdrplay": True, "cloudflared": True, "k2aam-noise-logger": True,
@@ -288,6 +290,7 @@ def status():
         "temp": temperature(),
         "memory": round(100 - 100 * int(memory.get("MemAvailable", 0)) / max(1, int(memory.get("MemTotal", 1)))),
         "disk": round(100 * (disk.total - disk.free) / disk.total),
+        "previous": previous(),
         "reboot": wants_reboot(),
         "linux": linux_updates(),
         "update": update_state(),
@@ -326,6 +329,60 @@ def measure(ask):
         return {"error": (done.stderr.strip().splitlines() or ["it did not work"])[-1][:200]}
 
 
+def write(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(data)
+    os.replace(path + ".new", path)
+
+
+def guard():
+    """What this receiver needs to raise the alarm when the control machine falls silent."""
+    plan = json.loads(sys.stdin.buffer.read(1 << 20))
+    write(GUARD + "/push.json", json.dumps({"key": plan["key"], "devices": plan["devices"]}).encode())
+    write(GUARD + "/plan.json", json.dumps({"name": plan["name"], "wait": plan["wait"], "devices": len(plan["devices"])}).encode())
+    return {"ok": True}
+
+
+def copy_path(name, file):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,30}", str(name)) or not re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}\.tgz", str(file)):
+        raise ValueError("no such copy")
+    return "%s/%s/%s" % (KEPT, name, file)
+
+
+def copies():
+    out = {}
+    for name in sorted(os.listdir(KEPT)) if os.path.isdir(KEPT) else []:
+        files = sorted(f for f in os.listdir(KEPT + "/" + name) if f.endswith(".tgz"))
+        if files:
+            out[name] = files
+    return out
+
+
+def keep(ask):
+    """A copy of another receiver's backup."""
+    path, data = copy_path(ask["name"], ask["file"]), sys.stdin.buffer.read((200 << 20) + 1)
+    if len(data) > 200 << 20 or shutil.disk_usage("/").free < (1 << 30) + len(data):
+        return {"ok": False, "error": "there is no room for a copy"}
+    write(path, data)
+    return {"ok": True}
+
+
+def keep_only(files):
+    for name, there in copies().items():
+        for file in there:
+            if file not in files.get(name, []):
+                os.unlink(copy_path(name, file))
+    return {"ok": True}
+
+
+def previous():
+    """The version "go back" would bring, or nothing."""
+    if not os.path.exists("/var/lib/k2aam-setup/previous.deb"):
+        return None
+    return (text("/var/lib/k2aam-setup/previous").split() + ["", ""])[1] or "unknown"
+
+
 def helper(*args):
     """One of our own programs that needs root. Its output goes straight through."""
     done = subprocess.run(["/usr/bin/sudo", "-n", *args], capture_output=True, text=True, stdin=sys.stdin)
@@ -348,8 +405,26 @@ def main():
         ask = json.loads(base64.urlsafe_b64decode(words[1]))
     if word == "backup":
         os.execv("/usr/bin/sudo", ["sudo", "-n", "/usr/local/sbin/k2aam-backup", "make"])
+    if word == "give":
+        with open(copy_path(ask.get("name"), ask.get("file")), "rb") as f:
+            shutil.copyfileobj(f, sys.stdout.buffer)
+        return
     if word == "status":
+        if os.environ.get("SSH_CONNECTION"):      # the control machine is there
+            os.makedirs(GUARD, mode=0o700, exist_ok=True)
+            with open(GUARD + "/seen", "w"):
+                pass
         answer = status()
+    elif word == "guard":
+        answer = guard()
+    elif word == "kept":
+        answer = copies()
+    elif word == "keep":
+        answer = keep(ask)
+    elif word == "keep-only":
+        answer = keep_only(ask.get("files") or {})
+    elif word == "rollback":
+        answer = privileged("start", "--no-block", "k2aam-rollback.service")
     elif word == "log":
         answer = {"lines": log_lines(400)}
     elif word == "details":

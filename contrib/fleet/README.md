@@ -60,7 +60,12 @@ You need Tailscale on every receiver, and on the phone and computer you will use
 - **Reboot machine** is needed now and then to finish Linux updates; the page says when. Nobody can press
   a power button from here, so for a remote machine pick a moment when somebody could.
 
-If a new version of the receiver does not start, the receiver goes back to the one before by itself, as always.
+If a new version does not start, the receiver goes back to the one before by itself, as always. Fleet also watches
+each receiver after its update: ten minutes before the next one gets it, three after the last. If the receiver stops
+answering or loses its radio in that time, the version before comes back, and the other receivers are spared.
+
+**Previous version**, on a receiver's page, does the same by hand. Press it again to go forward. It changes the
+receiver, not its settings, and the next **Update** brings the newest version again.
 
 **Graphs** and **Logs** on the left do the same for all receivers together. Click a name to hide it.
 The graphs start the day you install this, and go back a week.
@@ -78,7 +83,9 @@ A receiver that hangs is restarted: first OpenWebRX+, and if that does not help,
 two tries for one problem, or four in six hours, Fleet stops and tells you. It never starts a receiver that somebody
 stopped on purpose. Turn this off per receiver under **Settings**.
 
-Fleet cannot tell you that the control machine itself is down.
+**The control machine** is watched by the first two of the other receivers. If Fleet has not logged in to them for ten
+minutes, and their own internet works, they send the alert themselves. For that they hold a copy of the key
+that sends alerts to your devices.
 
 ## Backups
 
@@ -87,7 +94,9 @@ night after 3, if they changed. Open a receiver, then **Backups**, to download o
 current settings first, and if the receiver does not start with the restored ones, they come back by themselves.
 Remove a receiver and add a new machine under the same name, and its old backups are there to restore.
 
-The control machine's own backups are on that same machine, so download one of those now and then.
+**Second copies** of all backups, the control machine's own included, go to the first two of the other receivers,
+within the hour. If the control machine is lost: set up a new one with `./fleet.sh install` and the same name, add one
+of those receivers again, and all backups come back by themselves within a couple of minutes.
 
 ## Radio
 

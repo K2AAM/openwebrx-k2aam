@@ -104,9 +104,11 @@ receiver_part() {
     install -d /usr/local/lib/k2aam-receiver
     install -m 644 "$HERE/VERSION" /usr/local/lib/k2aam-receiver/VERSION
     install -m 644 "$noise/k2aam-noise-logger.service" /usr/local/lib/k2aam-receiver/k2aam-noise-logger.service
-    need numpy python3-numpy websocket python3-websocket
+    install -m 644 "$HERE/guard.py" "$HERE/push.py" /usr/local/lib/k2aam-receiver/
+    need numpy python3-numpy websocket python3-websocket cryptography python3-cryptography
     local unit
-    for unit in k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer; do
+    for unit in k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
+        k2aam-rollback.service k2aam-fleet-guard.service k2aam-fleet-guard.timer; do
         install -m 644 "$HERE/$unit" "/etc/systemd/system/$unit"
     done
     # OpenWebRX+ and its libraries come from their own repository and must match the fork, so a Linux
@@ -120,7 +122,7 @@ receiver_part() {
     chmod 644 /etc/k2aam-update.conf
     rule=$(mktemp)
     {   echo "# The K2AAM Fleet page may start updates, restart things, and save or restore the settings. Nothing else."
-        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl restart sdrplay.service, /usr/bin/systemctl restart cloudflared.service, /usr/bin/systemctl restart k2aam-noise-logger.service, /usr/bin/systemctl reboot, /usr/local/sbin/k2aam-backup make, /usr/local/sbin/k2aam-backup restore, /usr/local/sbin/k2aam-update noise-on, /usr/local/sbin/k2aam-update noise-off"
+        echo "k2aam-fleet ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block k2aam-update.service, /usr/bin/systemctl start --no-block k2aam-linux-update.service, /usr/bin/systemctl restart openwebrx.service, /usr/bin/systemctl restart sdrplay.service, /usr/bin/systemctl restart cloudflared.service, /usr/bin/systemctl restart k2aam-noise-logger.service, /usr/bin/systemctl reboot, /usr/local/sbin/k2aam-backup make, /usr/local/sbin/k2aam-backup restore, /usr/local/sbin/k2aam-update noise-on, /usr/local/sbin/k2aam-update noise-off, /usr/bin/systemctl start --no-block k2aam-rollback.service"
     } > "$rule"
     visudo -cqf "$rule" || { rm -f "$rule"; stop "sudo did not accept the rule for the Fleet page"; }
     install -m 440 "$rule" /etc/sudoers.d/k2aam-fleet
@@ -133,13 +135,12 @@ receiver_part() {
     # reading the logs
     if getent group systemd-journal >/dev/null; then usermod -aG systemd-journal k2aam-fleet; fi
     systemctl daemon-reload
-    systemctl enable --now k2aam-linux-check.timer >/dev/null 2>&1 || true
+    systemctl enable --now k2aam-linux-check.timer k2aam-fleet-guard.timer >/dev/null 2>&1 || true
     systemctl start --no-block k2aam-linux-check.service >/dev/null 2>&1 || true
 }
 
 app_part() {
     install -d "$APP/web/vendor" /etc/k2aam-fleet
-    need cryptography python3-cryptography
     install -m 644 "$HERE"/*.py "$APP/"
     install -m 644 "$HERE"/web/*.* "$APP/web/"
     install -m 644 "$HERE"/web/vendor/* "$APP/web/vendor/"
@@ -147,7 +148,7 @@ app_part() {
     if [ "$HERE" != "$APP/kit/fleet" ]; then
         rm -rf "$APP/kit"
         install -d "$APP/kit/fleet" "$APP/kit/noise-logger"
-        install -m 644 "$HERE"/VERSION "$HERE"/fleet.sh "$HERE"/k2aam-* "$APP/kit/fleet/"
+        install -m 644 "$HERE"/VERSION "$HERE"/fleet.sh "$HERE"/k2aam-* "$HERE"/guard.py "$HERE"/push.py "$APP/kit/fleet/"
         install -m 644 "$HERE"/../noise-logger/k2aam-* "$APP/kit/noise-logger/"
     fi
     # the Settings page changes the list of receivers and people
@@ -211,7 +212,8 @@ cmd_add() {
     ssh -M -f -N -o ControlPersist=yes "${mux[@]}" "$target" || stop "could not log in to $target"
     remote=$(ssh "${mux[@]}" "$target" 'mktemp -d')
     [[ $remote == /tmp/* ]] || stop "unexpected answer from $target"
-    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup \
+    tar -cf - -C "$HERE/../noise-logger" k2aam-noise-logger k2aam-noise-logger.service -C "$HERE" VERSION fleet.sh k2aam-fleet-agent k2aam-update k2aam-backup guard.py push.py \
+        k2aam-rollback.service k2aam-fleet-guard.service k2aam-fleet-guard.timer \
         k2aam-update.service k2aam-linux-update.service k2aam-linux-check.service k2aam-linux-check.timer \
         | ssh "${mux[@]}" "$target" "tar -xf - -C '$remote'"
     say "Setting up $name (its sudo password, if it asks)"
@@ -230,10 +232,11 @@ cmd_add() {
 }
 
 cmd_uninstall() {
-    as_root systemctl disable --now k2aam-fleet k2aam-linux-check.timer 2>/dev/null || true
+    as_root systemctl disable --now k2aam-fleet k2aam-linux-check.timer k2aam-fleet-guard.timer 2>/dev/null || true
     as_root tailscale serve --https=$PORT off 2>/dev/null || true
     as_root rm -rf /etc/systemd/system/k2aam-fleet.service /etc/systemd/system/k2aam-update.service \
-        /etc/systemd/system/k2aam-linux-{update.service,check.service,check.timer} /etc/k2aam-linux.pref "$APP" /etc/k2aam-fleet \
+        /etc/systemd/system/k2aam-linux-{update.service,check.service,check.timer} /etc/systemd/system/k2aam-rollback.service \
+        /etc/systemd/system/k2aam-fleet-guard.{service,timer} /etc/k2aam-linux.pref "$APP" /etc/k2aam-fleet \
         /usr/local/bin/k2aam-fleet-agent /usr/local/bin/k2aam-measure /usr/local/sbin/k2aam-update /usr/local/sbin/k2aam-backup /usr/local/lib/k2aam-receiver /etc/sudoers.d/k2aam-fleet /etc/k2aam-update.conf /var/lib/k2aam-update
     if id k2aam-fleet >/dev/null 2>&1; then as_root userdel -r k2aam-fleet 2>/dev/null || true; fi
     as_root systemctl daemon-reload

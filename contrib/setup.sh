@@ -330,7 +330,8 @@ step_build() {
 install_deb() {
     local deb=$1
     as_root apt-mark unhold openwebrx >/dev/null 2>&1 || true
-    apt_get install -y --allow-downgrades --allow-change-held-packages "$deb"
+    # --reinstall: a new build with the same version number is otherwise "already the newest version"
+    apt_get install -y --reinstall --allow-downgrades --allow-change-held-packages "$deb"
     as_root apt-mark hold openwebrx >/dev/null
 }
 
@@ -366,6 +367,7 @@ step_install() {
     as_root mkdir -p "$STATE"
     if [ -f "$STATE/current.deb" ]; then
         as_root cp -f "$STATE/current.deb" "$STATE/previous.deb"
+        cat "$STATE/installed" 2>/dev/null | as_root tee "$STATE/previous" >/dev/null || true
     elif ! fork_is_installed; then
         # First install over stock OpenWebRX+: keep the stock package to fall back to.
         local stock base
@@ -502,6 +504,7 @@ step_fleet() {
     cmp -s "$REPO/contrib/fleet/k2aam-update" "$prefix/sbin/k2aam-update" || same=0
     cmp -s "$REPO/contrib/fleet/k2aam-fleet-agent" "$prefix/bin/k2aam-fleet-agent" || same=0
     if [ -d "$prefix/lib/k2aam-fleet" ]; then cmp -s "$REPO/contrib/fleet/fleet.sh" "$prefix/lib/k2aam-fleet/kit/fleet/fleet.sh" || same=0; fi
+    cmp -s "$REPO/contrib/fleet/VERSION" "$prefix/lib/k2aam-receiver/VERSION" || same=0
     cmp -s "$REPO/contrib/fleet/k2aam-backup" "$prefix/sbin/k2aam-backup" || same=0
     cmp -s "$REPO/contrib/noise-logger/k2aam-noise-logger" "$prefix/bin/k2aam-measure" || same=0
     if [ -d "$prefix/lib/k2aam-fleet" ]; then
@@ -533,7 +536,7 @@ step_restart() {
         note "the new build did not come up; putting the previous build back"
         install_deb "$STATE/previous.deb"
         as_root cp -f "$STATE/previous.deb" "$STATE/current.deb"
-        as_root rm -f "$STATE/installed"
+        if [ -s "$STATE/previous" ]; then as_root cp -f "$STATE/previous" "$STATE/installed"; else as_root rm -f "$STATE/installed"; fi
         step_init_override
         as_root systemctl restart openwebrx
         if healthy; then

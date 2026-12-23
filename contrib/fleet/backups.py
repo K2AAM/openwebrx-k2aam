@@ -100,6 +100,16 @@ class Backups:
         self.write(name, about)
         return True
 
+    def adopt(self, name, file, data):
+        """Take in a copy that another machine kept for us."""
+        if not GOOD.fullmatch(file) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,30}", name):
+            return
+        look(data)
+        os.makedirs(self.folder(name), mode=0o700, exist_ok=True)
+        with open(os.open(self.folder(name) + "/" + file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+            f.write(data)
+        self.tidy(name)
+
     def tidy(self, name):
         """The newest fourteen, and the last of each of the six months before."""
         files, months = [f["file"] for f in self.files(name)], []
