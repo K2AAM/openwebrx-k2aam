@@ -25,14 +25,18 @@ class FaxScheduleTests(TestCase):
         now = datetime(2026, 12, 27, hour, minute, sec, tzinfo=timezone.utc)
         return scheduled_frequencies(self.config, now, rf, 150, 2750, continuous)
 
-    def test_boston_frequencies_and_offset_match_generated_repo_bookmarks(self):
-        import json
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        bookmarks = json.loads((root / "bookmarks.d/wfax.json").read_text())
-        for station, name in (("NMF", "NMF - Boston"), ("NMG", "NMG - New Orleans")):
-            expected = {entry["frequency"] for entry in bookmarks if entry["name"] == name}
-            self.assertEqual({w.frequency for w in station_windows([station])}, expected)
+    def test_station_frequencies_apply_noaa_usb_offset(self):
+        # NOAA published assigned frequencies (Hz). Keep the independent
+        # reference values here because Debian pybuild runs discovery from a
+        # staging tree which does not include the source-only bookmarks.d.
+        assigned = {
+            "NMF": (4235000, 6340500, 9110000, 12750000),
+            "NMG": (4317900, 8503900, 12789900, 17146400),
+        }
+        for station, frequencies in assigned.items():
+            with self.subTest(station=station):
+                expected = {frequency - 1900 for frequency in frequencies}
+                self.assertEqual({w.frequency for w in station_windows([station])}, expected)
 
     def test_default_preselected_boston_not_enabled_automatically(self):
         self.assertFalse(defaultConfig["fax_schedule_enabled"])
