@@ -220,6 +220,12 @@ class DecodingSettingsController(SettingsFormController):
             ),
             Section(
                 "Fax transmissions",
+                CheckboxInput(
+                    "fax_save_interactive",
+                    "Save faxes decoded by receiver clients",
+                    infotext="Archive manually tuned faxes in Files as well as showing them live. "
+                    "Anyone using the receiver can generate files when enabled.",
+                ),
                 NumberInput(
                     "fax_lpm",
                     "Transmission speed",

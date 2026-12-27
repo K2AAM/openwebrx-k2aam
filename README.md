@@ -9,7 +9,7 @@ new control panel, better noise reduction, and a script that installs and update
 *Screenshots use simulated signals.*
 
 **Jump to:** [Update](#update) · [Install](#install) · [I forgot how to...](#i-forgot-how-to) ·
-[What's included](#whats-included) · [More help](#more-help)
+[Weather fax](#weather-fax-reception-and-saving) · [What's included](#whats-included) · [More help](#more-help)
 
 ## Update
 
@@ -72,6 +72,64 @@ A backup holds password hashes and the magic key, so keep it private. Copying to
 | **Set the gain, or make the S-meter read right** | Follow [Gain and S-meter](contrib/GAIN-AND-S-METER.md) |
 | **Go back to the original look** | More controls → *Use stock controls*, or choose another *Interface* in the receiver settings |
 | **See new features after an update** | Reload with Ctrl+Shift+R |
+
+## Weather fax reception and saving
+
+The Fax decoder can display received marine weather charts live and save them on
+the server. Saved charts appear in **Files** along with other background decoder
+output; click a chart to download it.
+
+### Unattended recording
+
+1. Open **Settings → Background decoding**. Enable background decoding and
+   check **Fax** in the enabled services list.
+2. Enter the **Fax USB dial frequencies (kHz)** to monitor, separated by commas
+   or spaces. For example, the supplied station bookmarks list Boston (NMF) at
+   `4235, 6340.5, 9110, 12750` kHz USB. Start with one frequency in a profile
+   that receives the station reliably. These are dial frequencies, not carrier
+   frequencies; do not subtract 1.9 kHz again from the listed dial frequencies.
+   The field accepts up to three decimal places (1 Hz precision). The service
+   also honors any Fax frequencies already in a custom bandplan.
+3. Select/keep running an SDR profile that covers the dial frequency and its
+   USB passband. Background services must be enabled for that device/profile.
+   Check **Settings** / the services status table for the FAX service and its
+   frequency. No browser needs to be decoding the chart while the SDR runs.
+4. Under **Settings → Demodulation and decoding → Fax transmissions**, the
+   default 120 LPM, grayscale and minimum page length of 200 lines are a
+   starting point for weather charts. Adjust the mode/page length if needed.
+
+### Save a manually tuned fax
+
+Enable **Save faxes decoded by receiver clients** under the Fax transmissions
+settings. It is off by default because any receiver visitor could otherwise
+generate files. With it enabled, tune a Fax bookmark and wait for a complete
+page; the live canvas and click-to-download still work. If you enable both
+background and client recording on the same frequency, duplicate captures are
+possible.
+
+### Storage and retention
+
+A capture is published only once it reaches the configured minimum number of
+received lines and the page ends (including a decoder shutdown or retuning).
+It is cropped to the received length. PNG conversion uses the existing image
+compression settings and ImageMagick; the BMP is kept if conversion fails.
+Names follow the normal UTC date/time and frequency naming convention. A
+frequency such as 6340.5 kHz is represented as 6340 in the filename, as with
+other stored files; simultaneous names receive a numeric suffix.
+
+The existing **Maximum number of files** setting applies across *all* saved
+decoder files (default 20), not separately to fax. The Files gallery is public
+where the receiver is public. As with other saved decoder output, the directory
+is configured by `temporary_directory` in `openwebrx.conf` (default `/tmp`).
+For retention across system reboots, use a dedicated writable persistent
+directory there or download the charts before the system purges temporary
+files. This setting also affects the other existing decoder files.
+
+**Test on a receiver:** after enabling a single background channel, check that
+it is listed in the services table, disconnect the browser, wait through a
+transmission, then reopen Files and inspect the saved chart's dimensions and
+content. Repeat with interactive recording enabled and with a mid-page retune.
+The automated tests use synthetic BMP scanlines, not real RF.
 
 ## What's included
 

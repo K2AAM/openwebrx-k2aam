@@ -44,6 +44,27 @@ class Storage(object):
 
         raise FileExistsError("File '{0}' already exists.".format(filePath))
 
+    def publishImage(self, source: str, fileName: str):
+        """Publish a finished, staged image without ever replacing another file."""
+        if not re.fullmatch(self.filePattern, fileName) or not fileName.endswith((".png", ".bmp")):
+            raise ValueError("Invalid stored image name")
+        stem, ext = os.path.splitext(fileName)
+        with self.lock:
+            for i in range(100):
+                candidate = stem + ("-%d" % i if i else "")
+                # A BMP fallback and a PNG from the same capture share a stem.
+                if any(os.path.exists(self.getFilePath(candidate + x)) for x in (".bmp", ".png")):
+                    continue
+                path = self.getFilePath(candidate + ext)
+                try:
+                    # The staging directory is on the same filesystem. Linking
+                    # publishes the complete image atomically and cannot overwrite.
+                    os.link(source, path)
+                    return path
+                except FileExistsError:
+                    continue
+        raise FileExistsError(fileName)
+
     # Delete stored file by name, the name must match pattern
     def deleteFile(self, fileName: str):
         if re.match(self.filePattern, fileName):
@@ -102,7 +123,7 @@ class Storage(object):
 
     # Convert given file from BMP to PNG format using ImageMagick
     @staticmethod
-    def convertImage(inFile: str):
+    def convertImage(inFile: str, timeout=None):
         pm    = Config.get()
         compress = pm["image_compress"] # boolean. Do compression?
         compress_level = pm["image_compress_level"] # int 0-9. compression-level in magick
@@ -112,7 +133,7 @@ class Storage(object):
         
         # Adds storage path
         if not inFile.startswith('/'):
-            inFile = self.getFilePath(inFile)
+            inFile = Storage.getFilePath(inFile)
         # Only converting BMP files for now
         outFile = re.sub(r'\.bmp$', '.png', inFile)
         if outFile==inFile:
@@ -135,7 +156,7 @@ class Storage(object):
             # Final output file
             params.append(outFile)
             logger.debug("Converting image %s->%s: %s", inFile, outFile, ' '.join(params))
-            subprocess.check_call(params)
+            subprocess.check_call(params, timeout=timeout)
             # If conversion was successful, delete original file
             os.unlink(inFile)
         except Exception as e:

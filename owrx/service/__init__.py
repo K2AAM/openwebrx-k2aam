@@ -8,6 +8,7 @@ from owrx.property import PropertyLayer, PropertyDeleted
 from owrx.service.schedule import ServiceScheduler
 from owrx.service.chain import ServiceDemodulatorChain
 from owrx.modes import Modes, DigitalMode
+from owrx.faxconfig import add_fax_dials
 from typing import Union, Optional
 from csdr.chain.demodulator import BaseDemodulatorChain, ServiceDemodulator, DialFrequencyReceiver, FixedAudioRateChain
 from pycsdr.modules import Buffer
@@ -28,8 +29,9 @@ class ServiceHandler(SdrSourceEventClient):
         self.activitySub = None
         self.running = False
         props = self.source.getProps()
-        self.enabledSub = props.wireProperty("services", self._receiveEvent)
         self.decodersSub = None
+        self.faxFrequenciesSub = None
+        self.enabledSub = props.wireProperty("services", self._receiveEvent)
         # need to call _start() manually if property is not set since the default is True, but the initial call is only
         # made if the property is present
         if "services" not in props:
@@ -52,6 +54,7 @@ class ServiceHandler(SdrSourceEventClient):
         props = self.source.getProps()
         self.activitySub = props.filter("center_freq", "samp_rate").wire(self.onFrequencyChange)
         self.decodersSub = Config.get().wireProperty("services_decoders", self.onFrequencyChange)
+        self.faxFrequenciesSub = Config.get().wireProperty("fax_service_frequencies", self.onFrequencyChange)
         if self.source.isAvailable():
             self._scheduleServiceStartup()
 
@@ -62,6 +65,9 @@ class ServiceHandler(SdrSourceEventClient):
         if self.decodersSub is not None:
             self.decodersSub.cancel()
             self.decodersSub = None
+        if self.faxFrequenciesSub is not None:
+            self.faxFrequenciesSub.cancel()
+            self.faxFrequenciesSub = None
         self._cancelStartupTimer()
         self.source.removeClient(self)
         self.stopServices()
@@ -156,6 +162,16 @@ class ServiceHandler(SdrSourceEventClient):
                 for dial in Bandplan.getSharedInstance().collectDialFrequencies(frequency_range)
                 if self.isSupported(dial["mode"])
             ]
+
+            if self.isSupported("fax"):
+                bandpass = Modes.findByModulation("fax").get_bandpass()
+                try:
+                    dials = add_fax_dials(
+                        dials, Config.get()["fax_service_frequencies"], frequency_range,
+                        bandpass.low_cut, bandpass.high_cut,
+                    )
+                except ValueError:
+                    logger.exception("Invalid fax service frequencies; using bandplan only")
 
             if not dials:
                 logger.debug("no services available")

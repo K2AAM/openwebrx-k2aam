@@ -1,29 +1,29 @@
-from owrx.storage import Storage, DataRecorder
+from owrx.storage import Storage
+from owrx.faxarchive import FaxArchive
 from owrx.config import Config
 from csdr.module import ThreadModule
 from pycsdr.types import Format
-from datetime import datetime
+from datetime import datetime, timezone
+from threading import RLock
 import base64
 import pickle
-import os
-
+import struct
 import logging
 
 logger = logging.getLogger(__name__)
 
-class FaxParser(DataRecorder, ThreadModule):
+
+class FaxParser(ThreadModule):
+    """Parse the top-down BMP stream emitted by CSDR's FaxDecoder."""
+
     def __init__(self, service: bool = False):
         self.service = service
-        self.data    = bytearray(b'')
-        self.width   = 0
-        self.height  = 0
-        self.depth   = 0
-        self.line    = 0
-        self.ioc     = 0
-        self.lpm     = 0
-        self.colors  = None
-        DataRecorder.__init__(self, "FAX", ".bmp", maxBytes = 16 * 1024 * 1024)
-        ThreadModule.__init__(self)
+        self.frequency = 0
+        self.data = bytearray()
+        self.width = self.height = self.depth = self.line = 0
+        self.archive = None
+        self.frame_lock = RLock()
+        super().__init__()
 
     def getInputFormat(self) -> Format:
         return Format.CHAR
@@ -34,226 +34,176 @@ class FaxParser(DataRecorder, ThreadModule):
     def myName(self) -> str:
         return "%s%s" % (
             "Service" if self.service else "Client",
-            " at %dkHz" % (self.frequency // 1000) if self.frequency>0 else ""
+            " at %dkHz" % (self.frequency // 1000) if self.frequency > 0 else ""
         )
 
-    def applyRLE(self, buf):
-        out = b''
-        j = 0
-        k = 0
-        while j<len(buf):
-            # Search for the next non-repeating byte
-            i = j + 1
-            while i<len(buf) and buf[i]==buf[j]:
-                i = i + 1
-            # If got two or more repeating bytes...
-            if i-j>=2:
-                # Add non-repeating bytes
-                while k<j:
-                    n = min(j-k, 128)
-                    out += bytes([n - 1])
-                    out += buf[k : k+n]
-                    k += n
-                # Add repeating bytes
-                while k<i:
-                    n = min(i-k, 129)
-                    out += bytes([n + 128 - 2, buf[j]])
-                    k += n
-            # Update current position
-            j = i
-        # Add remaining non-repeating bytes
-        while k<j:
-            n = min(j-k, 128)
-            out += bytes([n - 1])
-            out += buf[k : k+n]
-            k += n
-        # Done
-        return out
+    def setDialFrequency(self, frequency: int) -> None:
+        with self.frame_lock:
+            if frequency != self.frequency:
+                # Finish the part received at the old frequency. Do not save
+                # remaining rows of that page under the new frequency.
+                self.finishArchive()
+                self.frequency = frequency
+
+    def finishArchive(self):
+        archive, self.archive = self.archive, None
+        if archive is not None:
+            try:
+                archive.finish(self.line, Config.get()["fax_min_length"])
+            except Exception:
+                logger.exception("%s: failed to finalize fax image", self.myName())
 
     def finishFrame(self):
-        # Done with the image file
-        pm = Config.get()
-        self.closeImage(self.line, self.height, pm["fax_min_length"])
-        # Done with the scan
-        self.width  = 0
-        self.height = 0
-        self.depth  = 0
-        self.line   = 0
-        self.ioc    = 0
-        self.lpm    = 0
-        self.colors = None
+        self.finishArchive()
+        self.width = self.height = self.depth = self.line = 0
 
     def run(self):
-        logger.debug("%s starting..." % self.myName())
-        # Run while there is input data
-        while self.doRun:
-            # Read input data
-            inp = self.reader.read()
-            # Terminate if no input data
-            if inp is None:
-                self.doRun = False
-                break
-            # Add read data to the buffer
-            self.data = self.data + inp.tobytes()
-            # Process buffer contents
-            out = self.process()
-            # Keep processing while there is input to parse
-            while out is not None:
-                if len(out)>0:
-                    self.writer.write(pickle.dumps(out))
-                out = self.process()
-        # Done with whatever we are decoding
-        logger.debug("%s exiting..." % self.myName())
-        self.finishFrame()
+        logger.debug("%s starting...", self.myName())
+        try:
+            while self.doRun:
+                reader = self.reader
+                if reader is None:
+                    break
+                inp = reader.read()
+                if inp is None:
+                    break
+                self.data.extend(inp.tobytes())
+                while self.doRun:
+                    out = self.process()
+                    if out is None:
+                        break
+                    writer = self.writer
+                    if out and writer is not None:
+                        writer.write(pickle.dumps(out))
+        except (BrokenPipeError, ValueError):
+            if self.doRun:
+                logger.exception("%s: fax stream interrupted", self.myName())
+        finally:
+            with self.frame_lock:
+                self.finishFrame()
+            self.doRun = False
+            logger.debug("%s exiting...", self.myName())
+
+    @staticmethod
+    def parseHeader(data):
+        """Validate CSDR's 54-byte header; return dimensions and palette size."""
+        if len(data) < 54 or data[:2] != b"BM" or data[6] not in (72, 144):
+            return None
+        offset, dib, width, height, planes, depth, compression = struct.unpack_from("<IIiiHHI", data, 10)
+        header_size = 54 + (1024 if depth == 8 else 0)
+        if (dib != 40 or planes != 1 or compression != 0 or depth not in (8, 24)
+                or offset != header_size or not 12 <= width <= 4096 or width % 4
+                or not -10000 <= height < 0):
+            return None
+        return width, -height, depth, header_size
+
+    def beginFrame(self, header):
+        self.width, self.height, self.depth, header_size = header
+        self.line = 0
+        ioc, lpm = self.data[6] * 4, self.data[7]
+        filename = Storage.makeFileName("FAX-{0}", self.frequency)
+        if self.service or Config.get()["fax_save_interactive"]:
+            try:
+                self.archive = FaxArchive(filename, self.data[:header_size])
+            except Exception:
+                logger.exception("%s: failed to open fax archive", self.myName())
+        del self.data[:header_size]
+        if self.service:
+            return {}
+        return {
+            "mode": "Fax",
+            "width": self.width,
+            "height": self.height,
+            "depth": self.depth,
+            "faxMode": "IOC-%d %dLPM" % (ioc, lpm),
+            "timestamp": datetime.now(timezone.utc).strftime("%H:%M:%S"),
+            "filename": filename,
+            "frequency": self.frequency,
+        }
 
     def process(self):
-        # No result yet
-        out = None
+        with self.frame_lock:
+            return self._process()
 
-        try:
-            # Pixel size, line width in pixels and bytes
-            b = self.depth / 8 if self.depth>8 else 1
-            w = self.width
-            l = w * b
+    def _process(self):
+        if self.width:
+            # Scanlines from CSDR are 4-byte aligned; color is 3 bytes/pixel.
+            row_size = self.width * (self.depth // 8)
+            # A new valid BMP header at a row boundary can replace a page that
+            # was interrupted without an end marker.
+            if self.data.startswith(b"BM"):
+                if len(self.data) < 54:
+                    return None
+                if self.parseHeader(self.data) is not None:
+                    out = self.endMessage()
+                    self.finishFrame()
+                    return out
+            if len(self.data) < row_size:
+                return None
+            row = self.data[:row_size]
+            del self.data[:row_size]
+            if row.startswith(b"END-PAGE!"):
+                out = self.endMessage()
+                self.finishFrame()
+                return out
+            if self.archive is not None:
+                try:
+                    self.archive.write(row)
+                except Exception:
+                    logger.exception("%s: failed to write fax row", self.myName())
+                    archive, self.archive = self.archive, None
+                    try:
+                        archive.discard()
+                    except Exception:
+                        logger.exception("Failed to discard incomplete fax")
+            out = {} if self.service else {
+                "mode": "Fax", "line": self.line, "width": self.width,
+                "height": self.height, "depth": self.depth, "rle": False,
+                "ended": False, "pixels": base64.b64encode(row).decode(),
+            }
+            self.line += 1
+            if self.line >= self.height:
+                self.finishFrame()
+            return out
 
-            # Search for BMP header and comments first, in case
-            # previous bitmap terminates early
-            ll = min(l, len(self.data)) if l>0 else len(self.data)
-            ph = self.data[0:ll].find(b'BM')
-            pc = self.data[0:ll].find(b' [')
+        # Idle: synchronize on a BMP header or a bracketed decoder message.
+        # CSDR may emit additional END-PAGE! padding rows after the first one.
+        while self.data:
+            ph, pc = self.data.find(b"BM"), self.data.find(b" [")
+            if pc >= 0 and (ph < 0 or pc < ph):
+                del self.data[:pc]
+                end = self.data.find(b"]")
+                if end < 0:
+                    # CSDR debug messages are <= 256 bytes. Recover from
+                    # malformed messages instead of retaining unbounded data.
+                    if len(self.data) > 256:
+                        del self.data[:2]
+                        continue
+                    return None
+                msg = self.data[2:end].decode(errors="replace")
+                del self.data[:end + 1]
+                logger.debug("%s says [%s]", self.myName(), msg)
+                return {} if self.service else {
+                    "mode": "Fax", "message": msg, "frequency": self.frequency
+                }
+            if ph >= 0:
+                del self.data[:ph]
+                if len(self.data) < 54:
+                    return None
+                header = self.parseHeader(self.data)
+                if header is None:
+                    del self.data[:2]
+                    continue
+                if len(self.data) < header[3]:
+                    return None
+                return self.beginFrame(header)
+            # Preserve a possible split marker across input buffers.
+            del self.data[:-1]
+            return None
+        return None
 
-            #
-            # If comment found, and we are not receiving an image...
-            #
-            if pc>=0 and (ph<0 or pc<ph) and l==0:
-                # Skip everything until ' ['
-                del self.data[0:pc]
-                # Look for the closing bracket
-                pc = self.data[0:ll].find(b']')
-                if pc>=0:
-                    # Extract message contents
-                    msg = self.data[2:pc].decode()
-                    # Remove parsed data
-                    del self.data[0:pc+1]
-                    # Log message
-                    logger.debug("%s says [%s]" % (self.myName(), msg))
-                    # If running as a service...
-                    if self.service:
-                        # Empty result
-                        out = {}
-                    else:
-                        # Compose result
-                        out = {
-                            "mode":      "Fax",
-                            "message":   msg,
-                            "frequency": self.frequency
-                        }
-
-            #
-            # If BMP header ('BM ... <IOC> <LPM> ... <40> ...') found...
-            #
-            elif ph>=0 and ph+14<ll and self.data[ph+14]==40 and (self.data[ph+6]==144 or self.data[ph+6]==72) and (self.data[ph+7]==120 or self.data[ph+7]==60):
-                # Skip everything until 'BM'
-                del self.data[0:ph]
-                # If got the entire header...
-                if len(self.data)>=54+4*256:
-                    self.width  = self.data[18] + (self.data[19]<<8) + (self.data[20]<<16) + (self.data[21]<<24)
-                    self.height = self.data[22] + (self.data[23]<<8) + (self.data[24]<<16) + (self.data[25]<<24)
-                    self.depth  = self.data[28] + (self.data[29]<<8)
-                    # BMP height value is negative
-                    self.height = 0x100000000 - self.height
-                    # Fax mode is passed via reserved area at offset 6
-                    self.ioc    = self.data[6] * 4
-                    self.lpm    = self.data[7]
-                    self.line   = 0
-                    # Find total header size
-                    headerSize = 54 + (4*256 if self.depth==8 else 0)
-                    # 256x4 palette follows the header
-                    if headerSize>54:
-                        self.colors = self.data[54:headerSize]
-                    else:
-                        self.colors = None
-                    # Find mode name and time
-                    modeName  = "IOC-%d %dLPM" % (self.ioc, self.lpm)
-                    timeStamp = datetime.utcnow().strftime("%H:%M:%S")
-                    fileName  = Storage.makeFileName("FAX-{0}", self.frequency)
-                    logger.debug("%s receiving %dx%d %s frame as '%s'." % (
-                        self.myName(), self.width, self.height,
-                        modeName, fileName
-                    ))
-                    # If running as a service...
-                    if self.service:
-                        # Create a new image file and write BMP header
-                        self.newFile(fileName + ".bmp")
-                        self.writeFile(self.data[0:headerSize])
-                        # Empty result
-                        out = {}
-                    else:
-                        # Compose result
-                        out = {
-                            "mode":      "Fax",
-                            "width":     self.width,
-                            "height":    self.height,
-                            "depth":     self.depth,
-                            "faxMode":   modeName,
-                            "timestamp": timeStamp,
-                            "filename":  fileName,
-                            "frequency": self.frequency
-                        }
-                    # Remove parsed data
-                    del self.data[0:headerSize]
-
-            #
-            # If currently receiving image...
-            #
-            elif l>0:
-                if len(self.data)>=l:
-                    #logger.debug("%s got line %d of %d/%d pixels" % (
-                    #    self.myName(), self.line, w, len(self.data)/b
-                    #))
-                    # Check for trailing lines marked with "END-PAGE!"
-                    frameEnded = self.data[0:9] == b"END-PAGE!"
-                    # If running as a service...
-                    if self.service:
-                        # Write a scanline into open image file
-                        if not frameEnded:
-                            self.writeFile(self.data[0:l])
-                        # Empty result
-                        out = {}
-                    else:
-                        # Compose result
-                        #rle = self.applyRLE(self.data[0:l])
-                        out = {
-                            "mode":   "Fax",
-                            "line":   self.line,
-                            "width":  self.width,
-                            "height": self.height,
-                            "depth":  self.depth,
-                            "rle":    False,
-                            "ended":  frameEnded,
-                            "pixels": base64.b64encode(self.data[0:l]).decode()
-                        }
-                    # Advance scanline
-                    if not frameEnded:
-                        self.line  = self.line + 1
-                        frameEnded = self.line >= self.height
-                    # If we reached the end of frame, finish scan
-                    if frameEnded:
-                        self.finishFrame()
-                    # Remove parsed data
-                    del self.data[0:l]
-
-            #
-            # If not receiving anything...
-            #
-            else:
-                # Skip all data, but leave some since we may have 'BM ...'
-                l = ph if ph>=0 and ph+14>=len(self.data) else len(self.data)-1
-                del self.data[0:l]
-
-        except Exception as e:
-            logger.debug("%s: Exception parsing: %s" % (self.myName(), str(e)))
-
-        # Return parsed result or None if no result yet
-        return out
-
+    def endMessage(self):
+        return {} if self.service else {
+            "mode": "Fax", "line": self.line, "width": self.width,
+            "height": self.height, "depth": self.depth, "ended": True,
+        }
