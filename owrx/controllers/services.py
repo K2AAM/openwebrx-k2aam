@@ -117,5 +117,6 @@ class ServiceController(AuthorizationMixin, WebpageController):
         freq = re.sub(r"\.?0+$", "", "{0}".format(freq))
         # Format row
         return "<tr><td>{0}</td><td>{1} {2}</td><td>{3}{4}</td></tr>".format(
-            c["mode"].upper(), c["sdr"], c["band"], freq, unit
+            c["mode"].upper() + (" (scheduled)" if c.get("scheduled") else ""),
+            c["sdr"], c["band"], freq, unit
         )
