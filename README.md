@@ -79,24 +79,60 @@ The Fax decoder can display received marine weather charts live and save them on
 the server. Saved charts appear in **Files** along with other background decoder
 output; click a chart to download it.
 
-### Unattended recording
+### Scheduled unattended recording
 
 1. Open **Settings → Background decoding**. Enable background decoding and
    check **Fax** in the enabled services list.
-2. Enter the **Fax USB dial frequencies (kHz)** to monitor, separated by commas
-   or spaces. For example, the supplied station bookmarks list Boston (NMF) at
-   `4235, 6340.5, 9110, 12750` kHz USB. Start with one frequency in a profile
-   that receives the station reliably. These are dial frequencies, not carrier
-   frequencies; do not subtract 1.9 kHz again from the listed dial frequencies.
-   The field accepts up to three decimal places (1 Hz precision). The service
-   also honors any Fax frequencies already in a custom bandplan.
-3. Select/keep running an SDR profile that covers the dial frequency and its
-   USB passband. Background services must be enabled for that device/profile.
-   Check **Settings** / the services status table for the FAX service and its
-   frequency. No browser needs to be decoding the chart while the SDR runs.
-4. Under **Settings → Demodulation and decoding → Fax transmissions**, the
-   default 120 LPM, grayscale and minimum page length of 200 lines are a
-   starting point for weather charts. Adjust the mode/page length if needed.
+2. Under **Weather fax broadcast scheduler**, enable scheduled decoding.
+   Boston (NMF) is preselected; New Orleans (NMG) is optional. Both presets
+   come from the [NOAA marine broadcast schedule](https://www.weather.gov/marine/uscg_broadcasts)
+   and [worldwide schedule](https://www.weather.gov/media/marine/rfax.pdf).
+   These are daily UTC windows, not a live transmitter-status feed.
+3. To start with one channel, enter `6338.6` in **Limit scheduled USB dial
+   frequencies (kHz)**. Leave it blank for every in-range preset channel.
+   Keep **Continuous fax USB dial frequencies** blank for scheduled-only
+   capture (except for any fax channels explicitly in your own bandplan).
+4. Keep an enabled SDR profile running (e.g. set the device to **Always on**)
+   covering the dial frequency and its USB passband. The existing SDR profile
+   scheduler can also keep a suitable profile running. The fax scheduler
+   does not start, retune or change profiles on its own, so users and other
+   services aren't kicked off. Active channels show **FAX (scheduled)** in the
+   Services table. Scheduled channels are reconciled every 15 seconds.
+5. Leave the default 2-minute lead and 20-minute tail to catch the start and
+   let the last chart finish. Extend the tail if necessary. Under **Settings →
+   Demodulation and decoding → Fax transmissions**, 120 LPM, grayscale and
+   minimum page length 200 lines are a starting point.
+
+| Station | UTC schedule (first–last chart start) | USB dial frequencies (kHz) |
+| --- | --- | --- |
+| Boston (NMF) | 0230–0452, 0745–1039 | 4233.1, 6338.6, 9108.1 |
+| Boston (NMF) | 1400–1600, 1720–2239 | 6338.6, 9108.1, 12748.1 |
+| New Orleans (NMG) | 0000–0245, 0600–0845 | 4316, 8502, 12788 |
+| New Orleans (NMG) | 1200–1445, 1800–2045 | 4316, 8502, 12788, 17144.5 |
+
+Times include seasonal chart slots conservatively. NOAA lists Boston's
+1720 and 1900 broadcasts separately; they are monitored as one continuous
+block to avoid interrupting reception. The configured lead and tail are added
+automatically to each block. Schedules may change; custom windows can be used
+instead of presets. For custom schedules, enter semicolon-separated
+`dial-kHz HHMM-HHMM` pairs in **Additional broadcast windows (UTC)**, e.g.
+`6338.6 0230-0452; 9108.1 2350-0030`. The second time indicates the last
+chart's start, not the end-of-transmission time. Midnight-crossing windows
+are supported; uncheck unwanted presets and use the optional frequency limit
+with any custom windows.
+
+### Continuous background recording
+
+For stations without a known schedule, enter their USB dial frequencies in
+**Continuous fax USB dial frequencies (kHz)**, separated by commas or spaces.
+This is independent of the schedule and takes precedence if a frequency is in
+both lists. The service also honors fax channels declared in custom bandplans.
+
+Use actual USB dial frequencies (the published assigned frequency **minus
+1.9 kHz**, as explained in the [NOAA FAQ](https://www.weather.gov/marine/faq)).
+The generated Fax bookmarks in this repository already apply the correction.
+For example, NMF's published 6340.5 kHz becomes **6338.6 kHz** USB; do not
+subtract the offset again from that dial frequency.
 
 ### Save a manually tuned fax
 
@@ -114,7 +150,7 @@ received lines and the page ends (including a decoder shutdown or retuning).
 It is cropped to the received length. PNG conversion uses the existing image
 compression settings and ImageMagick; the BMP is kept if conversion fails.
 Names follow the normal UTC date/time and frequency naming convention. A
-frequency such as 6340.5 kHz is represented as 6340 in the filename, as with
+frequency such as 6338.6 kHz is represented as 6338 in the filename, as with
 other stored files; simultaneous names receive a numeric suffix.
 
 The existing **Maximum number of files** setting applies across *all* saved
@@ -129,7 +165,8 @@ files. This setting also affects the other existing decoder files.
 it is listed in the services table, disconnect the browser, wait through a
 transmission, then reopen Files and inspect the saved chart's dimensions and
 content. Repeat with interactive recording enabled and with a mid-page retune.
-The automated tests use synthetic BMP scanlines, not real RF.
+The automated tests use synthetic BMP scanlines and simulated UTC service
+lifecycles, not real RF.
 
 ## What's included
 

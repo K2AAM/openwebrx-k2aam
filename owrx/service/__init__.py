@@ -9,6 +9,8 @@ from owrx.service.schedule import ServiceScheduler
 from owrx.service.chain import ServiceDemodulatorChain
 from owrx.modes import Modes, DigitalMode
 from owrx.faxconfig import add_fax_dials
+from owrx.faxschedule import scheduled_frequencies, ScheduledFaxServices
+from datetime import datetime, timezone
 from typing import Union, Optional
 from csdr.chain.demodulator import BaseDemodulatorChain, ServiceDemodulator, DialFrequencyReceiver, FixedAudioRateChain
 from pycsdr.modules import Buffer
@@ -26,6 +28,9 @@ class ServiceHandler(SdrSourceEventClient):
         self.resamplers = []
         self.source = source
         self.startupTimer = None
+        self.faxPollTimer = None
+        self.faxPollToken = None
+        self.scheduledFax = ScheduledFaxServices(self._startScheduledFax)
         self.activitySub = None
         self.running = False
         props = self.source.getProps()
@@ -59,6 +64,7 @@ class ServiceHandler(SdrSourceEventClient):
             self._scheduleServiceStartup()
 
     def _stop(self):
+        self.running = False
         if self.activitySub is not None:
             self.activitySub.cancel()
             self.activitySub = None
@@ -71,7 +77,6 @@ class ServiceHandler(SdrSourceEventClient):
         self._cancelStartupTimer()
         self.source.removeClient(self)
         self.stopServices()
-        self.running = False
 
     def getClientClass(self) -> SdrClientClass:
         return SdrClientClass.INACTIVE
@@ -81,10 +86,12 @@ class ServiceHandler(SdrSourceEventClient):
             self._scheduleServiceStartup()
         elif state is SdrSourceState.STOPPING:
             logger.debug("sdr source becoming unavailable; stopping services.")
+            self._cancelStartupTimer()
             self.stopServices()
 
     def onFail(self):
         logger.debug("sdr source failed; stopping services.")
+        self._cancelStartupTimer()
         self.stopServices()
 
     def onShutdown(self):
@@ -107,13 +114,19 @@ class ServiceHandler(SdrSourceEventClient):
 
     def stopServices(self):
         with self.lock:
+            self.faxPollToken = None
+            if self.faxPollTimer is not None:
+                self.faxPollTimer.cancel()
+                self.faxPollTimer = None
+            self.scheduledFax.reconcile(set())
             resamplers = self.resamplers
             services = self.services
             self.resamplers = []
             self.services = []
 
         for service in services:
-            service.stop()
+            if service is not None:
+                service.stop()
         services.clear()
 
         # resamplers are stopped after the services since they must not be
@@ -134,6 +147,8 @@ class ServiceHandler(SdrSourceEventClient):
             self.startupTimer = None
 
     def _scheduleServiceStartup(self):
+        if not self.running:
+            return
         self._cancelStartupTimer()
         self.startupTimer = threading.Timer(10, self.updateServices)
         self.startupTimer.start()
@@ -149,7 +164,7 @@ class ServiceHandler(SdrSourceEventClient):
         with self.lock:
             logger.debug("re-scheduling services due to sdr changes")
             self.stopServices()
-            if not self.source.isAvailable():
+            if not self.running or not self.source.isAvailable() or self.source.getState() != SdrSourceState.RUNNING:
                 logger.debug("sdr source is unavailable")
                 return
             cf = self.source.getProps()["center_freq"]
@@ -174,7 +189,8 @@ class ServiceHandler(SdrSourceEventClient):
                     logger.exception("Invalid fax service frequencies; using bandplan only")
 
             if not dials:
-                logger.debug("no services available")
+                logger.debug("no continuous services available")
+                self._startFaxPolling()
                 return
 
             groups = self.optimizeResampling(dials, sr)
@@ -198,6 +214,62 @@ class ServiceHandler(SdrSourceEventClient):
                     else:
                         dial = group[0]
                         addService(dial, self.source)
+
+            self._startFaxPolling()
+
+    def _startScheduledFax(self, frequency):
+        # Separate chain straight from the current SDR source. Starting/stopping
+        # this chain must not rebuild a shared resampler or other service.
+        return self.setupService({"mode": "fax", "frequency": frequency}, self.source)
+
+    def _startFaxPolling(self):
+        # Called under self.lock after continuous services have been set up.
+        # Enabling Fax in the global services setting rebuilds the service list.
+        if "fax" not in Config.get()["services_decoders"]:
+            return
+        self.faxPollToken = object()
+        self._pollFax(self.faxPollToken)
+
+    def _pollFax(self, token):
+        with self.lock:
+            # Stale/cancelled timers cannot revive services after profile
+            # changes, disable, failure or shutdown.
+            if token is not self.faxPollToken or not self.running:
+                return
+            if not self.source.isAvailable() or self.source.getState() != SdrSourceState.RUNNING:
+                self.scheduledFax.reconcile(set())
+                return
+
+            frequencies = set()
+            config = Config.get()
+            try:
+                if config["fax_schedule_enabled"] and self.isSupported("fax"):
+                    cf = self.source.getProps()["center_freq"]
+                    half_rate = self.source.getProps()["samp_rate"] / 2
+                    bandpass = Modes.findByModulation("fax").get_bandpass()
+                    continuous = {
+                        service.getFrequency() for service in self.services
+                        if service is not None and service.getMode() == "fax"
+                    }
+                    frequencies = scheduled_frequencies(
+                        config, datetime.now(timezone.utc), (cf - half_rate, cf + half_rate),
+                        bandpass.low_cut, bandpass.high_cut, continuous,
+                    )
+            except (KeyError, ValueError, TypeError):
+                logger.exception("Invalid weather fax scheduler configuration")
+
+            self.scheduledFax.reconcile(frequencies)
+            # Poll against UTC, not a chain of relative broadcast durations:
+            # handles overnight, clock corrections and live settings edits.
+            self.faxPollTimer = threading.Timer(15, self._pollFax, args=(token,))
+            self.faxPollTimer.daemon = True
+            self.faxPollTimer.start()
+
+    def getActiveServices(self):
+        with self.lock:
+            return [(service, False) for service in self.services] + [
+                (service, True) for service in self.scheduledFax.services.values()
+            ]
 
     def get_min_max(self, group):
         minFreq = sys.maxsize
@@ -516,7 +588,7 @@ class Services(object):
         for handler in list(Services.handlers.values()):
             sdr  = handler.source.getName()
             band = handler.source.getProfileName()
-            for service in handler.services:
+            for service, scheduled in handler.getActiveServices():
                 if isinstance(service, ServiceDemodulatorChain):
                     freq = service.getFrequency()
                     mode = service.getMode()
@@ -525,6 +597,7 @@ class Services(object):
                             "sdr"  : sdr,
                             "band" : band,
                             "freq" : freq,
-                            "mode" : mode
+                            "mode" : mode,
+                            "scheduled": scheduled,
                         })
         return result
