@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{
             await editor.getByText('Original preview · 320 × 192 px',{exact:true}).waitFor();
             assert.equal(await editor.getByRole('button',{name:'Download enhanced PNG'}).isDisabled(),true);
             await editor.getByRole('button',{name:'Enhanced',exact:true}).click();
-            await page.waitForFunction(()=>document.querySelector('dialog.fax-enhance canvas').height<220);
+            await page.waitForFunction(n=>document.querySelector('dialog.fax-enhance canvas').width===192 && document.querySelector('dialog.fax-enhance canvas').height===n,cw);
             await editor.getByLabel('Horizontal wrap',{exact:true}).press('Home');
             await editor.getByText(/Horizontal crop reset/).waitFor();
             await editor.getByRole('button',{name:'Reset adjustments'}).click();
@@ -102,7 +102,7 @@ const server=http.createServer((req,res)=>{
             assert.ok((await download).suggestedFilename().endsWith('-enhanced.png'));
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
             await editor.getByRole('button',{name:'Close',exact:true}).click();
-            assert.equal(await page.locator('dialog.fax-enhance').count(),0);
+            await page.locator('dialog.fax-enhance').waitFor({state:'detached'});
             assert.equal(posts,before,'enhancements must never write to the server');
             await page.locator('.fax-select input').nth(0).check();
             await page.locator('.fax-select input').nth(1).check();
