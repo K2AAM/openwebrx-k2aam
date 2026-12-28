@@ -228,6 +228,9 @@ class FaxDemodulator(ServiceDemodulator, DialFrequencyReceiver):
     def setDialFrequency(self, frequency: int) -> None:
         self.parser.setDialFrequency(frequency)
 
+    def setCaptureContext(self, source, context):
+        self.parser.setCaptureContext(source, context)
+
 
 class SitorBDemodulator(SecondaryDemodulator, SecondarySelectorChain):
     def __init__(self, baudRate=100, bandWidth=170, invert=False):

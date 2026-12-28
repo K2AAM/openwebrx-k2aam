@@ -6,6 +6,7 @@ from owrx.controllers.websocket import WebSocketController
 from owrx.controllers.api import ApiController
 from owrx.controllers.metrics import MetricsController
 from owrx.controllers.file import FilesController, FileController
+from owrx.controllers.weatherfax import WeatherFaxController, WeatherFaxApiController
 from owrx.controllers.clients import ClientController
 from owrx.controllers.services import ServiceController
 from owrx.controllers.settings import SettingsController
@@ -219,6 +220,11 @@ class Router(object):
             StaticRoute("/imageupload", ImageUploadController),
             StaticRoute("/imageupload", ImageUploadController, method="POST", options={"action": "processImage"}),
             StaticRoute("/files", FilesController),
+            StaticRoute("/weatherfax", WeatherFaxController),
+            StaticRoute("/api/weatherfax/v1/captures", WeatherFaxApiController),
+            StaticRoute("/api/weatherfax/v1/status", WeatherFaxApiController, options={"action": "status"}),
+            RegexRoute("^/api/weatherfax/v1/image/([a-f0-9]{32})$", WeatherFaxApiController,
+                       options={"action": "image"}),
             RegexRoute("^/files/(%s)$" % Storage.getNamePattern(), FileController),
             StaticRoute("/files/delete", FilesController, method="POST", options={"action": "delete"}),
             StaticRoute("/policy", PolicyController),

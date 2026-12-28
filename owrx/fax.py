@@ -1,5 +1,6 @@
 from owrx.storage import Storage
 from owrx.faxarchive import FaxArchive
+from owrx.weatherfax import station_hint, utc_string
 from owrx.config import Config
 from csdr.module import ThreadModule
 from pycsdr.types import Format
@@ -18,6 +19,8 @@ class FaxParser(ThreadModule):
 
     def __init__(self, service: bool = False):
         self.service = service
+        self.capture_source = "continuous" if service else "interactive"
+        self.capture_context = lambda: {}
         self.frequency = 0
         self.data = bytearray()
         self.width = self.height = self.depth = self.line = 0
@@ -42,19 +45,23 @@ class FaxParser(ThreadModule):
             if frequency != self.frequency:
                 # Finish the part received at the old frequency. Do not save
                 # remaining rows of that page under the new frequency.
-                self.finishArchive()
+                self.finishArchive("retuned")
                 self.frequency = frequency
 
-    def finishArchive(self):
+    def setCaptureContext(self, source, context):
+        self.capture_source = source
+        self.capture_context = context
+
+    def finishArchive(self, completion="interrupted"):
         archive, self.archive = self.archive, None
         if archive is not None:
             try:
-                archive.finish(self.line, Config.get()["fax_min_length"])
+                archive.finish(self.line, Config.get()["fax_min_length"], completion)
             except Exception:
                 logger.exception("%s: failed to finalize fax image", self.myName())
 
-    def finishFrame(self):
-        self.finishArchive()
+    def finishFrame(self, completion="interrupted"):
+        self.finishArchive(completion)
         self.width = self.height = self.depth = self.line = 0
 
     def run(self):
@@ -104,7 +111,19 @@ class FaxParser(ThreadModule):
         filename = Storage.makeFileName("FAX-{0}", self.frequency)
         if self.service or Config.get()["fax_save_interactive"]:
             try:
-                self.archive = FaxArchive(filename, self.data[:header_size])
+                config = Config.get()
+                metadata = {
+                    "received_at": utc_string(datetime.now(timezone.utc)),
+                    "frequency_hz": self.frequency,
+                    "station_hint": station_hint(self.frequency),
+                    "source": self.capture_source, "receiver": config["receiver_name"] if "receiver_name" in config else None,
+                    "ioc": ioc, "lpm": lpm, "width": self.width, "depth": self.depth,
+                }
+                try:
+                    metadata.update(self.capture_context())
+                except Exception:
+                    logger.debug("Fax capture context unavailable", exc_info=True)
+                self.archive = FaxArchive(filename, self.data[:header_size], metadata)
             except Exception:
                 logger.exception("%s: failed to open fax archive", self.myName())
         del self.data[:header_size]
@@ -136,7 +155,7 @@ class FaxParser(ThreadModule):
                     return None
                 if self.parseHeader(self.data) is not None:
                     out = self.endMessage()
-                    self.finishFrame()
+                    self.finishFrame("new_header")
                     return out
             if len(self.data) < row_size:
                 return None
@@ -144,7 +163,7 @@ class FaxParser(ThreadModule):
             del self.data[:row_size]
             if row.startswith(b"END-PAGE!"):
                 out = self.endMessage()
-                self.finishFrame()
+                self.finishFrame("end_marker")
                 return out
             if self.archive is not None:
                 try:
@@ -163,7 +182,7 @@ class FaxParser(ThreadModule):
             }
             self.line += 1
             if self.line >= self.height:
-                self.finishFrame()
+                self.finishFrame("length_limit")
             return out
 
         # Idle: synchronize on a BMP header or a bracketed decoder message.

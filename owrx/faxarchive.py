@@ -7,14 +7,17 @@ import tempfile
 
 from owrx.storage import Storage
 from owrx.config.core import CoreConfig
+from owrx.config import Config
+from owrx.weatherfax import WeatherFaxStore, archive_limits
 
 logger = logging.getLogger(__name__)
 
 
 class FaxArchive:
-    def __init__(self, filename, header):
+    def __init__(self, filename, header, metadata=None):
         # Keep incomplete pages out of the Files gallery and its retention sweep.
         self.filename = filename
+        self.metadata = metadata
         self.staging = tempfile.TemporaryDirectory(
             prefix=".fax-", dir=os.path.abspath(CoreConfig().get_temporary_directory())
         )
@@ -37,7 +40,7 @@ class FaxArchive:
         finally:
             self.staging.cleanup()
 
-    def finish(self, lines, min_lines):
+    def finish(self, lines, min_lines, completion="interrupted"):
         try:
             if lines < min_lines:
                 return
@@ -56,6 +59,16 @@ class FaxArchive:
                 image, ext = self.path, ".bmp"
             else:
                 image, ext = self.path[:-4] + ".png", ".png"
+            # Preserve the ordinary Files output even if persistent storage fails.
+            config = Config.get()
+            if self.metadata is not None and "fax_archive_enabled" in config and config["fax_archive_enabled"]:
+                try:
+                    capture_id = WeatherFaxStore.current().save(
+                        image, dict(self.metadata, height=lines, completion=completion), archive_limits(config)
+                    )
+                    logger.info("Archived weather fax %s (%d lines)", capture_id, lines)
+                except Exception:
+                    logger.exception("Persistent weather fax archive failed; keeping ordinary Files output")
             storage = Storage.getSharedInstance()
             published = storage.publishImage(image, self.filename + ext)
             logger.info("Saved fax image '%s' (%d lines)", published, lines)

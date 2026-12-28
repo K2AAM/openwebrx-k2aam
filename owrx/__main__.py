@@ -156,6 +156,13 @@ Support and info:       https://groups.io/g/openwebrx
 
     Services.start()
 
+    # Retention also runs when no fax decoders or receiver clients are active.
+    from threading import Event, Thread
+    from owrx.weatherfax import maintain_archive
+    fax_archive_stop = Event()
+    fax_archive_thread = Thread(target=maintain_archive, args=(fax_archive_stop,), daemon=True)
+    fax_archive_thread.start()
+
     # Resume an ALE server scan that was running when the service last stopped
     try:
         from owrx.ale_scan import resume_saved
@@ -205,6 +212,8 @@ Support and info:       https://groups.io/g/openwebrx
     Markers.stop()
     GpsUpdater.stop()
     Services.stop()
+    fax_archive_stop.set()
+    fax_archive_thread.join(timeout=2)
     SdrService.stopAllSources()
     DecoderQueue.stopAll()
 

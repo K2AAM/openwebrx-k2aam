@@ -789,7 +789,10 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             return SstvDemodulator()
         elif mod == "fax":
             from csdr.chain.digimodes import FaxDemodulator
-            return FaxDemodulator()
+            demodulator = FaxDemodulator()
+            from owrx.weatherfax import source_context
+            demodulator.setCaptureContext("interactive", lambda: source_context(self.sdrSource))
+            return demodulator
         elif mod == "ism":
             from csdr.chain.toolbox import IsmDemodulator
             return IsmDemodulator(250000)

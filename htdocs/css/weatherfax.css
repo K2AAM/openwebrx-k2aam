@@ -1,0 +1,37 @@
+@import url("openwebrx-header.css");
+@import url("openwebrx-globals.css");
+html, body { height: auto; }
+body { background: #181b1d; color: #e8ebed; }
+.fax-main { max-width: 1280px; margin: auto; padding: 32px 20px 64px; }
+.fax-main a { color: #91d7ec; }
+.fax-heading, .fax-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.fax-heading h1 { font-size: 30px; margin: 0 0 5px; }
+.fax-heading p, .fax-muted, .fax-main small { color: #adb9c0; }
+.fax-main h2 { font-size: 19px; margin: 0 0 12px; }
+.fax-main h2 small { font-size: 12px; margin-left: 8px; }
+.fax-status { display: grid; grid-template-columns: repeat(auto-fit,minmax(205px,1fr)); gap: 12px; margin: 16px 0; }
+.fax-stat, .fax-schedule, .fax-card { border: 1px solid #3c484f; background: #23292d; border-radius: 9px; }
+.fax-stat { padding: 16px; display: flex; flex-direction: column; gap: 5px; }
+.fax-stat span { color: #b9c5ca; font-size: 13px; }
+.fax-stat strong { font-size: 29px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fax-schedule { padding: 16px; margin-bottom: 28px; }
+.fax-schedule ul { margin-bottom: 8px; padding-left: 20px; }
+.fax-window { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px 20px; padding: 8px 0; border-top: 1px solid #3c484f; font-size: 13px; }
+.fax-window strong { min-width: 95px; }
+.fax-live { color: #8fe4b8; }
+.fax-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; margin-bottom: 12px; }
+.fax-filters label { display: flex; flex-direction: column; font-size: 12px; margin: 0; gap: 4px; }
+.fax-filters input, .fax-filters select, .fax-filters button { background: #171d21; color: #e8ebed; border: 1px solid #53636b; border-radius: 5px; padding: 7px 9px; font-size: 14px; max-width: 100%; min-height: 36px; }
+.fax-filters button { background: #28546a; border-color: #5d94a9; cursor: pointer; }
+.fax-filters a { padding: 7px; }
+.fax-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,275px),1fr)); gap: 16px; }
+.fax-card { overflow: hidden; display: flex; flex-direction: column; }
+.fax-preview { background: #111719; display: flex; align-items: center; justify-content: center; height: 220px; overflow: hidden; }
+.fax-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fax-details { padding: 13px; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.fax-title { font-size: 16px; font-weight: bold; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.fax-title span { color: #bfdce3; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fax-download { display: inline-block; margin-top: 9px; }
+.fax-pages { display: flex; gap: 20px; justify-content: center; margin-top: 20px; }
+.fax-empty { grid-column: 1 / -1; padding: 30px 15px; text-align: center; border: 1px dashed #53636b; color: #adb9c0; border-radius: 8px; }
+@media (max-width: 550px) { .fax-main { padding: 20px 12px; } .fax-filters label { flex: 1 1 135px; } }

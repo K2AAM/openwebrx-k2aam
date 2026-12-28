@@ -53,11 +53,11 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: Validate JavaScript syntax
         run: |
-          for file in htdocs/plugins.js htdocs/plugins/receiver/init.js htdocs/plugins/receiver/*/*.js; do
+          for file in htdocs/weatherfax.js htdocs/plugins.js htdocs/plugins/receiver/init.js htdocs/plugins/receiver/*/*.js; do
             node --check "$file"
           done
       - name: Weather fax archive and scheduler tests
-        run: python3 -m unittest test.test_fax test.test_faxschedule test.test_faxservice -v
+        run: python3 -m unittest test.test_fax test.test_faxschedule test.test_faxservice test.test_weatherfax -v
       - name: Antenna switcher tests
         run: python3 -m unittest discover -s contrib/antenna/tests -v
       - name: Plugin cache tests

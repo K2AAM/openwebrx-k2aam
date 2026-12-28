@@ -249,6 +249,19 @@ class DecodingSettingsController(SettingsFormController):
                 CheckboxInput("fax_am", "Use amplitude modulation"),
             ),
             Section(
+                "Weather fax archive",
+                CheckboxInput("fax_archive_enabled", "Keep a persistent weather fax archive",
+                    infotext="Save newly decoded fax images in Weather Fax as well as Files. "
+                    "The archive is public like Files, and survives restarts."),
+                NumberInput("fax_archive_max_files", "Maximum archived charts",
+                    validator=RangeValidator(1, 10000)),
+                NumberInput("fax_archive_max_age_days", "Maximum chart age",
+                    validator=RangeValidator(1, 3650), append="days"),
+                NumberInput("fax_archive_max_mib", "Maximum total image size",
+                    validator=RangeValidator(16, 16384), append="MiB",
+                    infotext="Oldest images are removed first. Database overhead and transient journal space are additional."),
+            ),
+            Section(
                 "Image compression",
                 CheckboxInput("image_compress", "Compress final images to reduce space."),
                 DropdownInput(

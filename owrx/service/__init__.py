@@ -9,6 +9,7 @@ from owrx.service.schedule import ServiceScheduler
 from owrx.service.chain import ServiceDemodulatorChain
 from owrx.modes import Modes, DigitalMode
 from owrx.faxconfig import add_fax_dials
+from owrx.weatherfax import source_context
 from owrx.faxschedule import scheduled_frequencies, ScheduledFaxServices
 from datetime import datetime, timezone
 from typing import Union, Optional
@@ -220,7 +221,7 @@ class ServiceHandler(SdrSourceEventClient):
     def _startScheduledFax(self, frequency):
         # Separate chain straight from the current SDR source. Starting/stopping
         # this chain must not rebuild a shared resampler or other service.
-        return self.setupService({"mode": "fax", "frequency": frequency}, self.source)
+        return self.setupService({"mode": "fax", "frequency": frequency, "scheduled": True}, self.source)
 
     def _startFaxPolling(self):
         # Called under self.lock after continuous services have been set up.
@@ -361,6 +362,9 @@ class ServiceHandler(SdrSourceEventClient):
             modeObject = modeObject.for_underlying(dial["underlying"])
 
         demod2 = self._getSecondaryDemodulator(modeObject.modulation)
+        if modeObject.modulation == "fax":
+            demod2.setCaptureContext("scheduled" if dial.get("scheduled") else "continuous",
+                                     lambda: source_context(self.source))
         if isinstance(demod2, FixedAudioRateChain):
             demod = self._getDemodulator(modeObject.get_modulation(), demod2.getFixedAudioRate())
         else:
