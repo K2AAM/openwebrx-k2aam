@@ -22,7 +22,7 @@ const data = {listeners:2,load:21,temp:45,memory:38,disk:22,uptime:7200,version:
 const state={now,receivers:[{name:names[0],here:true,checked:true,data,behind:true,changes:['Test update'],url:'https://example.invalid'},
     {name:names[1],checked:true,data:null,error:'Receiver offline',since:now-120,behind:false,changes:[]}],
     job:null,latest:{at:now,commit:'new',error:''},terminal:false,terminals:[],trouble:[{name:names[1],text:'Receiver offline',since:now-120,fixing:false}],build:'test',paused:false};
-const ops={events:[{t:now,name:names[0],text:'Receiver online',level:'good'}],faxes:{count:3,bytes:3*image.length,today:3,latest:now,enabled:true,max_count:3000,max_age_days:90,max_bytes:1073741824,quality:{model:1,scored:3,pending:0,failed:0,enabled:true,available:true},receivers:names.map((name,i)=>({name,state:i?'offline':'ready',checked:now,last_success:now,local:{count:1,today:1,latest:now},remote:{active_decoders:[{frequency_hz:6338600}],windows:[],archive_enabled:true}}))}};
+const ops={events:[{t:now,name:names[0],text:'Receiver online',level:'good'}],faxes:{count:3,bytes:3*image.length,today:3,latest:now,enabled:true,max_count:3000,max_age_days:90,max_bytes:1073741824,quality:{model:1,scored:3,pending:0,failed:0,enabled:true,available:true},receivers:names.map((name,i)=>({name,state:i?'offline':'ready',checked:now,last_success:now,local:{count:charts.filter(c=>c.site===name).length,today:charts.filter(c=>c.site===name).length,latest:now},remote:{active_decoders:[{frequency_hz:6338600}],windows:[],archive_enabled:true}}))}};
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 let posts=0;
 const server=http.createServer((req,res)=>{
@@ -59,7 +59,7 @@ const server=http.createServer((req,res)=>{
             const errors=[];page.on('pageerror',e=>errors.push(e.message));
             await page.goto('http://127.0.0.1:'+server.address().port);
             await page.getByRole('heading',{name:'Operations',exact:true}).waitFor();
-            await page.waitForFunction(()=>document.querySelector('#ops-fax')?.textContent.includes('2 saved charts'));
+            await page.waitForFunction(n=>document.querySelector('#ops-fax')?.textContent.includes(n+' saved charts'),charts.length);
             assert.equal(await page.locator('.receiver-card').count(),2);
             assert.ok(await page.locator('#ops-alerts').innerText().then(s=>s.includes('Receiver offline')));
             assert.ok(await page.locator('#ops-events').innerText().then(s=>s.includes('Receiver online')));
