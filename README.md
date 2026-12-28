@@ -25,7 +25,7 @@ receiver page in your browser with **Ctrl+Shift+R** (**Cmd+Shift+R** on a Mac).
 Your settings, profiles, users and bookmarks are kept. If the new version does not start, the
 script puts the old one back by itself.
 
-**Several receivers?** [Fleet](contrib/fleet/README.md) puts them in one window on your phone or computer:
+**Several receivers?** [RadioOps](contrib/fleet/README.md) puts them in one window on your phone or computer:
 status, one-button updates, graphs, logs, terminals, alerts, backups, and which one hears best.
 
 ## Install
@@ -245,7 +245,7 @@ lifecycles, not real RF.
 | [Setup](contrib/SETUP.md) | Every option of the install script, backups, copying a station |
 | [Plugins](contrib/PLUGINS.md) | What each plugin does and how to turn it off |
 | [Noise reduction](htdocs/plugins/receiver/k2aam_nr/README.md) | NR, Zero and the noise blanker in detail |
-| [Fleet](contrib/fleet/README.md) | All receivers in one window: updates, graphs, logs, terminals, alerts, backups, comparing |
+| [RadioOps](contrib/fleet/README.md) | All receivers in one window: updates, graphs, logs, terminals, alerts, backups, comparing |
 | [Gain and S-meter](contrib/GAIN-AND-S-METER.md) | Setting the RSPdx gain and calibrating S-units, step by step |
 | [Meter and waterfall](htdocs/plugins/receiver/k2aam_scope/README.md) | Averaging, peak hold, signal details |
 | [Antenna switcher](contrib/antenna/README.md) | Naming ports, and limiting who may switch |

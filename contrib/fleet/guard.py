@@ -1,7 +1,7 @@
 """Runs every minute on a receiver, as k2aam-fleet, to notice when the control machine falls silent.
 
-Fleet logs in here at least once a minute. When that stops for ten minutes while this machine's own
-internet works, this sends the alert that Fleet cannot send any more. It opens no port and connects to
+RadioOps logs in here at least once a minute. When that stops for ten minutes while this machine's own
+internet works, this sends the alert that RadioOps cannot send any more. It opens no port and connects to
 nothing but the push services."""
 import json
 import os
@@ -32,7 +32,7 @@ def decide(state, now, seen, up, wait):
     quiet = now - seen
     if state.get("told"):
         return "back" if quiet < 150 else None
-    # our own line must have been good for a while: if it was down, Fleet needs a moment to find us again
+    # our own line must have been good for a while: if it was down, RadioOps needs a moment to find us again
     return "silent" if quiet >= wait and now - state["up"] >= 300 else None
 
 
@@ -58,7 +58,7 @@ def main():
     before = dict(state)
     what = decide(state, time.time(), seen, online(), plan["wait"])
     if what:
-        text = ("Has gone quiet since %s. It may be off or without internet. Fleet does not watch the others meanwhile." % time.strftime("%H:%M", time.localtime(seen))
+        text = ("Has gone quiet since %s. It may be off or without internet. RadioOps does not watch the others meanwhile." % time.strftime("%H:%M", time.localtime(seen))
                 if what == "silent" else "Is back.")
         push = Push(HOME)
         message = {"title": plan["name"], "body": text, "tag": plan["name"] + " offline"}

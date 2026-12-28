@@ -1,4 +1,4 @@
-"""The Fleet page's buttons, for the terminal. Started by fleet.sh with sudo."""
+"""The RadioOps page's buttons, for the terminal. Started by fleet.sh with sudo."""
 import json
 import sys
 import time
@@ -18,7 +18,7 @@ def call(path, names=None):
     except urllib.error.HTTPError as e:
         sys.exit("STOPPED: " + json.load(e).get("error", str(e)))
     except OSError:
-        sys.exit("STOPPED: the Fleet page is not running. See: systemctl status k2aam-fleet")
+        sys.exit("STOPPED: the RadioOps page is not running. See: systemctl status k2aam-fleet")
 
 
 def show(state):

@@ -1,11 +1,44 @@
-# Fleet
+# RadioOps 2.0
 
 All receivers in one window, on the phone and the computer: how they are doing, one button that updates
 them all, graphs, logs, services, terminals, alerts, backups, and comparing how well they hear.
 
-<img src="../images/fleet-server.jpg" width="820" alt="One receiver in Fleet: status, radio, and graphs of the last day, with example data">
+Previously called Fleet. Existing installations keep their URLs, service names,
+SSH permissions, settings, passwords policy, update queue and backups. The regular
+K2AAM updater installs the new UI and receiver agent; no new installation is required.
 
-<img src="../images/fleet-phone.jpg" width="280" alt="Fleet on a phone, with example data">
+## Operations dashboard and weather fax
+
+The Operations page shows fleet-wide health, listeners, update availability, receiver
+profiles and resources, open issues, recent activity, and central fax counts. The
+Weather fax page collects completed charts across receivers, filters by receiver,
+station hint, USB dial frequency and capture source, and compares up to four selected
+images side by side. Station hints are not chart recognition and comparison is manual;
+it does not automatically score RF quality.
+
+The existing restricted SSH agent retrieves the receiver's local Weather Fax v2
+read-only API (including the local machine); public Listen URLs are not used. The
+control machine checks every two minutes, with a bounded transfer batch (up to eight
+new or retried images per receiver per poll, maximum 16 MiB per image). It walks older
+pages in the background after collecting recent charts. Each receiver's capture ID
+is imported only once; separate copies from different receivers are retained.
+Offline receivers and older agents are shown as such, and already copied charts
+remain available. The collection never starts a decoder, changes profiles or retunes
+a receiver. It is suspended during a rolling update or when paused; turn off
+**Collect weather faxes** under Settings to disable new collection.
+
+Central copies are stored in `/var/lib/k2aam-fleet/radioops-faxes.sqlite3` with
+independent retention: newest 3,000 charts, 90 days, 1 GiB of image payloads
+(whichever limit is hit first). Metadata and temporary SQLite journal space are
+additional. Retention continues while collection is paused. Removed receivers'
+existing charts remain until they expire, and the current receiver archives are
+never modified. Central fax images and metadata are available only to authorized
+RadioOps users over the existing Tailscale path. The standard configuration backup
+and mirror do not include this database; stop RadioOps before copying it, or use
+SQLite's online backup mechanism.
+
+Update the control machine and each receiver to enable collection. Older receivers
+keep all existing management functionality; their fax status says to update once.
 
 One machine, the **control machine**, runs the page and reaches the others over SSH. The page is only
 on your Tailscale network, never on the internet.
@@ -60,7 +93,7 @@ You need Tailscale on every receiver, and on the phone and computer you will use
 - **Reboot machine** is needed now and then to finish Linux updates; the page says when. Nobody can press
   a power button from here, so for a remote machine pick a moment when somebody could.
 
-If a new version does not start, the receiver goes back to the one before by itself, as always. Fleet also watches
+If a new version does not start, the receiver goes back to the one before by itself, as always. RadioOps also watches
 each receiver after its update: ten minutes before the next one gets it, three after the last. If the receiver stops
 answering or loses its radio in that time, the version before comes back, and the other receivers are spared.
 
@@ -80,17 +113,17 @@ for 5 (90 °C, see **Settings**), when its disk is nearly full, a service fails,
 have not worked for a day and a half. And again when it is over.
 
 A receiver that hangs is restarted: first OpenWebRX+, and if that does not help, the SDRplay driver too. After
-two tries for one problem, or four in six hours, Fleet stops and tells you. It never starts a receiver that somebody
+two tries for one problem, or four in six hours, RadioOps stops and tells you. It never starts a receiver that somebody
 stopped on purpose. Turn this off per receiver under **Settings**.
 
-**The control machine** is watched by the first two of the other receivers. If Fleet has not logged in to them for ten
+**The control machine** is watched by the first two of the other receivers. If RadioOps has not logged in to them for ten
 minutes, and their own internet works, they send the alert themselves. For that they hold a copy of the key
 that sends alerts to your devices.
 
 ## Switching things off
 
-**Settings** has a switch for each thing Fleet does by itself, and **Pause all of it**. While it is paused, the page and
-its buttons still work. To stop Fleet altogether, on the control machine: `sudo systemctl disable --now k2aam-fleet`,
+**Settings** has a switch for each thing RadioOps does by itself, and **Pause all of it**. While it is paused, the page and
+its buttons still work. To stop RadioOps altogether, on the control machine: `sudo systemctl disable --now k2aam-fleet`,
 and `enable --now` to bring it back.
 
 ## Backups
@@ -109,7 +142,7 @@ of those receivers again, and all backups come back by themselves within a coupl
 - **Compare** measures one frequency on all receivers at the same time. With the
   [S-meter calibrated](../GAIN-AND-S-METER.md) it shows dBm; without, compare *Above noise*.
 - **Decodes** shows what all receivers decode, and which one hears the same transmissions stronger. It reads this
-  from MQTT, so turn on MQTT reporting in each receiver's own settings. Fleet finds the broker there, at the next backup.
+  from MQTT, so turn on MQTT reporting in each receiver's own settings. RadioOps finds the broker there, at the next backup.
 - **Beacons** listens for radio beacons (190 to 535 kHz) on every receiver at the same moment, every two hours from
   8 PM to 6 AM, for the receivers you tick there. It lays the repetitions of each Morse ident on top of each other,
   so it hears beacons down in the noise, and names them from the
@@ -130,7 +163,7 @@ minutes. On a phone there are extra keys for Esc, Tab, Ctrl and the arrows.
 
 The machine must accept passwords over SSH. If it only takes keys, you see "Permission denied (publickey)".
 
-Updating the control machine restarts Fleet, which closes open terminals.
+Updating the control machine restarts RadioOps, which closes open terminals.
 
 ## The same buttons from the command line
 
@@ -152,7 +185,7 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 - Tailscale tells the page who is asking. Only logins you allowed get an answer, and only connections that
   come through Tailscale do. OpenWebRX+ on the same machine is public, and cannot get in from there.
 - Everybody you allow can read the logs. Terminals are only for those with a Linux user name (`allow LOGIN
-  LINUXUSER`), and only as that user. Fleet does not store passwords, and does not record what you type.
+  LINUXUSER`), and only as that user. RadioOps does not store passwords, and does not record what you type.
 - The page logs in to receivers as the user `k2aam-fleet`, with a key that can only read the status
   and logs, start the two kinds of update, restart the four services above, reboot, measure, and save or
   restore the settings. It cannot open a shell.
@@ -168,11 +201,11 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 | --- | --- |
 | The page does not open | Is Tailscale on, on the phone too? On the control machine: `systemctl status k2aam-fleet` |
 | "may not use this page" | `./fleet.sh allow LOGIN`, with the login shown in the message |
-| No alerts on the iPhone | Open Fleet from the Home Screen icon, then **Alerts**, **Send a test** |
+| No alerts on the iPhone | Open RadioOps from the Home Screen icon, then **Alerts**, **Send a test** |
 | **Offline**, but the receiver is up | From the control machine: `ssh user@that-receiver`. If that works, `add` it again |
 | "cannot log in to it as k2aam-fleet" when adding | If that receiver uses Tailscale SSH, or `AllowUsers` in its SSH settings, allow the user `k2aam-fleet` there |
 | **Linux update failed**, "package system needs repair" | In a terminal on that machine: `sudo dpkg --configure -a` |
-| "Update this receiver once" | It still has an older version of Fleet. Press **Update** for it |
+| "Update this receiver once" | It still has an older version of RadioOps. Press **Update** for it |
 | **Update failed** | Press **Update log**. The reason is at the end |
 
 `./fleet.sh uninstall` removes everything from the machine you run it on.

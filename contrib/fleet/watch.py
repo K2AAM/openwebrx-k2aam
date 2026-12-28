@@ -118,7 +118,7 @@ class Watch:
                                         "radio": "sees the SDRplay again", "hot": "has cooled down", "disk": "has room on its disk again"}
                                  .get(kind, kind.split()[-1] + " is running again"), "good", kind)
                     elif one["tries"]:
-                        self.say(name, one["text"] + ". Fleet restarted it, and it works again", "good", kind)
+                        self.say(name, one["text"] + ". RadioOps restarted it, and it works again", "good", kind)
             if changed:
                 self.save()
 
@@ -133,7 +133,7 @@ class Watch:
         # first the receiver; if that was not it, or it was the radio, the driver and then the receiver
         service = "openwebrx" if kind == "down" and one["tries"] == 1 else "sdrplay"
         error = self.repair(name, service)
-        self.history.note(name, "fix", "Fleet restarted %s because it %s%s" % (
+        self.history.note(name, "fix", "RadioOps restarted %s because it %s%s" % (
             "OpenWebRX+" if service == "openwebrx" else "the SDRplay driver and OpenWebRX+", one["text"], ": " + error if error else ""))
         with self.lock:
             self.expect(name, AFTER)

@@ -25,9 +25,9 @@ async function call(path, body) {
     const options = body ? {method: 'POST', headers: {'X-K2AAM-Fleet': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
     let reply;
     try { reply = await fetch(path, options); }
-    catch (e) { throw new Error('Cannot reach the Fleet page. Is Tailscale on, and is the control machine running?'); }
+    catch (e) { throw new Error('Cannot reach the RadioOps page. Is Tailscale on, and is the control machine running?'); }
     const data = await reply.json().catch(() => ({}));
-    if (!reply.ok) throw new Error(data.error || 'The Fleet page answered ' + reply.status);
+    if (!reply.ok) throw new Error(data.error || 'The RadioOps page answered ' + reply.status);
     return data;
 }
 
@@ -66,6 +66,8 @@ function condition(r) {
     if (r.data.service !== 'active') return ['bad', 'Stopped'];
     if (!r.data.web) return ['bad', 'Not answering'];
     if (r.data.sdrplay !== 'active') return ['warn', 'Radio driver off'];
+    if ((r.data.broken || []).length) return ['warn', 'Radio unavailable'];
+    if ((r.data.failed || []).length) return ['warn', 'Service failed'];
     return ['ok', 'Running'];
 }
 
@@ -93,7 +95,7 @@ function notes(r) {
     if (!d && r.checked) {
         note('small', 'Since ' + new Date(r.since * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + '. ' + (r.error || ''));
     }
-    state.trouble.filter(t => t.name === r.name && (d || t.fixing)).forEach(t => note(t.fixing ? 'busy' : 'bad', t.fixing ? 'It ' + t.text + '. Fleet is restarting it' : t.text[0].toUpperCase() + t.text.slice(1)));
+    state.trouble.filter(t => t.name === r.name && (d || t.fixing)).forEach(t => note(t.fixing ? 'busy' : 'bad', t.fixing ? 'It ' + t.text + '. RadioOps is restarting it' : t.text[0].toUpperCase() + t.text.slice(1)));
     const live = item && state.job.running && item.state === 'updating';
     if (live || d && d.update.state === 'running') {
         out.push(el('div', 'track'));
@@ -120,11 +122,18 @@ const page = (r, tab) => '#s/' + encodeURIComponent(r.name) + (tab ? '/' + tab :
 const idle = r => r.data && r.data.update.state !== 'running';
 
 function card(r) {
-    const node = el('article'), [cls, word] = condition(r), top = el('div', 'top'), title = el('h2');
+    const node = el('article', 'receiver-card'), [cls, word] = condition(r), top = el('div', 'top'), title = el('h2');
     title.append(link(r.name, page(r)));
     top.append(title, el('span', 'state ' + cls, word));
     node.append(top);
-    if (r.data) node.append(facts(r.data));
+    if (r.data) {
+        const radio = el('div', 'receiver-radio');
+        const profiles = (r.data.sdrs || []).filter(s => s.active_profile);
+        radio.append(el('strong', '', profiles.length ? profiles.map(s => s.active_profile).join(' · ') : 'No active profile'),
+            el('span', 'small', [r.data.radios === undefined ? '' : r.data.radios + ' SDRplay radio' + (r.data.radios === 1 ? '' : 's'),
+                r.data.version ? 'OWRX ' + r.data.version : ''].filter(Boolean).join(' · ')));
+        node.append(radio, facts(r.data));
+    }
     node.append(...notes(r));
     const actions = el('div', 'actions');
     if (r.url) actions.append(listen(r));
@@ -139,18 +148,96 @@ const views = {};
 let view = null, route = '';
 
 views.home = {
-    build(box) { box.innerHTML = '<header><h1 id="headline"></h1><p id="sub"></p><p id="paused" class="warn"><a href="#settings">Fleet is paused: no alerts, repairs or backups. Resume it in Settings.</a></p></header><section id="news"><button id="all"></button>'
-        + '<button id="linux"></button><details><summary>What\'s new</summary><ul id="changes"></ul></details></section><div id="list"></div>'
-        + '<footer><span id="github"></span><button id="check" class="link">Check now</button></footer>';
-        $('check').onclick = async () => { try { await call('/api/check', {names: []}); } catch (e) { problem(e.message); } setTimeout(load, 3000); };
+    build(box) {
+        this.box = box; this.ops = null; this.opsError = ''; this.loading = false;
+        box.innerHTML = '<header class="ops-header"><div><h1>Operations</h1><p id="headline" class="ops-headline"></p><p id="sub"></p></div>'
+            + '<div class="ops-clock"><span class="small">UTC</span><strong id="ops-time">—</strong><span id="ops-fresh" class="small"></span></div></header>'
+            + '<p id="paused" class="warn"><a href="#settings">RadioOps is paused. Resume automation in Settings.</a></p>'
+            + '<section id="ops-metrics" class="ops-metrics" aria-label="Network summary"></section>'
+            + '<section id="news"><button id="all"></button><button id="linux"></button><details><summary>What\'s new</summary><ul id="changes"></ul></details></section>'
+            + '<div class="ops-section-head"><h2>Receivers</h2><button id="check" class="link">Check now</button></div><div id="list"></div>'
+            + '<div class="ops-columns"><section class="panel ops-feed"><div class="ops-section-head"><h2>Attention needed</h2><a href="#alerts">All alerts</a></div><div id="ops-alerts"></div></section>'
+            + '<section class="panel ops-feed"><div class="ops-section-head"><h2>Weather fax</h2><a href="#faxes">Open archive</a></div><div id="ops-fax"></div></section></div>'
+            + '<section class="panel ops-feed"><div class="ops-section-head"><h2>Recent activity</h2><a href="#alerts">Full history</a></div><div id="ops-events"></div></section>'
+            + '<footer><span id="github"></span></footer>';
+        $('check').onclick = async () => { try { await call('/api/check', {names: []}); } catch (e) { problem(e.message); } setTimeout(load, 3000); this.tick(); };
+        this.tick();
+    },
+    async tick() {
+        if (this.loading) return;
+        const box = this.box; this.loading = true;
+        try {
+            const ops = await call('/api/operations');
+            if (this.box === box && view === this) { this.ops = ops; this.opsError = ''; }
+        } catch (e) { if (this.box === box && view === this) this.opsError = e.message; }
+        finally { if (this.box === box) { this.loading = false; if (view === this && state) drawHome(); } }
     },
     update: drawHome
 };
+
+function opsMetric(label, value, description, kind) {
+    const node = el('div', 'ops-metric');
+    node.append(el('span', 'small', label), el('strong', kind || '', value), el('span', 'small', description));
+    return node;
+}
+
+function opsWhen(epoch) {
+    return epoch ? new Date(epoch * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—';
+}
+
+function drawOps(list, listeners) {
+    const metrics = $('ops-metrics'), ops = views.home.ops, has = list.filter(r => r.checked);
+    const healthy = list.filter(r => condition(r)[0] === 'ok').length;
+    const needs = list.filter(r => ['warn', 'bad'].includes(condition(r)[0])).length;
+    const updates = list.filter(r => r.behind || r.data && r.data.linux).length;
+    const f = ops && ops.faxes;
+    metrics.replaceChildren(opsMetric('Receivers healthy', healthy + ' / ' + list.length, has.length + ' checked', healthy === list.length && list.length ? 'ok' : ''),
+        opsMetric('Listeners', String(list.some(r => r.data && r.data.listeners !== null && r.data.listeners !== undefined) ? listeners : '—'), 'Connected now'),
+        opsMetric('Needs attention', String(needs), state.trouble.length + ' active alerts', needs ? 'warn' : 'ok'),
+        opsMetric('Pending updates', String(updates), 'Receiver or Linux', updates ? 'warn' : ''),
+        opsMetric('Faxes today', f && !f.error ? String(f.today) : '—', 'UTC · Central archive'));
+    $('ops-time').textContent = new Date(state.now * 1000).toISOString().slice(11, 19);
+    $('ops-fresh').textContent = 'Last status received';
+    const alertList = $('ops-alerts'), issues = [];
+    const names = new Set();
+    for (const t of state.trouble) {
+        names.add(t.name);
+        const row = el('div', 'ops-line'); row.append(el('span', t.fixing ? 'busy' : 'warn', t.name), el('span', '', t.text + (t.fixing ? ' · Repairing' : '')));
+        issues.push(row);
+    }
+    for (const r of list) {
+        const [kind, reason] = condition(r);
+        if (['warn', 'bad'].includes(kind) && !names.has(r.name)) {
+            const row = el('div', 'ops-line'); row.append(link(r.name, page(r)), el('span', kind, reason)); issues.push(row);
+        }
+    }
+    alertList.replaceChildren(...(issues.length ? issues : [el('p', 'small', has.length < list.length ? 'Waiting for receiver status.' : 'No current receiver alerts.')]));
+    const fax = $('ops-fax');
+    if (!f || f.error) fax.replaceChildren(el('p', 'small', views.home.opsError || (f && f.error) || 'Checking the central archive…'));
+    else {
+        const active = f.receivers.filter(r => r.state === 'ready' && Date.now()/1000 - (r.checked || 0) < 360 && f.enabled)
+            .reduce((n, r) => n + ((r.remote && r.remote.active_decoders) || []).length, 0);
+        fax.replaceChildren(el('div', 'ops-fax-top', f.count + ' saved charts'), el('p', 'small', f.enabled ? active + ' active fax decoders (last poll)' : 'Collection paused'),
+            el('p', 'small', 'Latest capture: ' + opsWhen(f.latest)));
+        for (const r of f.receivers) {
+            const row = el('div', 'ops-line');
+            row.append(el('span', '', r.name), el('span', r.state === 'ready' ? 'ok' : 'small', r.local.today + ' today · ' + r.state));
+            fax.append(row);
+        }
+    }
+    const events = $('ops-events');
+    events.replaceChildren(...(ops && ops.events.length ? ops.events.map(e => {
+        const row = el('div', 'ops-event');
+        row.append(el('time', 'small', opsWhen(e.t)), el('strong', '', e.name), el('span', e.level === 'bad' ? 'bad' : e.level === 'good' ? 'ok' : '', e.text));
+        return row;
+    }) : [el('p', 'small', views.home.opsError || (ops ? 'No recent recorded activity.' : 'Loading activity…'))]));
+}
 
 function drawHome() {
     const list = state.receivers, job = state.job && state.job.running ? state.job : null;
     const bad = list.filter(r => condition(r)[0] === 'bad'), wait = list.some(r => !r.checked), behind = list.filter(r => r.behind);
     const listeners = list.reduce((n, r) => n + (r.data && r.data.listeners || 0), 0);
+    drawOps(list, listeners);
     $('headline').textContent = !list.length ? 'No receivers yet' : wait ? 'Checking the receivers'
         : job ? 'Updating ' + (job.items.filter(i => i.state !== 'waiting').length || 1) + ' of ' + job.items.length
         : bad.length === 1 ? bad[0].name + ' needs a look' : bad.length ? bad.length + ' receivers need a look'
@@ -286,7 +373,7 @@ views.graphs = {
 };
 
 function drawNav() {
-    const nav = $('nav'), here = route.split('/'), items = [['', 'Receivers', !here[0]]];
+    const nav = $('nav'), here = route.split('/'), items = [['', 'Operations', !here[0]], ['faxes', 'Weather fax', here[0] === 'faxes']];
     state.receivers.forEach(r => items.push(['s/' + encodeURIComponent(r.name), r.name, here[0] === 's' && decodeURIComponent(here[1]) === r.name, condition(r)]));
     const alarms = state.trouble.length;
     items.push(['radio', 'Radio', here[0] === 'radio'], ['graphs', 'Graphs', here[0] === 'graphs'], ['logs', 'Logs', here[0] === 'logs']);
@@ -295,7 +382,9 @@ function drawNav() {
     const key = JSON.stringify(items);
     if (nav.dataset.key === key) return;
     nav.dataset.key = key;
-    nav.replaceChildren(...items.map(([href, text, on, cond]) => {
+    const brand = link('RadioOps', '#', 'ops-brand');
+    brand.append(el('span', '', 'K2AAM'));
+    nav.replaceChildren(brand, ...items.map(([href, text, on, cond]) => {
         const a = link(text, '#' + href, cond ? 'one ' + cond[0] : '');
         if (cond) a.title = cond[1];
         if (on) a.setAttribute('aria-current', 'page');
