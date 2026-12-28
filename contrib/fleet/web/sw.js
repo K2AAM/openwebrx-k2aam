@@ -3,7 +3,7 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('push', event => {
-    let m = {title: 'Fleet', body: ''};
+    let m = {title: 'RadioOps', body: ''};
     try { m = event.data.json(); } catch (e) { /* show something all the same */ }
     event.waitUntil(self.registration.showNotification(m.title, {body: m.body, tag: m.tag, renotify: true, icon: '/icon-180.png', badge: '/icon-180.png'}));
 });

@@ -125,7 +125,7 @@ pages.decodes = {
         let r; try { r = await call('/api/spots?after=' + this.after + '&text=' + encodeURIComponent(text)); } catch (e) { return; }
         if (text !== this.text) return;
         const said = state.receivers.map(one => { const m = r.mqtt[one.name]; return one.name + ': ' + (!m ? 'MQTT is off, or not backed up yet' : m.state === 'connected' ? count(m) : m.broker + ', ' + m.state); });
-        function count(m) { return m.count.toLocaleString() + ' decodes since Fleet started'; }
+        function count(m) { return m.count.toLocaleString() + ' decodes since RadioOps started'; }
         this.state.textContent = said.join('. ');
         if (r.spots.length) this.after = r.spots[0].id;
         if (first) this.live.replaceChildren();
@@ -195,7 +195,7 @@ pages.listening = {
         const hours = this.hours; let r;
         try { r = await call('/api/listening?hours=' + hours); } catch (e) { return problem(e.message); }
         if (hours !== this.hours) return;
-        if (!r.profiles.length) return this.out.replaceChildren(el('p', 'panel', 'Nobody has listened in this time, or the receivers need one update before they can tell. Fleet counts profiles and modes only, never who it was.'));
+        if (!r.profiles.length) return this.out.replaceChildren(el('p', 'panel', 'Nobody has listened in this time, or the receivers need one update before they can tell. RadioOps counts profiles and modes only, never who it was.'));
         const top = Math.max(0.5, ...r.hourly), clock = el('div', 'clock');
         r.hourly.forEach((v, h) => { const c = el('div'), i = el('i'); i.style.height = v / top * 100 + '%'; c.title = h + ':00, ' + v + ' listeners on average'; c.append(i); if (h % 6 === 0) c.append(el('span', '', (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'))); clock.append(c); });
         this.out.replaceChildren(el('h2', 'gap', 'Favorite profiles, in hours listened'), this.bars(r.profiles.map(p => { const l = el('span'); l.append(named(p.name), ' ' + p.profile); return [l, p.hours, colorOf(p.name)]; })),
@@ -220,7 +220,7 @@ pages.beacons = {
         const d = this.data; if (!d || !this.out.isConnected) return;
         const names = state.receivers.map(r => r.name), panel = el('section', 'panel'), act = el('div', 'actions wide');
         panel.append(el('p', '', d.running ? 'Listening now. This takes about five minutes.' : 'Listens to 190–535 kHz for 75 seconds every two hours from 8 PM to 6 AM, when nobody else is listening. Background decoding pauses for about two minutes.'));
-        if (!d.allowed) panel.append(el('p', 'warn', 'Switched off under Settings, or Fleet is paused.'));
+        if (!d.allowed) panel.append(el('p', 'warn', 'Switched off under Settings, or RadioOps is paused.'));
         names.forEach(n => {
             const run = d.runs[n], l = el('label', 'check'), t = el('input'); t.type = 'checkbox'; t.checked = !!d.on[n];
             t.onchange = () => call('/api/manage/beacons', {name: n, on: t.checked}).then(() => { problem(''); this.load(); }).catch(e => { problem(e.message); this.load(); });

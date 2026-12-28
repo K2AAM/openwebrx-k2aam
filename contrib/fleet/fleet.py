@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backups import Backups        # noqa: E402
 from beacons import MORNING, Beacons    # noqa: E402
 from decodes import Decodes, where    # noqa: E402
+from fax_archive import FaxArchive
 from history import History        # noqa: E402
 from mirror import HELPERS, Mirror     # noqa: E402
 from push import Push              # noqa: E402
@@ -51,6 +52,7 @@ FILES = {
     "/vendor/xterm.js": ("vendor/xterm.js", "text/javascript; charset=utf-8"),
     "/vendor/addon-fit.js": ("vendor/addon-fit.js", "text/javascript; charset=utf-8"),
     "/vendor/xterm.css": ("vendor/xterm.css", "text/css; charset=utf-8"),
+    "/fax.js": ("fax.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
@@ -104,7 +106,7 @@ def change_settings(**new):
 
 CHANGING = threading.RLock()
 # What Fleet does by itself; each can be switched off, and "paused" stops them all
-AUTO = ("alerts", "guard", "repairs", "watching", "backups", "copies", "beaconing", "summary")
+AUTO = ("alerts", "guard", "repairs", "watching", "backups", "copies", "beaconing", "summary", "faxsync")
 
 
 def from_root(client):
@@ -352,6 +354,22 @@ class Fleet:
                 print("chores:", e, file=sys.stderr, flush=True)
             time.sleep(60)
 
+    def fax_forever(self):
+        global FAXES
+        time.sleep(15)
+        while True:
+            try:
+                receivers = config()["receivers"]
+                with self.lock:
+                    online = {r["name"] for r in receivers if (self.seen.get(r["name"]) or {}).get("data")}
+                    updating = bool(self.job and self.job["running"])
+                if FAXES is None:
+                    FAXES = FaxArchive(HOME, ask)
+                FAXES.sync(receivers, online, active_settings()["faxsync"] and not updating)
+            except Exception as error:
+                print("fax archive:", error, file=sys.stderr, flush=True)
+            time.sleep(120)
+
     def poll_forever(self):
         while True:
             try:
@@ -404,7 +422,7 @@ class Fleet:
             print("update:", e, file=sys.stderr)
             for item in job["items"]:
                 if item["state"] in ("waiting", "updating"):
-                    item.update(state="failed", text="The Fleet page had a problem: %s" % e)
+                    item.update(state="failed", text="The RadioOps page had a problem: %s" % e)
         finally:
             job["running"] = False
             self.save_job()
@@ -582,6 +600,43 @@ class Handler(BaseHTTPRequestHandler):
             hours = {"1": 1, "24": 24, "168": 168}.get(query.get("hours", ["24"])[0], 24)
             known = [r["name"] for r in config()["receivers"]]
             return self.send(200, HISTORY.read([n for n in known if n in query.get("name", known)], hours))
+        if path == "/api/operations":
+            try:
+                summary = FAXES.summary([r["name"] for r in config()["receivers"]], active_settings()["faxsync"]) if FAXES else {"error": "Archive unavailable"}
+            except Exception as error:
+                print("fax archive summary:", error, file=sys.stderr, flush=True)
+                summary = {"error": "Archive unavailable"}
+            return self.send(200, {"events": HISTORY.events(12), "faxes": summary})
+        if path == "/api/faxes":
+            if FAXES is None:
+                return self.send(503, {"error": "Archive unavailable"})
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                value = lambda key: query.get(key, [None])[0]
+                limit, offset = int(value("limit") or 24), int(value("offset") or 0)
+                frequency = int(value("frequency_hz")) if value("frequency_hz") else None
+                if not 1 <= limit <= 100 or not 0 <= offset <= 10000 or (frequency is not None and not 1 <= frequency <= 100_000_000_000):
+                    raise ValueError("Invalid fax filter")
+                return self.send(200, FAXES.list(name=value("receiver"), station=value("station"),
+                    frequency=frequency, source=value("source"), limit=limit, offset=offset))
+            except (ValueError, TypeError):
+                return self.send(400, {"error": "Invalid archive filter"})
+            except Exception as error:
+                print("fax archive list:", error, file=sys.stderr, flush=True)
+                return self.send(503, {"error": "Archive unavailable"})
+        if path.startswith("/api/faxes/image/"):
+            identifier = path.removeprefix("/api/faxes/image/")
+            try:
+                image = FAXES.image(identifier) if FAXES else None
+            except Exception as error:
+                print("fax archive image:", error, file=sys.stderr, flush=True)
+                return self.send(503, {"error": "Archive unavailable"})
+            if image is None:
+                return self.send(404, {"error": "Capture not found or expired"})
+            fmt, data = image
+            if fmt not in ("png", "bmp"):
+                return self.send(404, {"error": "Unsupported image"})
+            return self.send(200, data, "image/" + fmt)
         if path == "/api/care":
             conf = config()
             return self.send(200, {
@@ -693,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
             elif what == "auto" and body.get("key") in AUTO + ("paused",):
                 change_settings(**{body["key"]: bool(body.get("on"))})
                 if body["key"] == "paused":
-                    HISTORY.note("Fleet", "fix", "%s %s Fleet" % (who, "paused" if body.get("on") else "resumed"))
+                    HISTORY.note("RadioOps", "fix", "%s %s RadioOps" % (who, "paused" if body.get("on") else "resumed"))
             elif what in ("receiver", "remove", "move", "allow", "deny"):
                 change_config(change)
                 if what == "remove":
@@ -747,7 +802,7 @@ class Handler(BaseHTTPRequestHandler):
             PUSH.remove(who, str(body.get("id")))
             self.send(200, {"ok": True})
         elif what == "push/test":
-            error = PUSH.send("Fleet", "Alerts work on this device.", [who], str(body.get("id")))
+            error = PUSH.send("RadioOps", "Alerts work on this device.", [who], str(body.get("id")))
             self.send(409 if error else 200, {"error": error} if error else {"ok": True})
         elif what in ("backup", "restore", "measuring") and receiver is None:
             self.send(409, {"error": "No such receiver."})
@@ -937,9 +992,16 @@ if __name__ == "__main__":
     DECODES = Decodes(HISTORY)
     WATCH = Watch(HOME, HISTORY, tell, repair, active_settings)
     BEACONS = Beacons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "beacons.csv"), HOME, HISTORY)
+    # Archive failures must never prevent management, updates or repair from starting.
+    FAXES = None
+    try:
+        FAXES = FaxArchive(HOME, ask)
+    except Exception as error:
+        print("fax archive startup:", error, file=sys.stderr, flush=True)
     FLEET = Fleet()
     threading.Thread(target=FLEET.chores_forever, daemon=True).start()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
+    threading.Thread(target=FLEET.fax_forever, daemon=True).start()
     if FLEET.job and FLEET.job["running"]:
         threading.Thread(target=FLEET.run_job, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

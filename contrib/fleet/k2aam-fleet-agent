@@ -1,9 +1,10 @@
 #!/usr/bin/python3 -I
 """Answers the K2AAM Fleet page on one receiver. It knows these words and nothing else:
 status, details, log, journal, update, linux, restart, reboot, service, noise, noise-on, noise-off,
-measure, beacons, backup, restore, rollback, guard, keep, kept, keep-only, give. The Fleet page's SSH key can only run this program."""
+measure, beacons, backup, restore, rollback, guard, keep, kept, keep-only, give, fax. The Fleet page's SSH key can only run this program."""
 import base64
 import json
+import http.client
 import os
 import re
 import shutil
@@ -48,6 +49,56 @@ def web(port, path):
         except Exception:
             pass
     return None
+
+
+def fax(ask):
+    """Only fixed local archive GETs, no proxy, no redirects, and bounded responses."""
+    kind = ask.get("kind")
+    maximum = 2 * 1024 * 1024
+    if kind == "status":
+        path = "/api/weatherfax/v1/status"
+    elif kind == "captures":
+        offset = ask.get("offset", 0)
+        if type(offset) is not int or not 0 <= offset <= 10000:
+            return {"error": "Invalid fax offset"}
+        path = "/api/weatherfax/v1/captures?limit=100&offset=%d" % offset
+    elif kind == "image":
+        identifier = ask.get("id", "")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier):
+            return {"error": "Invalid fax image ID"}
+        path = "/api/weatherfax/v1/image/" + identifier
+        maximum = 16 * 1024 * 1024
+    else:
+        return {"error": "Invalid fax request"}
+    last = "Receiver archive unavailable"
+    for secure in (False, True):
+        connection = None
+        try:
+            # Existing local OWRX HTTPS may use a self-signed certificate.
+            local_port = int(port())
+            connection = (http.client.HTTPSConnection("127.0.0.1", local_port, timeout=6,
+                          context=ssl._create_unverified_context()) if secure else
+                          http.client.HTTPConnection("127.0.0.1", local_port, timeout=6))
+            connection.request("GET", path)
+            response = connection.getresponse()
+            if response.status != 200:
+                last = "Receiver archive HTTP %d" % response.status
+                continue
+            data = response.read(maximum + 1)
+            if len(data) > maximum:
+                return {"error": "Fax response exceeds transfer limit"}
+            if kind == "image":
+                if response.getheader("Content-Type", "").split(";")[0] not in ("image/png", "image/bmp"):
+                    return {"error": "Unexpected fax image type"}
+                return {"image": base64.b64encode(data).decode("ascii")}
+            result = json.loads(data)
+            return result if isinstance(result, dict) else {"error": "Invalid fax response"}
+        except (OSError, http.client.HTTPException, ValueError):
+            pass
+        finally:
+            if connection is not None:
+                connection.close()
+    return {"error": last}
 
 
 def cpu():
@@ -445,6 +496,8 @@ def main():
         answer = privileged("start", "--no-block", "k2aam-rollback.service")
     elif word == "log":
         answer = {"lines": log_lines(400)}
+    elif word == "fax":
+        answer = fax(ask)
     elif word == "details":
         answer = details()
     elif word == "journal":
@@ -486,4 +539,5 @@ def main():
     print(json.dumps(answer))
 
 
-main()
+if __name__ == "__main__":
+    main()

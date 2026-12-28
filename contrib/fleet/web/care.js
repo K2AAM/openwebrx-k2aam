@@ -53,9 +53,9 @@ window.addEventListener('DOMContentLoaded', () => {
             const sub = await device.now().catch(() => null), id = sub ? await device.id(sub) : null, on = id && this.care.devices.some(d => d.id === id);
             const act = el('div', 'actions wide'), say = [], run = (b, words, work) => { b.onclick = async () => { b.disabled = true; b.textContent = words; try { await work(); problem(''); } catch (e) { problem(e.message); } this.load(); }; };
             if (!this.care.key) say.push('The control machine needs one package for this: sudo apt install python3-cryptography, then restart k2aam-fleet.');
-            else if (!device.can()) say.push(/iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone, alerts work from the Home Screen: tap Share, Add to Home Screen, and open Fleet from there.' : 'This browser cannot show alerts.');
+            else if (!device.can()) say.push(/iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone, alerts work from the Home Screen: tap Share, Add to Home Screen, and open RadioOps from there.' : 'This browser cannot show alerts.');
             else {
-                say.push(on ? 'This device gets an alert when something goes wrong, even when Fleet is closed.' : 'Get an alert on this device when something goes wrong, even when Fleet is closed.');
+                say.push(on ? 'This device gets an alert when something goes wrong, even when RadioOps is closed.' : 'Get an alert on this device when something goes wrong, even when RadioOps is closed.');
                 const b = el('button', on ? '' : 'main', on ? 'Turn off here' : 'Turn on for this device'); run(b, on ? 'Turning off' : 'Turning on', () => on ? device.off(id) : device.on(this.care.key)); act.append(b);
                 if (on) { const t = el('button', '', 'Send a test'); run(t, 'Sending', () => call('/api/push/test', {id})); act.append(t); }
             }
@@ -70,7 +70,7 @@ window.addEventListener('DOMContentLoaded', () => {
         },
         update() {
             const list = state.trouble, odd = state.receivers.filter(r => condition(r)[0] === 'bad').map(r => r.name);
-            this.now.replaceChildren(list.length ? (() => { const box = el('ul', 'notes panel'); list.forEach(t => box.append(el('li', t.fixing ? 'busy' : 'bad', t.name + (t.text.startsWith('is') || t.text.startsWith('d') || t.text.startsWith('h') || t.text.startsWith('l') || t.text.startsWith('r') ? ' ' : ': ') + t.text + (t.fixing ? '. Fleet is restarting it' : ', since ' + day(t.since))))); return box; })() : odd.length ? el('p', 'panel warn', odd.join(' and ') + (odd.length > 1 ? ' have' : ' has') + ' a problem right now. If it lasts a few minutes, you get an alert.') : el('p', 'panel ok', 'Everything is fine right now.'));
+            this.now.replaceChildren(list.length ? (() => { const box = el('ul', 'notes panel'); list.forEach(t => box.append(el('li', t.fixing ? 'busy' : 'bad', t.name + (t.text.startsWith('is') || t.text.startsWith('d') || t.text.startsWith('h') || t.text.startsWith('l') || t.text.startsWith('r') ? ' ' : ': ') + t.text + (t.fixing ? '. RadioOps is restarting it' : ', since ' + day(t.since))))); return box; })() : odd.length ? el('p', 'panel warn', odd.join(' and ') + (odd.length > 1 ? ' have' : ' has') + ' a problem right now. If it lasts a few minutes, you get an alert.') : el('p', 'panel ok', 'Everything is fine right now.'));
         }
     };
 
@@ -98,7 +98,7 @@ window.addEventListener('DOMContentLoaded', () => {
                     save.onclick = () => this.save(save, 'Saving', 'receiver', () => ({name: r.name, url: input.value}));
                     const heal = el('label', 'check'), tick = el('input'); tick.type = 'checkbox'; tick.checked = c.settings.heal[r.name] !== false; heal.append(tick, 'Restart it when it hangs'); tick.onchange = () => this.change('heal', {name: r.name, on: tick.checked}).catch(e => problem(e.message));
                     if (n) { const up = el('button', '', 'Move up'); up.onclick = () => this.save(up, 'Moving', 'move', () => ({name: r.name})); act.append(up); }
-                    if (r.host !== 'local') act.append(confirmButton('remove' + r.name, 'Remove', 'Remove from Fleet?', '', () => this.change('remove', {name: r.name})));
+                    if (r.host !== 'local') act.append(confirmButton('remove' + r.name, 'Remove', 'Remove from RadioOps?', '', () => this.change('remove', {name: r.name})));
                     const line = el('div', 'fields'); line.append(url, save, heal); row.append(what, act, line); return row;
                 }));
                 people.replaceChildren(...c.allow.map(p => {
@@ -115,16 +115,16 @@ window.addEventListener('DOMContentLoaded', () => {
             const inviting = el('form', 'panel'), [p1, login] = this.field('Tailscale login', '', 'name@example.com'), [p2, user] = this.field('Linux user, for terminals and settings (optional)', '', 'n2yqt'), let_ = el('button', 'main', 'Allow');
             const line2 = el('div', 'fields'); line2.append(p1, p2, let_); inviting.append(line2); inviting.onsubmit = event => { event.preventDefault(); this.save(let_, 'Saving', 'allow', () => ({login: login.value, user: user.value})); };
             const auto = el('section', 'panel'), change = (key, on) => this.change('auto', {key, on}).catch(e => { problem(e.message); this.load(); });
-            const pause = el('button', c.settings.paused ? 'main' : '', c.settings.paused ? 'Resume Fleet' : 'Pause all of it'); pause.onclick = () => { pause.disabled = true; change('paused', !c.settings.paused); };
+            const pause = el('button', c.settings.paused ? 'main' : '', c.settings.paused ? 'Resume RadioOps' : 'Pause all of it'); pause.onclick = () => { pause.disabled = true; change('paused', !c.settings.paused); };
             [['alerts', 'Send alerts', 'To the devices that turned them on. What happened is always listed under Alerts.'], ['guard', 'Watch the control machine', 'Two other receivers tell you when it goes quiet.'], ['repairs', 'Restart what hangs', 'For the receivers ticked above.'],
                 ['watching', 'Watch updates', 'And bring the version before back when one goes bad.'], ['backups', 'Back up every night', 'Back up now still works when this is off.'], ['copies', 'Keep second copies', 'Of the backups, on other receivers.'],
-                ['beaconing', 'Listen for beacons at night', 'On the receivers chosen under Radio, Beacons.'], ['summary', 'Send the beacon summary', 'At 8 in the morning.']].forEach(([key, title, more]) => {
+                ['beaconing', 'Listen for beacons at night', 'On the receivers chosen under Radio, Beacons.'], ['summary', 'Send the beacon summary', 'At 8 in the morning.'], ['faxsync', 'Collect weather faxes', 'Copies completed charts over the restricted receiver connection.']].forEach(([key, title, more]) => {
                 const l = el('label', 'check'), t = el('input'), words = el('span'); t.type = 'checkbox'; t.checked = c.settings[key]; t.disabled = c.settings.paused; t.onchange = () => change(key, t.checked);
                 words.append(title, el('span', 'small dim', ' ' + more)); l.append(t, words); auto.append(l);
             });
             const line0 = el('div', 'actions wide'); line0.append(pause); auto.append(el('p', 'small', 'Hourly noise measuring runs on the receivers themselves. Stop it under Radio, Noise floor.'), line0);
             const hot = el('form', 'panel'), [h1, degrees] = this.field('Alert above, °C', c.settings.hot, '90', 'short'), set = el('button', '', 'Save'), line3 = el('div', 'fields'); degrees.inputMode = 'numeric'; line3.append(h1, set); hot.append(line3); hot.onsubmit = event => { event.preventDefault(); this.save(set, 'Saving', 'hot', () => ({hot: degrees.value})); };
-            this.box.replaceChildren(el('h2', 'gap', 'Receivers'), receivers, adding, el('h2', 'gap', 'People'), people, inviting, el('h2', 'gap', 'What Fleet does by itself'), auto, el('h2', 'gap', 'Temperature'), hot);
+            this.box.replaceChildren(el('h2', 'gap', 'Receivers'), receivers, adding, el('h2', 'gap', 'People'), people, inviting, el('h2', 'gap', 'What RadioOps does by itself'), auto, el('h2', 'gap', 'Temperature'), hot);
             this.lists();
         }
     };

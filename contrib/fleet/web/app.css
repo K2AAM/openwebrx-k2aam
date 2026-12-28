@@ -137,3 +137,77 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--go); outlin
 label.check { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; } label.check input { flex: none; width: 20px; height: 20px; accent-color: var(--go); }
 p.verdict { font-size: 18px; font-weight: 600; margin: 0 0 12px; } .new { margin-left: 8px; color: var(--go); font-size: 13px; } #paused { margin-top: 8px; } #paused a { color: inherit; }
 .tabs { overflow-x: auto; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } .tabs a { white-space: nowrap; flex: none; }
+
+/* RadioOps operations workspace: existing tools share the same navigation and colors. */
+:root { --bg: #10191e; --card: #18262e; --line: #31434d; --text: #e9f0f3; --dim: #9eafb9; --go: #6cd3e5; }
+body { background: var(--bg); }
+#nav { width: 218px; background: #0b151b; border-right: 1px solid #263941; }
+#nav a.ops-brand { display: flex; flex-direction: column; align-items: start; font-size: 22px; font-weight: 750; color: var(--text); line-height: 1.15; letter-spacing: -.035em; padding: 12px; margin-bottom: 16px; }
+#nav a.ops-brand span { color: var(--go); font-size: 11px; letter-spacing: .15em; font-weight: 600; margin-top: 4px; }
+#nav a[aria-current] { background: #203842; color: #c7f3f9; box-shadow: inset 3px 0 var(--go); }
+main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
+.home #list, .home #news, .home footer { max-width: none; }
+.ops-header { display: flex; justify-content: space-between; align-items: start; gap: 15px; flex-wrap: wrap; }
+.ops-header h1 { font-size: 34px; font-weight: 700; margin-bottom: 9px; }
+.ops-headline { font-size: 17px; color: var(--text); margin-bottom: 4px; }
+.ops-clock { display: flex; flex-direction: column; text-align: right; }
+.ops-clock strong { font: 24px/1.3 ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+.ops-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 10px; margin: 20px 0 24px; }
+.ops-metric { display: flex; flex-direction: column; gap: 5px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.ops-metric strong { font-size: clamp(23px,2.5vw,32px); letter-spacing: -.04em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ops-metric .small { font-size: 12px; }
+.ops-section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.ops-section-head a { color: var(--go); font-size: 14px; }
+.ops-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,310px),1fr)); gap: 14px; margin-top: 20px; }
+.ops-feed { border: 1px solid var(--line); min-width: 0; }
+.ops-feed .ops-section-head { margin-bottom: 0; }
+.ops-line, .ops-event { border-top: 1px solid var(--line); padding: 10px 0; display: flex; gap: 6px 15px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.ops-line span:last-child { text-align: right; overflow-wrap: anywhere; }
+.ops-event { display: grid; grid-template-columns: minmax(115px,160px) minmax(90px,145px) 1fr; font-size: 14px; overflow-wrap: anywhere; }
+.ops-fax-top { font-size: 23px; font-weight: 650; }
+.receiver-card { border: 1px solid var(--line); box-shadow: 0 3px 12px #0002; }
+.receiver-radio { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: #101c23; overflow-wrap: anywhere; }
+.receiver-radio strong { font-size: 14px; }
+.receiver-radio .small { font-size: 12px; }
+#news { background: #172b33; border: 1px solid #38545f; border-radius: 11px; padding: 12px; }
+#news .main, #news .second { width: auto; min-height: 44px; margin: 0 7px 0 0; font-size: 15px; }
+.fax-status { border: 1px solid var(--line); }
+.fax-status-row { border-top: 1px solid var(--line); padding: 10px 0; display: flex; align-items: start; justify-content: space-between; gap: 10px 22px; flex-wrap: wrap; }
+.fax-status-row > div { display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.fax-status-row > div:last-child { flex: 1 1 240px; text-align: right; }
+.fax-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 22px 0; }
+.fax-filters label { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 155px; }
+.fax-filters input, .fax-filters select { max-width: 100%; }
+.fax-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,280px),1fr)); gap: 14px; margin-top: 10px; }
+.fax-card { border: 1px solid var(--line); padding: 12px; min-width: 0; }
+.fax-card-head { display: flex; gap: 6px; justify-content: space-between; align-items: start; }
+.fax-card-head > div, .fax-meta { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.fax-card-head strong { font-size: 14px; }
+.fax-card-head .small { font-size: 12px; }
+.fax-preview { background: #0b141a; border-radius: 7px; display: flex; height: 195px; justify-content: center; align-items: center; overflow: hidden; }
+.fax-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fax-select { display: flex; align-items: center; font-size: 12px; gap: 4px; cursor: pointer; }
+.fax-select input { accent-color: var(--go); width: 19px; height: 19px; }
+.fax-meta { font-size: 13px; gap: 2px; flex: 1; }
+.fax-meta .small { font-size: 12px; }
+.fax-pages { display: flex; justify-content: center; gap: 12px; margin: 20px 0; }
+.fax-empty { grid-column: 1/-1; text-align: center; padding: 30px 12px; border: 1px dashed var(--line); border-radius: 9px; color: var(--dim); }
+.fax-dialog { padding: 15px; width: min(1200px,98vw); height: min(850px,94dvh); overflow: auto; }
+.fax-dialog-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.fax-compare { grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); }
+.fax-compare .fax-preview { height: 360px; }
+@media (max-width: 760px) {
+    #nav { width: auto; border-right: none; border-bottom: 1px solid #263941; }
+    #nav a.ops-brand { font-size: 16px; margin: 0 8px 0 0; padding: 6px 8px; }
+    #nav a.ops-brand span { font-size: 9px; margin-top: 2px; }
+    #nav a[aria-current] { box-shadow: inset 0 -2px var(--go); }
+    main { margin-left: 0; padding: 20px 14px calc(24px + env(safe-area-inset-bottom)); }
+    .ops-header h1 { font-size: 29px; }
+    .ops-clock { text-align: left; }
+    .ops-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+    .ops-metric { padding: 12px; }
+    .ops-event { grid-template-columns: 1fr auto; }
+    .ops-event span:last-child { grid-column: 1/-1; }
+    .fax-status-row > div:last-child { text-align: left; }
+    .fax-compare .fax-preview { height: 260px; }
+}

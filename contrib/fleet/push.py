@@ -94,7 +94,7 @@ class Push:
     def add(self, who, subscription, name):
         address = urllib.parse.urlparse(subscription["endpoint"])
         if address.scheme != "https" or not any(address.hostname == s or address.hostname.endswith("." + s) for s in SERVICES):
-            raise ValueError("This browser uses a push service Fleet does not know.")
+            raise ValueError("This browser uses a push service RadioOps does not know.")
         device = {"who": who, "endpoint": subscription["endpoint"], "name": str(name)[:60], "at": int(time.time()),
                   "p256dh": subscription["keys"]["p256dh"], "auth": subscription["keys"]["auth"]}
         ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), dec(device["p256dh"]))
