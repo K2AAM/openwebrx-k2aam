@@ -151,3 +151,40 @@ class ScheduledFaxServices:
             except Exception:
                 # The next poll retries this channel; other decoders continue.
                 logger.exception("Error starting scheduled fax at %d Hz", freq)
+
+
+def broadcast_status(config, now):
+    """Upcoming/active UTC windows, independent of SDR coverage.
+
+    Group equal windows so several parallel station frequencies are one row.
+    These are expected broadcast windows, not confirmation of a received signal.
+    """
+    from datetime import timedelta
+
+    now = now.astimezone(timezone.utc)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    allowed = set(parse_fax_frequencies(config["fax_schedule_allowlist"]))
+    lead, tail = config["fax_schedule_lead"], config["fax_schedule_tail"]
+    if type(lead) is not int or not 1 <= lead <= 15 or type(tail) is not int or not 1 <= tail <= 60:
+        raise ValueError("Invalid broadcast padding")
+    sources = [(code, station_windows([code])) for code in config["fax_schedule_stations"] if code in STATIONS]
+    sources.append((None, parse_custom_windows(config["fax_schedule_custom"])))
+    grouped = {}
+    for station, windows in sources:
+        for window in windows:
+            if allowed and window.frequency not in allowed:
+                continue
+            for day in (-1, 0, 1):
+                first = midnight + timedelta(days=day, seconds=window.start)
+                end = first + timedelta(seconds=(window.last-window.start) % DAY_SECONDS, minutes=tail)
+                start = first - timedelta(minutes=lead)
+                if end <= now or start > now + timedelta(days=1):
+                    continue
+                key = (station, first, start, end)
+                grouped.setdefault(key, set()).add(window.frequency)
+    results = [{"station": station, "broadcast_at": first.isoformat(timespec="seconds"),
+                "decoder_start": start.isoformat(timespec="seconds"), "decoder_end": end.isoformat(timespec="seconds"),
+                "active": start <= now < end, "frequencies_hz": sorted(frequencies)}
+               for (station, first, start, end), frequencies in sorted(grouped.items(),
+                   key=lambda item: (item[0][2], item[0][0] or ""))]
+    return results

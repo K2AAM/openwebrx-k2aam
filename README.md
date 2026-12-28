@@ -153,19 +153,49 @@ Names follow the normal UTC date/time and frequency naming convention. A
 frequency such as 6338.6 kHz is represented as 6338 in the filename, as with
 other stored files; simultaneous names receive a numeric suffix.
 
-The existing **Maximum number of files** setting applies across *all* saved
-decoder files (default 20), not separately to fax. The Files gallery is public
-where the receiver is public. As with other saved decoder output, the directory
-is configured by `temporary_directory` in `openwebrx.conf` (default `/tmp`).
-For retention across system reboots, use a dedicated writable persistent
-directory there or download the charts before the system purges temporary
-files. This setting also affects the other existing decoder files.
+**Weather Fax v2:** open **Files → Weather Fax archive and broadcast schedule**
+(or `/weatherfax`). The gallery has independent retention, UTC capture times,
+exact USB dial frequencies, decoder origin, SDR/profile/antenna labels when
+available, IOC/LPM, dimensions and page termination reason. Station hints
+are inferred from preset frequencies, not identification from chart content.
+The status panel updates every 15 seconds with actual background decoders and
+expected broadcast windows for the next 24 hours; a running decoder is not
+proof of an RF signal. It never starts or retunes a receiver itself.
 
-**Test on a receiver:** after enabling a single background channel, check that
-it is listed in the services table, disconnect the browser, wait through a
-transmission, then reopen Files and inspect the saved chart's dimensions and
-content. Repeat with interactive recording enabled and with a mid-page retune.
-The automated tests use synthetic BMP scanlines and simulated UTC service
+**Settings → Demodulation and decoding → Weather fax archive** controls new
+persistent captures (enabled by default). The defaults are 1,000 charts, 90
+days and 512 MiB of image payloads, whichever limit is reached first. Retention
+runs after capture, at startup and hourly; it removes oldest charts first.
+Database metadata/pages and transient SQLite journal space are additional.
+The database is `weatherfax.sqlite3` in the configured `data_directory`
+(default `/var/lib/openwebrx`); it survives restarts. For a consistent backup
+use SQLite's backup command or stop OpenWebRX before copying the database.
+Disabling the archive stops new persistent saves but does not erase existing
+charts; their configured retention still applies.
+
+The ordinary **Files** gallery remains unchanged: its global maximum file
+count (default 20) and `temporary_directory` (default `/tmp`) still apply to
+all decoder output, including the recent fax copies. A persistent archive
+write failure is logged and does not prevent ordinary Files output. Previously
+captured files remain in Files and are not automatically imported, because
+the old filenames lack exact capture metadata. Both galleries and the API
+are public wherever the receiver is public.
+
+**Read-only API (v1)**, for mobile or fleet integrations:
+
+- `GET /api/weatherfax/v1/captures` — newest first; optional `limit` (1–100,
+  defaults to 24), `offset` (0–10000), `station` (NMF, NMG, unknown),
+  `frequency_hz` (exact Hz) and `source` (scheduled, continuous, interactive).
+  JSON includes total and image paths. Resolve image paths against the receiver.
+- `GET /api/weatherfax/v1/status` — archive count/bytes/today, configured
+  limits, scheduler flags, active background decoders and UTC windows.
+- `GET /api/weatherfax/v1/image/<id>` — original PNG or BMP (404 if expired).
+
+**Test on a receiver:** after enabling a suitable HF background profile,
+check Weather Fax for active decoders, disconnect the browser, wait through a
+transmission, then reopen the gallery and inspect the chart. Restart the
+service and confirm it remains listed. The automated tests use synthetic
+BMP scanlines, a real temporary SQLite archive and simulated UTC service
 lifecycles, not real RF.
 
 ## What's included

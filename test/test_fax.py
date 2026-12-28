@@ -14,6 +14,8 @@ from unittest.mock import patch
 from owrx.config import Config
 from owrx.faxconfig import parse_fax_frequencies, add_fax_dials
 from owrx.storage import Storage
+from owrx.weatherfax import WeatherFaxStore
+from owrx.property import PropertyLayer
 
 # Use the real parser and ThreadModule, but stand in for the optional native
 # bindings when running on a machine/CI without python3-csdr installed.
@@ -182,6 +184,36 @@ class FaxArchiveTests(unittest.TestCase):
                 msgs = feed(p, bmp_header(height=2) + b"\x01" * 32)
         self.assertEqual(len(msgs), 3)
         self.assertEqual(self.files(), [])
+
+    def test_persistent_archive_survives_ordinary_files_retention(self):
+        self.config.update(fax_archive_enabled=True, fax_archive_max_files=10,
+                           fax_archive_max_age_days=90, fax_archive_max_mib=16,
+                           receiver_name="K2AAM", keep_files=1)
+        store = WeatherFaxStore(self.directory)
+        # The real runtime Config is a PropertyManager, not a dict.
+        with patch.object(Config, "get", return_value=PropertyLayer(**self.config)), \
+                patch.object(WeatherFaxStore, "current", return_value=store), \
+                patch.object(Storage, "convertImage"):
+            p = self.parser()
+            p.setDialFrequency(6338600)
+            p.setCaptureContext("scheduled", lambda: {"sdr": "RSPdx-R2", "profile": "HF", "antenna": "C"})
+            feed(p, bmp_header(height=2) + b"\x01" * 32)
+            p.setDialFrequency(9108100)
+            feed(p, bmp_header() + b"\x01" * 48 + b"END-PAGE!" + b"\xff" * 7)
+        self.assertEqual(len(self.files()), 1)
+        self.assertEqual(store.list()["total"], 2)
+        item, = store.list(frequency=6338600)["captures"]
+        self.assertEqual((item["station_hint"], item["source"], item["antenna"], item["height"], item["completion"]),
+                         ("NMF", "scheduled", "C", 2, "length_limit"))
+        self.assertEqual(store.image(item["id"])[0], "bmp")
+
+    def test_archive_failure_keeps_ordinary_files(self):
+        self.config["fax_archive_enabled"] = True
+        p = self.parser()
+        with patch.object(WeatherFaxStore, "current", side_effect=OSError("disk full")), \
+                patch.object(Storage, "convertImage"), self.assertLogs("owrx.faxarchive", level="ERROR"):
+            feed(p, bmp_header(height=2) + b"\x01" * 32)
+        self.assertEqual(len(self.files()), 1)
 
     def test_conversion_failure_keeps_bmp(self):
         with patch("owrx.storage.subprocess.check_call", side_effect=FileNotFoundError):

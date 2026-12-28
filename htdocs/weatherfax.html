@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <title>Weather Fax · OpenWebRX+</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="shortcut icon" href="static/favicon.ico">
+    <link rel="stylesheet" href="static/css/bootstrap.min.css">
+    <link rel="stylesheet" href="static/css/weatherfax.css">
+    <script src="static/lib/jquery-3.7.1.min.js"></script>
+    <script src="static/lib/Header.js"></script>
+    <script defer src="static/weatherfax.js"></script>
+</head>
+<body>
+    ${header}
+    <main class="fax-main">
+        <div class="fax-heading">
+            <div><h1>Weather Fax</h1><p>Received radio weather charts · UTC</p></div>
+            <a href="files">All received files</a>
+        </div>
+        <section class="fax-status" aria-label="Archive and schedule status">
+            <div class="fax-stat"><span>Archived charts</span><strong id="fax-count">—</strong><small id="fax-storage"></small></div>
+            <div class="fax-stat"><span>Received today (UTC)</span><strong id="fax-today">—</strong><small id="fax-latest"></small></div>
+            <div class="fax-stat"><span>Background decoders</span><strong id="fax-active">—</strong><small id="fax-state">Loading status…</small></div>
+        </section>
+        <section class="fax-schedule">
+            <h2>Broadcast schedule</h2>
+            <p id="fax-status-message" role="status"></p>
+            <ul id="fax-decoders"></ul>
+            <div id="fax-windows"></div>
+            <small>Expected UTC windows; reception depends on the running SDR profile and propagation. Station labels are frequency-based estimates.</small>
+        </section>
+        <section aria-label="Captured charts">
+            <div class="fax-toolbar">
+                <h2>Captured charts <small>${count}</small></h2>
+                <form class="fax-filters" method="get" action="weatherfax">
+                    <label>Station<select name="station">${station_options}</select></label>
+                    <label>Source<select name="source">${source_options}</select></label>
+                    <label>Dial frequency (Hz)<input name="frequency_hz" type="number" min="1" max="100000000000" placeholder="6338600" value="${freq}"></label>
+                    <button type="submit">Filter</button><a href="weatherfax">Reset</a>
+                </form>
+            </div>
+            <div class="fax-grid">${rows}</div>
+            <nav class="fax-pages" aria-label="Gallery pagination">${pages}</nav>
+        </section>
+    </main>
+</body>
+</html>
