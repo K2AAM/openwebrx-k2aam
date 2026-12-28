@@ -3,7 +3,9 @@
 const faxFreq = n => (n / 1000).toLocaleString('en-US', {maximumFractionDigits: 3, useGrouping: false}) + ' kHz USB';
 const faxUtc = s => s ? s.replace('T', ' ').replace('+00:00', ' UTC') : '—';
 const faxMiB = n => (n / 1048576).toFixed(1) + ' MiB';
-const faxStation = s => ({NMF: 'NMF · Boston', NMG: 'NMG · New Orleans'}[s] || (s || 'Unknown station'));
+const faxStations = {NMF: 'Boston', NMG: 'New Orleans', NMC: 'Point Reyes', NOJ: 'Kodiak',
+    KVM70: 'Honolulu', DWD: 'Pinneberg', GYA: 'Northwood'};
+const faxStation = s => (Object.hasOwn(faxStations, s) ? s + ' · ' + faxStations[s] : (s || 'Unknown station'));
 const faxWhy = s => ({end_marker: 'End marker', length_limit: 'Length limit', retuned: 'Retuned', interrupted: 'Interrupted', new_header: 'New page'}[s] || s || 'Unknown');
 
 const faxGrade = score => score >= 80 ? 'good' : score >= 55 ? 'fair' : 'poor';
@@ -60,7 +62,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 l.append(s); filters.append(l); return s;
             };
             this.site = mk('Receiver', [['', 'All receivers']]);
-            this.station = mk('Station hint', [['', 'All stations'], ['NMF', 'NMF Boston'], ['NMG', 'NMG New Orleans'], ['unknown', 'Unknown']]);
+            this.station = mk('Station hint', [['', 'All stations'], ...Object.entries(faxStations).map(([code, name]) => [code, code + ' ' + name]), ['unknown', 'Unknown']]);
             this.source = mk('Source', [['', 'All sources'], ['scheduled', 'Scheduled'], ['continuous', 'Continuous'], ['interactive', 'Interactive']]);
             const freq = el('label'); freq.append(el('span', 'small', 'Dial frequency (kHz)'));
             this.frequency = el('input'); this.frequency.type = 'text'; this.frequency.inputMode = 'decimal'; this.frequency.placeholder = '6338.6';
@@ -80,7 +82,16 @@ window.addEventListener('DOMContentLoaded', () => {
             this.days.onchange=()=>this.loadHeatmap();
             analysisHead.append(el('h2','','Reception history · UTC'),this.days);
             this.analysisStatus=el('p','small'); this.heatmap=el('div','fax-heat-scroll');
-            analysis.append(analysisHead,el('p','small','Median estimated image quality by dial frequency and two-hour UTC block. Counts are saved charts, not reception success rates or RF SNR.'),this.analysisStatus,this.heatmap);
+            const historyHead=el('div','ops-section-head');
+            this.historyMode=el('select');this.historyMode.setAttribute('aria-label','Reception breakdown');
+            for(const [v,t] of [['channels','By station and frequency'],['receiver_paths','By receiver and antenna']]) {
+                const opt=el('option','',t);opt.value=v;this.historyMode.append(opt);
+            }
+            this.historyMode.onchange=()=>this.drawHistory(this.historyData);
+            this.history=el('div','fax-heat-scroll');this.historyData=null;
+            historyHead.append(el('h3','','Reception breakdown'),this.historyMode);
+            analysis.append(analysisHead,el('p','small','Median estimated image quality by dial frequency and two-hour UTC block. Counts are saved charts, not reception success rates or RF SNR.'),this.analysisStatus,this.heatmap,historyHead,
+                el('p','small','Compare saved-chart quality and counts. Receiver paths include profile and antenna; reception conditions may differ. Rankings are observational, not a prediction.'),this.history);
             const tools = el('div', 'ops-section-head fax-tools'); this.count = el('h2', '', 'Captured charts');
             this.compare = el('button', '', 'Compare selected (0)'); this.compare.disabled = true; this.compare.onclick = () => this.showCompare();
             tools.append(this.count, this.compare);
@@ -133,6 +144,7 @@ window.addEventListener('DOMContentLoaded', () => {
             try {
                 const data=await call('/api/faxes/heatmap?'+params);
                 if(seq!==this.heatSerial || box!==this.box || !box.isConnected || view!==this) return;
+                this.historyData=data;this.drawHistory(data);
                 if(!data.rows.length) {this.heatmap.replaceChildren(el('p','small','No stored reception data for these filters.'));return;}
                 const t=el('table','fax-heat'), thead=el('thead'), tr=el('tr'), tb=el('tbody');
                 tr.append(el('th','','Dial kHz'));
@@ -149,7 +161,38 @@ window.addEventListener('DOMContentLoaded', () => {
                 }
                 t.append(thead,tb);
                 this.heatmap.replaceChildren(t,el('p','small','— = no score (no chart or pending analysis). '+(data.truncated?'Showing the 64 most active frequencies.':'')));
-            } catch(e) {if(seq===this.heatSerial && box.isConnected) this.heatmap.replaceChildren(el('p','warn','Reception history unavailable: '+e.message));}
+            } catch(e) {if(seq===this.heatSerial && box.isConnected) {
+                this.heatmap.replaceChildren(el('p','warn','Reception history unavailable: '+e.message));
+                this.historyData=null;this.history.replaceChildren();
+            }}
+        },
+        drawHistory(data) {
+            const mode=this.historyMode.value;
+            if(!data || !data[mode]?.length) {
+                this.history.replaceChildren(el('p','small','No saved charts for this breakdown.'));return;
+            }
+            const table=el('table','fax-history'), head=el('thead'), tr=el('tr'), body=el('tbody');
+            const byPath=mode==='receiver_paths';
+            for(const name of ['Station / dial frequency',...(byPath?['Receiver path']:[]),'Median quality','Good / fair / poor','Scored / saved','Best 2h UTC'])
+                tr.append(el('th','',name));
+            head.append(tr);
+            for(const r of data[mode]) {
+                const row=el('tr'), title=el('th','');title.scope='row';
+                title.append(el('strong','',faxStation(r.station)),el('span','small',faxFreq(r.frequency_hz)));
+                row.append(title);
+                if(byPath) {
+                    const path=el('td','');path.append(el('strong','',r.receiver),el('span','small',[r.sdr,r.profile,r.antenna?'Antenna '+r.antenna:'Antenna unknown'].filter(Boolean).join(' · ')));row.append(path);
+                }
+                const quality=el('td','');quality.append(el('strong',r.median==null?'':'fax-score '+faxGrade(r.median),r.median==null?'—':r.median+'/100'));
+                if(r.scored<data.min_scores)quality.append(el('span','small','Limited sample'));
+                const counts=el('td','',r.good+' / '+r.fair+' / '+r.poor);
+                const saved=el('td','');saved.append(el('strong','',r.scored+' / '+r.count));
+                if(r.pending||r.unavailable)saved.append(el('span','small',r.pending+' pending · '+r.unavailable+' unavailable'));
+                const time=el('td','',r.best_hour==null?'—':String(r.best_hour).padStart(2,'0')+':00 ('+r.best_hour_scored+' scored)');
+                row.append(quality,counts,saved,time);body.append(row);
+            }
+            table.append(head,body);
+            this.history.replaceChildren(table,el('p','small','At least '+data.min_scores+' scored charts per group or time block for ranking. Good ≥80, fair 55–79, poor <55. Best UTC block is the highest unique observed median. '+(data[mode+'_truncated']?'Showing up to 64 groups.':'')));
         },
         async load(background=false) {
             const serial = ++this.serial, box = this.box;

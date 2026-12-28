@@ -250,3 +250,8 @@ main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
     .fax-enhance-screen canvas { max-height:32dvh; }
     .fax-enhance-toolbar > * { flex:1 1 auto; }
 }
+.fax-history { border-collapse:collapse; min-width:680px; width:100%; font-size:12px; text-align:left; }
+.fax-history th,.fax-history td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+.fax-history th span,.fax-history td span { display:block; margin-top:4px; }
+.fax-history .fax-score { display:inline-block; }
+.fax-analysis h3 { font-size:15px; margin:10px 0; }

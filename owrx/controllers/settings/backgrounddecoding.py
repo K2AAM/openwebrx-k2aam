@@ -65,8 +65,9 @@ class BackgroundDecodingController(SettingsFormController):
                     [Option(key, station["label"]) for key, station in STATIONS.items()],
                     infotext="Daily UTC broadcast blocks based on "
                     '<a href="https://www.weather.gov/media/marine/rfax.pdf" target="_blank" '
-                    'rel="noopener">NOAA schedules</a>. Boston: 0230, 0745, 1400, 1720/1900 UTC. '
-                    "New Orleans: 0000, 0600, 1200, 1800 UTC. Frequencies shown are USB dial values.",
+                    'rel="noopener">NOAA worldwide schedules</a> and DWD published schedules. '
+                    "Times are estimates, not live transmitter status. Frequencies shown are USB dial values. "
+                    "Additional stations are optional; select only the ones you want to monitor.",
                 ),
                 TextInput(
                     "fax_schedule_allowlist",

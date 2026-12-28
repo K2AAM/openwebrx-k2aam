@@ -1,4 +1,4 @@
-# RadioOps 2.0
+# RadioOps 2.1 (preview)
 
 All receivers in one window, on the phone and the computer: how they are doing, one button that updates
 them all, graphs, logs, services, terminals, alerts, backups, and comparing how well they hear.
@@ -13,7 +13,7 @@ The Operations page shows fleet-wide health, listeners, update availability, rec
 profiles and resources, open issues, recent activity, and central fax counts. The
 Weather fax page collects completed charts across receivers, filters by receiver,
 station hint, USB dial frequency and capture source, and compares up to four selected
-images side by side. Station hints are not chart recognition and comparison is manual;
+images side by side. Station hints are not chart recognition;
 it does not measure RF quality.
 
 ### Experimental 2.1: reception analysis
@@ -41,6 +41,17 @@ interval, showing median scores and saved-chart counts for 7, 30 or 90 days, usi
 the gallery filters. Empty cells do not indicate poor propagation: the receiver
 may not have monitored that frequency. This is a historical reception proxy,
 not a band prediction or a measured reception success rate.
+
+Reception breakdown adds station/frequency and receiver/SDR/profile/antenna
+views, with median quality, image-band counts (good >= 80, fair 55–79,
+poor < 55), pending/unavailable counts and the best uniquely highest-median
+two-hour UTC slot. Groups with at least five scored charts rank ahead of
+sparse groups; individual time blocks also require five scored charts.
+Both views follow the chosen history period and gallery filters. Compare
+like-for-like receiver paths and station/time conditions: saved charts
+are not independent trials, and no scheduled transmissions or monitoring
+opportunities are inferred from missing captures. All captures are retained
+under the existing retention policy; the score does not control capture or retention.
 
 ### Non-destructive chart enhancement
 

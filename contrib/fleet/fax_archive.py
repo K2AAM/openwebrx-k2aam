@@ -20,6 +20,7 @@ MAX_CHARTS = 3000
 MAX_AGE = 90 * 86400
 PAGE = 100
 BATCH = 8
+MIN_HISTORY_SCORES = 5
 ID = re.compile(r"[0-9a-f]{32}")
 TEXT_FIELDS = ("station_hint", "source", "receiver", "sdr", "profile", "antenna", "completion", "format")
 INT_FIELDS = ("frequency_hz", "ioc", "lpm", "width", "height", "depth", "bytes")
@@ -329,9 +330,12 @@ class FaxArchive:
             if row is None:
                 return None
             rows = list(db.execute(query + """ WHERE c.id!=? AND c.received BETWEEN ? AND ?
+                AND c.station IS ? AND (? IS NOT NULL OR c.frequency=?)
+                AND (c.name!=? OR c.frequency!=?) AND q.result IS NOT NULL
                 ORDER BY ABS(c.received-?),c.id LIMIT 64""",
                 (fax_quality.MODEL, identifier, row["received"]-fax_quality.MATCH_SECONDS,
-                 row["received"]+fax_quality.MATCH_SECONDS, row["received"])))
+                 row["received"]+fax_quality.MATCH_SECONDS, row["station"], row["station"],
+                 row["frequency"], row["name"], row["frequency"], row["received"])))
         def internal(r):
             return dict(r, metadata=json.loads(r["metadata"]), quality=self._quality(r["result"], public=False))
         anchor = internal(row)
@@ -362,25 +366,68 @@ class FaxArchive:
         filters, args = self._filters(name, station, frequency, source)
         filters.append("c.received>=?")
         args.append(self.clock()-days*86400)
-        bins = {}
+        bins, channels, paths = {}, {}, {}
         with self.connect() as db:
-            for r in db.execute("""SELECT c.frequency,c.received,q.result FROM capture c
+            rows = list(db.execute("""SELECT c.name,c.station,c.frequency,c.received,c.metadata,q.result FROM capture c
                 LEFT JOIN fax_quality q ON q.id=c.id AND q.model=? WHERE """ + " AND ".join(filters),
-                (fax_quality.MODEL,*args)):
-                cells = bins.setdefault(r["frequency"], [[] for _ in range(12)])
-                result = self._quality(r["result"])
-                cells[int(r["received"]//7200)%12].append(result.get("score"))
-        rows = []
-        for f, cells in bins.items():
-            result = []
-            for cell in cells:
-                scores = [v for v in cell if v is not None]
-                result.append({"count": len(cell), "scored": len(scores),
-                               "median": round(statistics.median(scores)) if scores else None})
-            rows.append({"frequency_hz": f, "cells": result})
+                (fax_quality.MODEL,*args)))
+        # Summarize outside the DB lock. The archive itself is bounded by retention.
+        for r in rows:
+            result = self._quality(r["result"], public=False)
+            score = result.get("score") if result["state"] == "scored" else None
+            hour = int(r["received"]//7200)%12
+            cells = bins.setdefault(r["frequency"], [[] for _ in range(12)])
+            cells[hour].append(score)
+            meta = json.loads(r["metadata"])
+            channel = (r["station"], r["frequency"])
+            path = (*channel, r["name"], meta.get("sdr"), meta.get("profile"), meta.get("antenna"))
+            for collection, key in ((channels, channel), (paths, path)):
+                collection.setdefault(key, []).append((hour, score, result["state"]))
+
+        def cell_stats(cell):
+            scores = [v for v in cell if v is not None]
+            return {"count": len(cell), "scored": len(scores),
+                    "median": round(statistics.median(scores)) if scores else None}
+
+        rows = [{"frequency_hz": f, "cells": [cell_stats(cell) for cell in cells]}
+                for f, cells in bins.items()]
         rows.sort(key=lambda r: (-sum(c["count"] for c in r["cells"]),r["frequency_hz"]))
+
+        def summarize(groups, fields):
+            items = []
+            for key, samples in groups.items():
+                stats = cell_stats([score for _,score,_ in samples])
+                scores = [score for _,score,_ in samples if score is not None]
+                hours = [cell_stats([score for h,score,_ in samples if h == hour])
+                         for hour in range(12)]
+                # Require repeated observations before highlighting a UTC slot;
+                # if multiple qualify with identical medians, show no unique best.
+                qualified = [(h,c) for h,c in enumerate(hours) if c["scored"] >= MIN_HISTORY_SCORES]
+                qualified.sort(key=lambda hc: -hc[1]["median"])
+                best = qualified[0] if qualified and (len(qualified)==1 or
+                       qualified[0][1]["median"]>qualified[1][1]["median"]) else None
+                items.append(dict(zip(fields,key), **stats,
+                    good=sum(score>=80 for score in scores),
+                    fair=sum(55<=score<80 for score in scores),
+                    poor=sum(score<55 for score in scores),
+                    unavailable=sum(state=="error" for _,_,state in samples),
+                    pending=sum(state=="pending" for _,_,state in samples),
+                    best_hour=best[0]*2 if best else None,
+                    best_hour_scored=best[1]["scored"] if best else None))
+            # Rank adequately sampled rows first, then by observed median.
+            # Counts and all quality bands remain visible; no inferred success rate.
+            items.sort(key=lambda i: (i["scored"]<MIN_HISTORY_SCORES,
+                                     -(i["median"] if i["median"] is not None else -1),
+                                     -i["scored"], tuple(str(i[f] or "") for f in fields)))
+            return items[:64], len(items)>64
+
+        channel_rows, channel_truncated = summarize(channels, ("station", "frequency_hz"))
+        path_rows, path_truncated = summarize(paths, ("station", "frequency_hz", "receiver", "sdr", "profile", "antenna"))
         return {"days": days, "model": fax_quality.MODEL, "hours": list(range(0,24,2)),
-                "rows": sorted(rows[:64],key=lambda r:r["frequency_hz"]), "truncated": len(rows)>64}
+                "rows": sorted(rows[:64],key=lambda r:r["frequency_hz"]), "truncated": len(rows)>64,
+                "min_scores": MIN_HISTORY_SCORES,
+                "channels": channel_rows, "channels_truncated": channel_truncated,
+                "receiver_paths": path_rows, "receiver_paths_truncated": path_truncated}
 
     def image(self, identifier):
         if not ID.fullmatch(identifier):

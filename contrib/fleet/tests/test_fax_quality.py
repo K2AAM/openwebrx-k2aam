@@ -1,5 +1,6 @@
 """Image-quality estimates and conservative matching without any receiver hardware."""
 import base64
+import json
 import math
 import random
 import struct
@@ -113,6 +114,45 @@ class ArchiveQuality(unittest.TestCase):
         self.assertIsNone(self.store.matches(row["id"]))
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM fax_quality").fetchone()[0],0)
+
+    def test_reception_breakdown_groups_paths_minimum_samples_and_filters(self):
+        # No image decoding is required to test the aggregation itself.
+        when = NOW - 86400
+        for index, (site, frequency, station, antenna, score, state) in enumerate([
+            *[("one", 4233100, "NMF", "C", score, "scored") for score in (82, 91, 53, 65, 90)],
+            ("one", 4233100, "NMF", "C", None, "error"),
+            ("one", 4233100, "NMF", "A", 95, "scored"),
+            ("two", 6338600, "NMF", "C", 99, "scored"),
+            ("two", 7878100, "DWD", "C", 83, "scored"),
+            ("two", 6338600, None, None, None, "pending"),
+        ], 100):
+            self.store.save(site, metadata(index, when=when, frequency_hz=frequency,
+                                           station_hint=station, antenna=antenna), PNG)
+            if state != "pending":
+                with self.store.connect() as db:
+                    row = db.execute("SELECT id FROM capture WHERE remote_id=?", (f"{index:032x}",)).fetchone()
+                    db.execute("INSERT INTO fax_quality(id,model,result) VALUES(?,?,?)",
+                               (row["id"], q.MODEL, json.dumps(
+                                   {"state": state, "model": q.MODEL, "score": score})))
+        result = self.store.heatmap(7, station="NMF", frequency=4233100)
+        self.assertEqual(result["min_scores"], 5)
+        channel, = result["channels"]
+        self.assertEqual((channel["count"], channel["scored"], channel["median"]), (8, 6, 86))
+        self.assertEqual((channel["good"], channel["fair"], channel["poor"]), (4,1,1))
+        self.assertEqual((channel["pending"], channel["unavailable"]), (1,1))
+        self.assertEqual(channel["best_hour"], int(when//7200)%12*2)
+        self.assertEqual(channel["best_hour_scored"], 6)
+        c, a = result["receiver_paths"]
+        self.assertEqual((c["antenna"],c["scored"],c["median"],c["best_hour_scored"]), ("C",5,82,5))
+        self.assertEqual((a["antenna"],a["scored"],a["median"],a["best_hour"]), ("A",1,95,None))
+        self.assertEqual(self.store.heatmap(7,station="DWD")["channels"][0]["frequency_hz"],7878100)
+        unknown, = self.store.heatmap(7,station="unknown")["receiver_paths"]
+        self.assertIsNone(unknown["antenna"])
+        self.assertIsNone(unknown["median"])
+        self.assertEqual(unknown["pending"],1)
+        self.assertEqual(self.store.heatmap(7,name="unavailable")["channels"],[])
+        self.now += 8*86400
+        self.assertEqual(self.store.heatmap(7)["channels"],[])
 
     def test_missing_decoder_does_not_fake_scores(self):
         with patch.object(q,"decoder_available",return_value=False):

@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from owrx.config import Config
 from owrx.controllers import Controller
 from owrx.controllers.template import WebpageController
-from owrx.faxschedule import broadcast_status
+from owrx.faxschedule import STATIONS, broadcast_status
 from owrx.weatherfax import WeatherFaxStore, archive_limits, utc_string
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ def query_filters(query):
         raise ValueError("Invalid pagination")
     station, source = value("station"), value("source")
     frequency = value("frequency_hz")
-    if station and station not in ("NMF", "NMG", "unknown"):
+    if station and station != "unknown" and station not in STATIONS:
         raise ValueError("Unknown station")
     if source and source not in ("scheduled", "continuous", "interactive"):
         raise ValueError("Unknown capture source")
@@ -164,7 +164,8 @@ class WeatherFaxController(WebpageController):
             page_link("Older →", offset+limit) if offset+limit < total else "")
         self.serve_template("weatherfax.html", **dict(self.template_variables(), rows=rows, pages=pages,
             count=esc(f"{total} matching charts"), freq=esc(filters["frequency"]),
-            station_options=select_options([("", "All stations"), ("NMF", "NMF Boston"),
-                                             ("NMG", "NMG New Orleans"), ("unknown", "Unknown")], filters["station"] or ""),
+            station_options=select_options([("", "All stations")] +
+                [(code, station["label"].split(" — ", 1)[0]) for code, station in STATIONS.items()] +
+                [("unknown", "Unknown")], filters["station"] or ""),
             source_options=select_options([("", "All sources"), ("scheduled", "Scheduled"),
                                             ("continuous", "Continuous"), ("interactive", "Interactive")], filters["source"] or "")))
