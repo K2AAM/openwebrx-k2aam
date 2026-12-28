@@ -10,7 +10,7 @@ const names = ['websdrv2','optiplexsdr'];
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRdcAAAAASUVORK5CYII=','base64');
 const charts = names.map((site,i) => ({
     id: String(i+1).padStart(32,'0'), site, remote_id: String(i+5).padStart(32,'0'),
-    station_hint: 'NMF', frequency_hz: 6338600, received_at: stamp, source: 'scheduled',
+    station_hint: i ? 'DWD' : 'NMF', frequency_hz: i ? 7878100 : 6338600, received_at: stamp, source: 'scheduled',
     receiver:'K2AAM',sdr:'RSPdx-R2',profile:'HF',antenna:'C',completion:'end_marker',width:1812,height:900,ioc:576,lpm:120,depth:8,format:'png',bytes:image.length,
     image_path:'/api/faxes/image/'+String(i+1).padStart(32,'0')
 }));
@@ -30,7 +30,8 @@ const server=http.createServer((req,res)=>{
     if(url.pathname==='/api/state') return json(state);
     if(url.pathname==='/api/operations') return json(ops);
     if(url.pathname==='/api/faxes') {
-        const rows=charts.filter(c=>!url.searchParams.get('receiver')||c.site===url.searchParams.get('receiver'));
+        const rows=charts.filter(c=>(!url.searchParams.get('receiver')||c.site===url.searchParams.get('receiver')) &&
+            (!url.searchParams.get('station')||c.station_hint===url.searchParams.get('station')));
         return json({total:rows.length,captures:rows,limit:24,offset:0});
     }
     if(url.pathname.startsWith('/api/faxes/image/')){
@@ -73,6 +74,12 @@ const server=http.createServer((req,res)=>{
             await page.getByRole('button',{name:'Filter',exact:true}).click();
             await page.waitForFunction(()=>document.querySelectorAll('.fax-grid:not(.fax-compare) .fax-card').length===1);
             assert.ok(await page.locator('.fax-grid:not(.fax-compare)').innerText().then(s=>s.includes(names[0])));
+            await page.locator('.fax-filters select').first().selectOption('');
+            await page.locator('.fax-filters select').nth(1).selectOption('DWD');
+            await page.getByRole('button',{name:'Filter',exact:true}).click();
+            await page.waitForFunction(()=>document.querySelector('.fax-grid:not(.fax-compare)')?.textContent.includes('Pinneberg'));
+            assert.equal(await page.locator('.fax-grid:not(.fax-compare) .fax-card').count(),1);
+            assert.ok(await page.locator('.fax-grid:not(.fax-compare)').innerText().then(s=>s.includes('7878.1 kHz')));
             assert.deepEqual(errors,[]);
             console.log('RadioOps browser smoke passed at '+width+' px');
             await page.close();

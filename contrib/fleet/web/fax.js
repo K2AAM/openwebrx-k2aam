@@ -3,7 +3,9 @@
 const faxFreq = n => (n / 1000).toLocaleString('en-US', {maximumFractionDigits: 3, useGrouping: false}) + ' kHz USB';
 const faxUtc = s => s ? s.replace('T', ' ').replace('+00:00', ' UTC') : '—';
 const faxMiB = n => (n / 1048576).toFixed(1) + ' MiB';
-const faxStation = s => ({NMF: 'NMF · Boston', NMG: 'NMG · New Orleans'}[s] || (s || 'Unknown station'));
+const faxStations = {NMF: 'Boston', NMG: 'New Orleans', NMC: 'Point Reyes', NOJ: 'Kodiak',
+    KVM70: 'Honolulu', DWD: 'Pinneberg', GYA: 'Northwood'};
+const faxStation = s => (Object.hasOwn(faxStations, s) ? s + ' · ' + faxStations[s] : (s || 'Unknown station'));
 const faxWhy = s => ({end_marker: 'End marker', length_limit: 'Length limit', retuned: 'Retuned', interrupted: 'Interrupted', new_header: 'New page'}[s] || s || 'Unknown');
 
 function faxCard(item, choose, selected, compare=false) {
@@ -45,7 +47,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 l.append(s); filters.append(l); return s;
             };
             this.site = mk('Receiver', [['', 'All receivers']]);
-            this.station = mk('Station hint', [['', 'All stations'], ['NMF', 'NMF Boston'], ['NMG', 'NMG New Orleans'], ['unknown', 'Unknown']]);
+            this.station = mk('Station hint', [['', 'All stations'], ...Object.entries(faxStations).map(([code, name]) => [code, code + ' ' + name]), ['unknown', 'Unknown']]);
             this.source = mk('Source', [['', 'All sources'], ['scheduled', 'Scheduled'], ['continuous', 'Continuous'], ['interactive', 'Interactive']]);
             const freq = el('label'); freq.append(el('span', 'small', 'Dial frequency (kHz)'));
             this.frequency = el('input'); this.frequency.type = 'text'; this.frequency.inputMode = 'decimal'; this.frequency.placeholder = '6338.6';

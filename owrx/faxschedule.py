@@ -2,10 +2,15 @@
 
 Station times are published first/last chart start times, not exact RF sign-off
 times. Padding is applied to keep the decoder on through the last chart.
-NOAA sources checked 2026-12-27:
+Schedule sources checked 2026-12-28:
 https://www.weather.gov/marine/uscg_broadcasts
-https://www.weather.gov/media/marine/rfax.pdf (Boston and New Orleans)
+https://www.weather.gov/media/marine/rfax.pdf (worldwide; Northwood and existing US presets)
 https://www.weather.gov/marine/faq (USB tuning convention)
+https://ocean.weather.gov/shtml/pacsch.php (Point Reyes)
+https://ocean.weather.gov/shtml/AKpacsch.php (Kodiak)
+https://tgftp.nws.noaa.gov/fax/hfhi.txt (Honolulu)
+https://www.dwd.de/EN/specialusers/shipping/broadcast_en/broadcast_fax_052023_summer.pdf
+(Pinneberg; conservative blocks also cover the NOAA worldwide edition).
 """
 
 from dataclasses import dataclass
@@ -38,6 +43,56 @@ STATIONS = {
             ((4316000, 8502000, 12788000), "0600", "0845"),
             ((4316000, 8502000, 12788000, 17144500), "1200", "1445"),
             ((4316000, 8502000, 12788000, 17144500), "1800", "2045"),
+        ),
+    },
+    "NMC": {
+        "label": "NMC Point Reyes — 4344.1, 8680.1, 12784.1, 17149.3, 22525.1 kHz",
+        "windows": (
+            ((4344100, 8680100, 12784100, 17149300), "0140", "0408"),
+            ((4344100, 8680100, 12784100, 17149300), "0655", "1009"),
+            ((4344100, 8680100, 12784100, 17149300), "1120", "1228"),
+            ((4344100, 8680100, 12784100, 17149300), "1400", "1608"),
+            # The detailed schedule begins at 1820; 22527 kHz assigned joins at 1840.
+            ((8680100, 12784100, 17149300), "1820", "2214"),
+            ((22525100,), "1840", "2214"),
+            ((8680100, 12784100, 17149300, 22525100), "2320", "2356"),
+        ),
+    },
+    "NOJ": {
+        "label": "NOJ Kodiak — 2052.1, 4296.1, 8457.1, 12410.6 kHz",
+        "windows": (
+            ((2052100, 4296100, 8457100, 12410600), "0340", "0558"),
+            ((2052100, 4296100, 8457100, 12410600), "0950", "1159"),
+            ((2052100, 4296100, 8457100, 12410600), "1540", "1808"),
+            ((2052100, 4296100, 8457100, 12410600), "2150", "0018"),
+        ),
+    },
+    "KVM70": {
+        "label": "KVM70 Honolulu — 9980.6, 11088.1, 16133.1 kHz",
+        "windows": (
+            ((9980600, 11088100), "0519", "1556"),
+            ((11088100, 16133100), "1719", "0356"),
+        ),
+    },
+    "DWD": {
+        "label": "DWD Pinneberg (DDH3/DDK3/DDK6) — 3853.1, 7878.1, 13880.6 kHz",
+        "windows": (
+            # Allow for seasonal/special products and the differing published editions.
+            ((3853100, 7878100, 13880600), "0430", "0525"),
+            ((3853100, 7878100, 13880600), "0638", "1144"),
+            ((3853100, 7878100, 13880600), "1236", "1540"),
+            ((3853100, 7878100, 13880600), "1636", "1636"),
+            ((3853100, 7878100, 13880600), "1800", "1939"),
+            ((3853100, 7878100, 13880600), "2035", "2240"),
+        ),
+    },
+    "GYA": {
+        "label": "GYA Northwood — 2616.6, 4608.1, 8038.1, 11084.6 kHz",
+        "windows": (
+            # 8040 kHz assigned is an alternative, not guaranteed simultaneous.
+            ((4608100, 8038100), "0000", "2348"),
+            ((2616600,), "2200", "0448"),
+            ((11084600,), "0600", "1948"),
         ),
     },
 }

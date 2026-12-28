@@ -84,9 +84,11 @@ output; click a chart to download it.
 1. Open **Settings → Background decoding**. Enable background decoding and
    check **Fax** in the enabled services list.
 2. Under **Weather fax broadcast scheduler**, enable scheduled decoding.
-   Boston (NMF) is preselected; New Orleans (NMG) is optional. Both presets
-   come from the [NOAA marine broadcast schedule](https://www.weather.gov/marine/uscg_broadcasts)
-   and [worldwide schedule](https://www.weather.gov/media/marine/rfax.pdf).
+   Boston (NMF) is preselected; the six other presets are optional. The US
+   presets come from the [NOAA marine broadcast schedule](https://www.weather.gov/marine/uscg_broadcasts)
+   and [detailed schedules](https://ocean.weather.gov/fax_schedules.php).
+   Northwood uses the [NOAA worldwide schedule](https://www.weather.gov/media/marine/rfax.pdf);
+   Pinneberg also uses the [DWD schedule](https://www.dwd.de/EN/specialusers/shipping/broadcast_en/broadcast_fax_052023_summer.pdf?__blob=publicationFile&v=3).
    These are daily UTC windows, not a live transmitter-status feed.
 3. To start with one channel, enter `6338.6` in **Limit scheduled USB dial
    frequencies (kHz)**. Leave it blank for every in-range preset channel.
@@ -109,8 +111,20 @@ output; click a chart to download it.
 | Boston (NMF) | 1400–1600, 1720–2239 | 6338.6, 9108.1, 12748.1 |
 | New Orleans (NMG) | 0000–0245, 0600–0845 | 4316, 8502, 12788 |
 | New Orleans (NMG) | 1200–1445, 1800–2045 | 4316, 8502, 12788, 17144.5 |
+| Point Reyes (NMC) | 0140–0408, 0655–1009, 1120–1228, 1400–1608 | 4344.1, 8680.1, 12784.1, 17149.3 |
+| Point Reyes (NMC) | 1820–2214, 2320–2356 | 8680.1, 12784.1, 17149.3; 22525.1 from 1840 |
+| Kodiak (NOJ) | 0340–0558, 0950–1159, 1540–1808, 2150–0018 | 2052.1, 4296.1, 8457.1, 12410.6 |
+| Honolulu (KVM70) | 0519–1556 | 9980.6, 11088.1 |
+| Honolulu (KVM70) | 1719–0356 | 11088.1, 16133.1 |
+| Pinneberg (DWD) | 0430–0525, 0638–1144, 1236–1540, 1636, 1800–1939, 2035–2240 | 3853.1, 7878.1, 13880.6 |
+| Northwood (GYA) | 0000–2348 | 4608.1, 8038.1 (alternative channel) |
+| Northwood (GYA) | 2200–0448, 0600–1948 respectively | 2616.6, 11084.6 |
 
-Times include seasonal chart slots conservatively. NOAA lists Boston's
+Times include seasonal chart slots conservatively. Pinneberg windows cover
+both the DWD and NOAA published schedules, including special transmissions.
+Northwood's alternative frequencies may not broadcast simultaneously; a
+decoder running does not establish that RF is present. International presets
+are based on published schedules checked 2026-12-28, not on-air verification. NOAA lists Boston's
 1720 and 1900 broadcasts separately; they are monitored as one continuous
 block to avoid interrupting reception. The configured lead and tail are added
 automatically to each block. Schedules may change; custom windows can be used
@@ -184,7 +198,7 @@ are public wherever the receiver is public.
 **Read-only API (v1)**, for mobile or fleet integrations:
 
 - `GET /api/weatherfax/v1/captures` — newest first; optional `limit` (1–100,
-  defaults to 24), `offset` (0–10000), `station` (NMF, NMG, unknown),
+  defaults to 24), `offset` (0–10000), `station` (NMF, NMG, NMC, NOJ, KVM70, DWD, GYA, unknown),
   `frequency_hz` (exact Hz) and `source` (scheduled, continuous, interactive).
   JSON includes total and image paths. Resolve image paths against the receiver.
 - `GET /api/weatherfax/v1/status` — archive count/bytes/today, configured
