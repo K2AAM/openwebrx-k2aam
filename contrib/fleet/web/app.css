@@ -211,3 +211,47 @@ main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
     .fax-status-row > div:last-child { text-align: left; }
     .fax-compare .fax-preview { height: 260px; }
 }
+
+
+/* RadioOps 2.1 experimental image analysis */
+.fax-quality { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+.fax-quality summary { cursor:pointer; }
+.fax-score,.fax-heat-cell { padding:5px 7px; border-radius:5px; }
+.fax-score.good,.fax-heat-cell.good { background:#174838;color:#d2fce6; }
+.fax-score.fair,.fax-heat-cell.fair { background:#57452a;color:#fff0b9; }
+.fax-score.poor,.fax-heat-cell.poor { background:#562a32;color:#ffd6d8; }
+.fax-heat-none { color:var(--dim); }
+.fax-analysis { min-width:0; margin-bottom:18px; }
+.fax-heat-scroll { max-width:100%;overflow-x:auto; }
+.fax-heat { border-collapse:separate; border-spacing:3px; min-width:775px; width:100%; font-size:12px; text-align:center; }
+.fax-heat th { padding:5px;white-space:nowrap; }
+.fax-heat td { min-width:48px;padding:5px; }
+.fax-heat td span,.fax-heat td strong { display:block; }
+.fax-heat td span { font-size:10px;white-space:nowrap; }
+
+/* Non-destructive, browser-side fax enhancement */
+.fax-enhance { width:min(1260px,98vw);height:min(900px,96dvh); }
+.fax-enhance .fax-dialog-bar { border-bottom:1px solid var(--line);padding-bottom:10px; }
+.fax-enhance-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,290px);gap:16px;align-items:start; }
+.fax-enhance-screen { min-width:0;display:flex;flex-direction:column;gap:10px;position:sticky;top:0;z-index:1;background:#0a0e11;padding-bottom:4px; }
+.fax-enhance-screen canvas { width:100%;height:auto;max-height:68dvh;object-fit:contain;background:#fff;border-radius:5px; }
+.fax-enhance-toolbar { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
+.fax-enhance-toolbar button[aria-pressed=true] { background:var(--go);color:#06222a;border-color:var(--go); }
+.fax-enhance-controls { min-width:0;background:var(--card);padding:12px;border-radius:10px;display:flex;flex-direction:column;gap:8px; }
+.fax-enhance-fields { margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:8px; }
+.fax-enhance-fields h3 { margin:6px 0 0;font-size:14px;color:var(--text); }
+.fax-enhance-range { display:flex;flex-direction:column;gap:3px;font-size:13px; }
+.fax-enhance-range > span { display:flex;justify-content:space-between;gap:8px; }
+.fax-enhance-range input { width:100%;margin:0;accent-color:var(--go); }
+.fax-enhance-check { display:flex;align-items:center;gap:8px;font-size:14px; }
+.fax-enhance-check input { width:20px;height:20px;accent-color:var(--go); }
+@media (max-width:720px) {
+    .fax-enhance-layout { grid-template-columns:minmax(0,1fr); }
+    .fax-enhance-screen canvas { max-height:32dvh; }
+    .fax-enhance-toolbar > * { flex:1 1 auto; }
+}
+.fax-history { border-collapse:collapse; min-width:680px; width:100%; font-size:12px; text-align:left; }
+.fax-history th,.fax-history td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+.fax-history th span,.fax-history td span { display:block; margin-top:4px; }
+.fax-history .fax-score { display:inline-block; }
+.fax-analysis h3 { font-size:15px; margin:10px 0; }
