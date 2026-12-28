@@ -81,14 +81,15 @@ class Ax25Parser(PickleModule):
 
 
 class WeatherMapping(object):
-    def __init__(self, char, key, length, scale=None):
+    def __init__(self, char, key, length, scale=None, mustFollow=None):
         self.char = char
         self.key = key
         self.length = length
         self.scale = scale
+        self.mustFollow = mustFollow
 
-    def matches(self, input):
-        return self.char == input[0] and len(input) > self.length
+    def matches(self, input, previous):
+        return self.char == input[0] and len(input) > self.length and self.mustFollow in (None, previous)
 
     def updateWeather(self, weather, input):
         def deepApply(obj, key, v):
@@ -114,7 +115,7 @@ class WeatherMapping(object):
 class WeatherParser(object):
     mappings = [
         WeatherMapping("c", "wind.direction", 3),
-        WeatherMapping("s", "wind.speed", 3, lambda x: x * milesToKilometers),
+        WeatherMapping("s", "wind.speed", 3, lambda x: x * milesToKilometers, mustFollow="c"),
         WeatherMapping("g", "wind.gust", 3, lambda x: x * milesToKilometers),
         WeatherMapping("t", "temperature", 3, fahrenheitToCelsius),
         WeatherMapping("r", "rain.hour", 3, lambda x: x / 100 * inchesToMilimeters),
@@ -122,7 +123,7 @@ class WeatherParser(object):
         WeatherMapping("P", "rain.sincemidnight", 3, lambda x: x / 100 * inchesToMilimeters),
         WeatherMapping("h", "humidity", 2, lambda x: 100 if x == 0 else x),
         WeatherMapping("b", "barometricpressure", 5, lambda x: x / 10),
-        WeatherMapping("s", "snowfall", 3, lambda x: x * 25.4),
+        WeatherMapping("s", "snowfall", 3, lambda x: x * 2.54),
     ]
 
     def __init__(self, data, weather=None):
@@ -131,10 +132,12 @@ class WeatherParser(object):
 
     def getWeather(self):
         doWork = True
+        previous = None
         weather = self.weather
         while doWork:
-            mapping = next((m for m in WeatherParser.mappings if m.matches(self.data)), None)
+            mapping = next((m for m in WeatherParser.mappings if m.matches(self.data, previous)), None)
             if mapping:
+                previous = mapping.char
                 (weather, remain) = mapping.updateWeather(weather, self.data)
                 self.data = remain
                 doWork = len(self.data) > 0
@@ -263,26 +266,30 @@ class AprsParser(PickleModule):
         }
 
     def parseTimestamp(self, raw):
-        if raw[6] == "h":
-            now = datetime.now(timezone.utc)
-            ts = datetime.strptime(raw[0:6], "%H%M%S")
-            ts = ts.replace(year=now.year, month=now.month, day=now.day, tzinfo=timezone.utc)
-        else:
-            now = datetime.now()
-            ts = datetime.strptime(raw[0:6], "%d%H%M")
-            ts = ts.replace(year=now.year, month=now.month)
-            if raw[6] == "z":
-                ts = ts.replace(tzinfo=timezone.utc)
-            elif raw[6] == "/":
-                ts = ts.replace(tzinfo=now.tzinfo)
+        try:
+            if raw[6] == "h":
+                now = datetime.now(timezone.utc)
+                ts = datetime.strptime(raw[0:6], "%H%M%S")
+                ts = ts.replace(year=now.year, month=now.month, day=now.day, tzinfo=timezone.utc)
             else:
-                logger.warning("invalid timezone info byte: %s", raw[6])
-        return int(ts.timestamp() * 1000)
+                now = datetime.now()
+                ts = datetime.strptime(raw[0:6], "%d%H%M")
+                ts = ts.replace(year=now.year, month=now.month)
+                if raw[6] == "z":
+                    ts = ts.replace(tzinfo=timezone.utc)
+                elif raw[6] == "/":
+                    ts = ts.replace(tzinfo=now.tzinfo)
+                else:
+                    logger.warning("invalid timezone info byte: %s", raw[6])
+            return int(ts.timestamp() * 1000)
+        except ValueError:
+            return None
 
     def parseStatusUpate(self, raw):
         res = {"type": "status"}
-        if raw[6] == "z":
-            res["timestamp"] = self.parseTimestamp(raw[0:7])
+        timestamp = self.parseTimestamp(raw[0:7]) if raw[6] == "z" else None
+        if timestamp is not None:
+            res["timestamp"] = timestamp
             res["comment"] = raw[7:]
         else:
             res["comment"] = raw
@@ -316,7 +323,9 @@ class AprsParser(PickleModule):
             aprsData.update(self.parseRegularAprsData(information[1:]))
         elif dti == "/" or dti == "@":
             # position with timestamp
-            aprsData["timestamp"] = self.parseTimestamp(information[1:8])
+            timestamp = self.parseTimestamp(information[1:8])
+            if timestamp is not None:
+                aprsData["timestamp"] = timestamp
             aprsData.update(self.parseRegularAprsData(information[8:]))
         elif dti == ">":
             # status update
@@ -352,7 +361,9 @@ class AprsParser(PickleModule):
         if len(information) > 16:
             result["object"] = information[0:9].strip()
             result["live"] = information[9] == "*"
-            result["timestamp"] = self.parseTimestamp(information[10:17])
+            timestamp = self.parseTimestamp(information[10:17])
+            if timestamp is not None:
+                result["timestamp"] = timestamp
             result.update(self.parseRegularAprsData(information[17:]))
             # override type, losing information about compression
             result["type"] = "object"

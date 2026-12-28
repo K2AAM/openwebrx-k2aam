@@ -1,3 +1,19 @@
+**1.2.135**
+- Added support for Let's Encrypt https:// certificates.
+- Added dedicated remote SDRplay source [DL0PTB].
+- Added ITU-R1 70cm APRS and SSTV frequencies [sq2mo].
+- Fixed issue with DAB program selection.
+- Fixed uploading self-spots to Sondehub [Johannes le Roux].
+- Fixed HTTPS handshakes hanging server [Stanislav Lechev].
+- Fixed timestamped calls not reaching map [Andrew Pile].
+- Fixed banning suspected robot on connect [Andrew Pile].
+- Fixed missing comma in Mirics settings [Andrew Pile].
+- Fixed APRS snowfall overwriting wind speed [Andrew Pile].
+- Keeping APRS positions with no valid time [Andrew Pile].
+- Keeping EAS alerts with ambiguous area codes [Andrew Pile].
+- Showing unnamed aircraft route waypoints [Andrew Pile].
+- Ignoring empty user agent bans [Andrew Pile].
+
 **1.2.134**
 - Fixed rig TX potentially triggered without magic key.
 - Fixed potential HTML injection via Meshtastic messages.
