@@ -228,3 +228,25 @@ main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
 .fax-heat td { min-width:48px;padding:5px; }
 .fax-heat td span,.fax-heat td strong { display:block; }
 .fax-heat td span { font-size:10px;white-space:nowrap; }
+
+/* Non-destructive, browser-side fax enhancement */
+.fax-enhance { width:min(1260px,98vw);height:min(900px,96dvh); }
+.fax-enhance .fax-dialog-bar { border-bottom:1px solid var(--line);padding-bottom:10px; }
+.fax-enhance-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,290px);gap:16px;align-items:start; }
+.fax-enhance-screen { min-width:0;display:flex;flex-direction:column;gap:10px;position:sticky;top:0;z-index:1;background:#0a0e11;padding-bottom:4px; }
+.fax-enhance-screen canvas { width:100%;height:auto;max-height:68dvh;object-fit:contain;background:#fff;border-radius:5px; }
+.fax-enhance-toolbar { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
+.fax-enhance-toolbar button[aria-pressed=true] { background:var(--go);color:#06222a;border-color:var(--go); }
+.fax-enhance-controls { min-width:0;background:var(--card);padding:12px;border-radius:10px;display:flex;flex-direction:column;gap:8px; }
+.fax-enhance-fields { margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:8px; }
+.fax-enhance-fields h3 { margin:6px 0 0;font-size:14px;color:var(--text); }
+.fax-enhance-range { display:flex;flex-direction:column;gap:3px;font-size:13px; }
+.fax-enhance-range > span { display:flex;justify-content:space-between;gap:8px; }
+.fax-enhance-range input { width:100%;margin:0;accent-color:var(--go); }
+.fax-enhance-check { display:flex;align-items:center;gap:8px;font-size:14px; }
+.fax-enhance-check input { width:20px;height:20px;accent-color:var(--go); }
+@media (max-width:720px) {
+    .fax-enhance-layout { grid-template-columns:minmax(0,1fr); }
+    .fax-enhance-screen canvas { max-height:32dvh; }
+    .fax-enhance-toolbar > * { flex:1 1 auto; }
+}

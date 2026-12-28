@@ -7,11 +7,12 @@ const {chromium} = require('playwright');
 const web = path.resolve(__dirname,'../web');
 const now = Date.now()/1000, stamp = new Date(now*1000).toISOString().replace('Z','+00:00');
 const names = ['websdrv2','optiplexsdr'];
-const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRdcAAAAASUVORK5CYII=','base64');
+// Synthetic map-like grid with a large blank right half and a phasing bar.
+const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAUAAAADACAAAAABQPOUaAAABt0lEQVR4nO3ZIQ7AIBQFQXTvf1wEqaptsgJIZhyuWfFE/3hIxu4PuJ2AkYDRG3B+jnrNGwgYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRid/Et/d5tfBIwEjGxgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRg5CYSCRgJGNnASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjAyE0kEjASMLKBkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkZtIJGAkYGQDIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIzeRSMBIwMgGRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRm4ikYCRgJENjASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjASMBIwEjNxEIgEjASMbGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGAkYCRgJGLmJRAJGAkY2MBIwEjASMBIwEjASMBIwEjASMBIwEjASMFpvPD3s02DrnAAAAABJRU5ErkJggg==','base64');
 const charts = names.map((site,i) => ({
     id: String(i+1).padStart(32,'0'), site, remote_id: String(i+5).padStart(32,'0'),
     station_hint: 'NMF', frequency_hz: 6338600, received_at: stamp, source: 'scheduled',
-    receiver:'K2AAM',sdr:'RSPdx-R2',profile:'HF',antenna:'C',completion:'end_marker',width:1812,height:900,ioc:576,lpm:120,depth:8,format:'png',bytes:image.length,
+    receiver:'K2AAM',sdr:'RSPdx-R2',profile:'HF',antenna:'C',completion:'end_marker',width:320,height:192,ioc:576,lpm:120,depth:8,format:'png',bytes:image.length,
     quality:{model:1,state:'scored',score:i?72:91,metrics:{contrast:90},flags:[],matchable:true},
     image_path:'/api/faxes/image/'+String(i+1).padStart(32,'0')
 }));
@@ -47,7 +48,7 @@ const server=http.createServer((req,res)=>{
 
 (async()=>{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,executablePath:process.env.RADIOOPS_CHROMIUM_PATH || undefined});
     try {
         for(const width of [1280,390]){
             const page=await browser.newPage({viewport:{width,height:900}});
@@ -75,6 +76,34 @@ const server=http.createServer((req,res)=>{
             await page.getByText('Recommended candidate',{exact:true}).waitFor();
             assert.equal(await page.locator('dialog[open] .fax-card').count(),2);
             await page.locator('dialog[open]').getByRole('button',{name:'Close',exact:true}).click();
+            await page.getByRole('button',{name:'Enhance preview',exact:true}).first().click();
+            const editor=page.locator('dialog.fax-enhance[open]');
+            await editor.getByText('Enhanced preview · 320 × 192 px',{exact:true}).waitFor();
+            await editor.getByRole('button',{name:'Auto crop right margin'}).click();
+            await editor.getByText(/Suggested crop of/).waitFor();
+            await page.waitForFunction(()=>document.querySelector('dialog.fax-enhance canvas').width<220);
+            const cw=await editor.locator('canvas').evaluate(n=>n.width);
+            assert.ok(cw>155 && cw<220);
+            await editor.getByRole('button',{name:'Rotate right 90°'}).click();
+            await page.waitForFunction(()=>document.querySelector('dialog.fax-enhance canvas').width===192);
+            assert.equal(await editor.locator('canvas').evaluate(n=>n.height),cw);
+            await editor.getByRole('button',{name:'Original',exact:true}).click();
+            await editor.getByText('Original preview · 320 × 192 px',{exact:true}).waitFor();
+            assert.equal(await editor.getByRole('button',{name:'Download enhanced PNG'}).isDisabled(),true);
+            await editor.getByRole('button',{name:'Enhanced',exact:true}).click();
+            await page.waitForFunction(()=>document.querySelector('dialog.fax-enhance canvas').height<220);
+            await editor.getByLabel('Horizontal wrap',{exact:true}).press('Home');
+            await editor.getByText(/Horizontal crop reset/).waitFor();
+            await editor.getByRole('button',{name:'Reset adjustments'}).click();
+            await editor.getByText('Enhanced preview · 320 × 192 px',{exact:true}).waitFor();
+            await editor.getByText('Mild speckle cleanup',{exact:true}).click();
+            const download=page.waitForEvent('download');
+            await editor.getByRole('button',{name:'Download enhanced PNG'}).click();
+            assert.ok((await download).suggestedFilename().endsWith('-enhanced.png'));
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            await editor.getByRole('button',{name:'Close',exact:true}).click();
+            assert.equal(await page.locator('dialog.fax-enhance').count(),0);
+            assert.equal(posts,before,'enhancements must never write to the server');
             await page.locator('.fax-select input').nth(0).check();
             await page.locator('.fax-select input').nth(1).check();
             await page.getByRole('button',{name:'Compare selected (2)',exact:true}).click();

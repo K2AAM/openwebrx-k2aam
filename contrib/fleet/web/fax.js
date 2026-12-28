@@ -37,7 +37,8 @@ function faxCard(item, choose, selected, compare=false, onMatch=null, recommende
             const button=el('button','','Find likely matches'); button.onclick=()=>onMatch(item); quality.append(button);
         }
     } else quality.append(el('span','small',q.state === 'error' ? 'Image analysis unavailable' : 'Quality analysis pending'));
-    node.append(head, preview, body, quality, download);
+    const enhance=el('button','','Enhance preview');enhance.onclick=()=>FaxPreview.open(item);
+    node.append(head, preview, body, quality, enhance, download);
     return node;
 }
 

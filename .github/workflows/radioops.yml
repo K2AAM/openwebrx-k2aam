@@ -26,7 +26,9 @@ jobs:
           cache: npm
       - name: Validate browser scripts
         run: |
-          for file in contrib/fleet/web/*.js contrib/fleet/tests/browser.cjs; do node --check "$file"; done
+          for file in contrib/fleet/web/*.js contrib/fleet/tests/*.cjs; do node --check "$file"; done
+      - name: Fax preview transform and crop tests
+        run: node --test contrib/fleet/tests/fax_preview.cjs
       - name: Install browser test dependencies
         run: |
           npm ci --ignore-scripts

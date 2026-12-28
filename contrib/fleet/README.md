@@ -42,6 +42,26 @@ the gallery filters. Empty cells do not indicate poor propagation: the receiver
 may not have monitored that frequency. This is a historical reception proxy,
 not a band prediction or a measured reception success rate.
 
+### Non-destructive chart enhancement
+
+Select **Enhance preview** on any archived image (including compared charts).
+Auto crop proposes a large unused right margin only when the image has enough
+coherent chart detail, a quiet margin, and no detected fragments at the edge.
+It may decline noisy, full-width or wrapped captures; faint marks can still be
+missed, so compare with **Original** before using the suggested crop. The original
+is never changed. Manually adjust all four crop edges, circular horizontal wrap,
+and linear slant; changes to horizontal alignment reset horizontal crop. Rotate
+in 90-degree increments to handle sideways broadcasts, and optionally apply a
+mild isolated-speckle filter. Orientation and slant are manual; no OCR or image
+reconstruction is attempted.
+
+The preview is processed entirely in the browser with a maximum dimension of
+2,048 pixels and 3 million pixels overall, so long pages may have a reduced-size
+preview/export. Download the enhanced PNG separately or download the full
+original; Reset restores the initial preview. Quality estimates, matching,
+archive contents and receiver settings are unaffected. Enhancements are not
+certified weather charts and must not replace source information for navigation.
+
 The experimental branch deliberately retains the current installer version until
 review and validation. No receiver-side changes, new agent privileges, retuning,
 or automatic deletion are introduced. Calibration uploads are not included in
