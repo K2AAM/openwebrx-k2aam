@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from owrx.config.defaults import defaultConfig
 from owrx.controllers.weatherfax import WeatherFaxApiController, WeatherFaxController, status_data, query_filters
-from owrx.faxschedule import broadcast_status, scheduled_frequencies
+from owrx.faxschedule import STATIONS, broadcast_status, scheduled_frequencies, station_windows
 from owrx.weatherfax import WeatherFaxStore, utc_string, station_hint, source_context
 
 
@@ -139,6 +139,26 @@ class WeatherFaxStoreTest(unittest.TestCase):
                          scheduled_frequencies(config, NOW, (0, 30_000_000), 150, 2750))
         overnight = broadcast_status(config, NOW.replace(hour=0, minute=15))
         self.assertTrue(any(w["active"] and w["station"] is None for w in overnight))
+
+    def test_all_station_presets_archive_and_schedule_status(self):
+        config = dict(defaultConfig.items())
+        config.update(fax_schedule_enabled=True, fax_schedule_stations=list(STATIONS))
+        for code in STATIONS:
+            with self.subTest(station=code):
+                self.assertEqual(query_filters({"station": [code]})["station"], code)
+                for window in station_windows([code]):
+                    self.assertEqual(station_hint(window.frequency), code)
+                self.capture(frequency=station_windows([code])[0].frequency)
+                self.assertEqual(self.store.list(station=code)["total"], 1)
+        with self.assertRaises(ValueError):
+            query_filters({"station": ["not-a-station"]})
+        for hour in (0, 4, 10, 18, 23):
+            now = NOW.replace(hour=hour)
+            windows = broadcast_status(config, now)
+            self.assertEqual(
+                {f for w in windows if w["active"] for f in w["frequencies_hz"]},
+                scheduled_frequencies(config, now, (0, 30_000_000), 150, 2750),
+            )
 
     def test_context_public_fields_only(self):
         source = Mock()

@@ -32,6 +32,11 @@ class FaxScheduleTests(TestCase):
         assigned = {
             "NMF": (4235000, 6340500, 9110000, 12750000),
             "NMG": (4317900, 8503900, 12789900, 17146400),
+            "NMC": (4346000, 8682000, 12786000, 17151200, 22527000),
+            "NOJ": (2054000, 4298000, 8459000, 12412500),
+            "KVM70": (9982500, 11090000, 16135000),
+            "DWD": (3855000, 7880000, 13882500),
+            "GYA": (2618500, 4610000, 8040000, 11086500),
         }
         for station, frequencies in assigned.items():
             with self.subTest(station=station):
@@ -70,6 +75,42 @@ class FaxScheduleTests(TestCase):
         self.assertEqual(self.active(3, 5), set())
         self.assertEqual(self.active(12, 0), base | {17144500})
         self.assertEqual(self.active(18, 0), base | {17144500})
+
+    def test_point_reyes_frequency_slots(self):
+        self.config["fax_schedule_stations"] = ["NMC"]
+        base = {8680100, 12784100, 17149300}
+        self.assertEqual(self.active(1, 38), base | {4344100})
+        self.assertEqual(self.active(14, 0), base | {4344100})
+        self.assertEqual(self.active(16, 28), set())
+        self.assertEqual(self.active(18, 20), base)
+        self.assertEqual(self.active(18, 38), base | {22525100})
+        self.assertEqual(self.active(0, 15), base | {22525100})
+        self.assertEqual(self.active(0, 16), set())
+
+    def test_kodiak_and_honolulu_cross_midnight(self):
+        self.config["fax_schedule_stations"] = ["NOJ"]
+        all_channels = {2052100, 4296100, 8457100, 12410600}
+        self.assertEqual(self.active(23, 0), all_channels)
+        self.assertEqual(self.active(0, 37), all_channels)
+        self.assertEqual(self.active(0, 38), set())
+        self.assertEqual(self.active(12, 19), set())
+        self.config["fax_schedule_stations"] = ["KVM70"]
+        self.assertEqual(self.active(5, 19), {9980600, 11088100})
+        self.assertEqual(self.active(17, 19), {11088100, 16133100})
+        self.assertEqual(self.active(0, 0), {11088100, 16133100})
+        self.assertEqual(self.active(4, 16), set())
+
+    def test_transatlantic_stations_and_allowlist(self):
+        self.config["fax_schedule_stations"] = ["DWD", "GYA"]
+        dwd = {3853100, 7878100, 13880600}
+        gya = {4608100, 8038100}
+        self.assertEqual(self.active(2, 0), gya | {2616600})
+        self.assertEqual(self.active(4, 30), dwd | gya | {2616600})
+        self.assertEqual(self.active(10, 0), dwd | gya | {11084600})
+        self.assertEqual(self.active(12, 15), gya | {11084600})
+        self.assertEqual(self.active(23, 0), gya | {2616600})
+        self.config["fax_schedule_allowlist"] = "7878.1, 8038.1"
+        self.assertEqual(self.active(10, 0, rf=(7800000, 8000000)), {7878100})
 
     def test_custom_windows_include_midnight_and_single_chart(self):
         self.config["fax_schedule_stations"] = []
