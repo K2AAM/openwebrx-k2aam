@@ -6,7 +6,8 @@ const faxMiB = n => (n / 1048576).toFixed(1) + ' MiB';
 const faxStation = s => ({NMF: 'NMF · Boston', NMG: 'NMG · New Orleans'}[s] || (s || 'Unknown station'));
 const faxWhy = s => ({end_marker: 'End marker', length_limit: 'Length limit', retuned: 'Retuned', interrupted: 'Interrupted', new_header: 'New page'}[s] || s || 'Unknown');
 
-function faxCard(item, choose, selected, compare=false) {
+const faxGrade = score => score >= 80 ? 'good' : score >= 55 ? 'fair' : 'poor';
+function faxCard(item, choose, selected, compare=false, onMatch=null, recommended=false) {
     const node = el('article', 'fax-card'), head = el('div', 'fax-card-head'), title = el('div');
     title.append(el('strong', '', faxStation(item.station_hint)), el('span', 'small', faxFreq(item.frequency_hz)));
     const check = el('input'); check.type = 'checkbox'; check.checked = selected;
@@ -23,14 +24,27 @@ function faxCard(item, choose, selected, compare=false) {
         el('span', 'small', [item.sdr, item.profile, item.antenna && 'Antenna ' + item.antenna].filter(Boolean).join(' · ')),
         el('span', 'small', [item.source, faxWhy(item.completion), 'IOC ' + item.ioc, item.lpm + ' LPM', item.width + ' × ' + item.height].filter(Boolean).join(' · ')));
     const download = link('Download', item.image_path, 'button'); download.download = 'FAX-' + item.id + '.' + item.format;
-    node.append(head, preview, body, download);
+    const q = item.quality || {};
+    const quality = el('div', 'fax-quality');
+    if (q.state === 'scored') {
+        quality.append(el('strong', 'fax-score '+faxGrade(q.score), 'Image quality '+q.score+'/100'));
+        if (recommended) quality.append(el('strong','ok','Recommended candidate'));
+        const details = el('details'); details.append(el('summary','small','Why this score?'));
+        const metrics = Object.entries(q.metrics || {}).map(([k,v])=>k.replaceAll('_',' ')+': '+v+'/100').join(' · ');
+        details.append(el('p','small',metrics), el('p','small',(q.flags || []).join(' · ') || 'No major artifacts flagged'));
+        quality.append(details);
+        if (onMatch && q.matchable) {
+            const button=el('button','','Find likely matches'); button.onclick=()=>onMatch(item); quality.append(button);
+        }
+    } else quality.append(el('span','small',q.state === 'error' ? 'Image analysis unavailable' : 'Quality analysis pending'));
+    node.append(head, preview, body, quality, download);
     return node;
 }
 
 window.addEventListener('DOMContentLoaded', () => {
     views.faxes = {
         build(box) {
-            this.box = box; this.selected = new Map(); this.offset = 0; this.serial = (this.serial || 0) + 1; this.total = 0; this.applied = {};
+            this.box = box; this.selected = new Map(); this.offset = 0; this.serial = (this.serial || 0) + 1; this.total = 0; this.applied = {}; this.heatSerial = (this.heatSerial||0)+1; this.matchSerial = (this.matchSerial||0)+1;
             const header = el('header', 'ops-header'), heading = el('div');
             heading.append(el('h1', '', 'Weather fax'), el('p', 'small', 'A single archive of completed charts across your receivers. All times UTC.'));
             const refresh = el('button', '', 'Refresh'); refresh.onclick = () => this.load();
@@ -59,6 +73,13 @@ window.addEventListener('DOMContentLoaded', () => {
                 this.applied = {receiver:this.site.value,station:this.station.value,source:this.source.value,frequency_hz:input ? hz : null};
                 this.offset = 0; this.load();
             };
+            const analysis = el('section','panel fax-analysis'), analysisHead = el('div','ops-section-head');
+            this.days=el('select'); this.days.setAttribute('aria-label','Reception history period');
+            [7,30,90].forEach(n=>{const opt=el('option','','Last '+n+' days');opt.value=n;this.days.append(opt);});
+            this.days.onchange=()=>this.loadHeatmap();
+            analysisHead.append(el('h2','','Reception history · UTC'),this.days);
+            this.analysisStatus=el('p','small'); this.heatmap=el('div','fax-heat-scroll');
+            analysis.append(analysisHead,el('p','small','Median estimated image quality by dial frequency and two-hour UTC block. Counts are saved charts, not reception success rates or RF SNR.'),this.analysisStatus,this.heatmap);
             const tools = el('div', 'ops-section-head fax-tools'); this.count = el('h2', '', 'Captured charts');
             this.compare = el('button', '', 'Compare selected (0)'); this.compare.disabled = true; this.compare.onclick = () => this.showCompare();
             tools.append(this.count, this.compare);
@@ -68,15 +89,15 @@ window.addEventListener('DOMContentLoaded', () => {
             this.prev.onclick = () => { this.offset = Math.max(0, this.offset - 24); this.load(); };
             this.next.onclick = () => { this.offset += 24; this.load(); };
             this.prev.disabled = this.next.disabled = true; pages.append(this.prev, this.next);
-            this.dialog = el('dialog', 'fax-dialog'); const bar = el('div', 'fax-dialog-bar'); bar.append(el('h2', '', 'Compare received charts'));
+            this.dialog = el('dialog', 'fax-dialog'); const bar = el('div', 'fax-dialog-bar'); bar.append(this.compareTitle=el('h2', '', 'Compare received charts'));
             const close = el('button', '', 'Close'); close.onclick = () => this.dialog.close(); bar.append(close);
-            this.compareGrid = el('div', 'fax-grid fax-compare'); this.dialog.append(bar, el('p', 'small', 'Compare by station, frequency and time. Matching reception is not automatically verified.'), this.compareGrid);
-            box.append(header, this.metrics, this.status, filters, tools, this.message, this.grid, pages, this.dialog);
+            this.compareGrid = el('div', 'fax-grid fax-compare'); this.dialog.append(bar, this.compareNote=el('p', 'small'), this.compareGrid);
+            box.append(header, this.metrics, this.status, filters, analysis, tools, this.message, this.grid, pages, this.dialog);
             this.load();
         },
         update() {},
         tick() { this.load(true); },
-        leave() { ++this.serial; },
+        leave() { ++this.serial; ++this.heatSerial; ++this.matchSerial; },
         choose(item, checked) {
             if (checked && this.selected.size >= 4) { this.message.textContent = 'Choose up to four charts to compare.'; return false; }
             if (checked) this.selected.set(item.id, item); else this.selected.delete(item.id);
@@ -84,11 +105,54 @@ window.addEventListener('DOMContentLoaded', () => {
             this.compare.disabled = this.selected.size < 2; return true;
         },
         showCompare() {
+            ++this.matchSerial;
+            this.compareTitle.textContent='Compare received charts';
+            this.compareNote.textContent='Compare by station, frequency and time. Matching reception is not automatically verified.';
             this.compareGrid.replaceChildren(...[...this.selected.values()].map(item => faxCard(item, () => true, true, true)));
             this.dialog.showModal();
         },
+        async showMatches(item) {
+            const seq=++this.matchSerial, box=this.box;
+            this.compareTitle.textContent='Likely matching charts';
+            this.compareNote.textContent='Searching the archive…';
+            this.compareGrid.replaceChildren(); this.dialog.showModal();
+            try {
+                const result=await call('/api/faxes/matches/'+item.id);
+                if(seq!==this.matchSerial || box!==this.box || !box.isConnected || !this.dialog.open) return;
+                this.compareNote.textContent=result.reason+' Image similarity is not proof of chart identity; originals are retained.';
+                this.compareGrid.replaceChildren(...result.candidates.map(c=>faxCard(c,()=>true,false,true,null,c.id===result.recommended_id)));
+            } catch(e) {
+                if(seq===this.matchSerial && this.dialog.open) this.compareNote.textContent=e.message;
+            }
+        },
+        async loadHeatmap() {
+            const seq=++this.heatSerial, box=this.box;
+            const params=new URLSearchParams({days:this.days.value});
+            for(const [key,val] of Object.entries(this.applied)) if(val) params.set(key,val);
+            try {
+                const data=await call('/api/faxes/heatmap?'+params);
+                if(seq!==this.heatSerial || box!==this.box || !box.isConnected || view!==this) return;
+                if(!data.rows.length) {this.heatmap.replaceChildren(el('p','small','No stored reception data for these filters.'));return;}
+                const t=el('table','fax-heat'), thead=el('thead'), tr=el('tr'), tb=el('tbody');
+                tr.append(el('th','','Dial kHz'));
+                data.hours.forEach(h=>tr.append(el('th','',String(h).padStart(2,'0')+' UTC')));
+                thead.append(tr);
+                for(const r of data.rows) {
+                    const rr=el('tr'), label=el('th','',faxFreq(r.frequency_hz).replace(' kHz USB',''));label.scope='row';rr.append(label);
+                    r.cells.forEach((c,i)=>{
+                        const cell=el('td',c.median==null?'fax-heat-none':'fax-heat-cell '+faxGrade(c.median));
+                        cell.append(el('strong','',c.median==null?'—':String(c.median)),el('span','',c.count?c.count+' chart'+(c.count===1?'':'s'):''));
+                        cell.title=String(data.hours[i]).padStart(2,'0')+':00–'+String(data.hours[i]+2).padStart(2,'0')+':00 UTC · '+c.scored+' scored / '+c.count+' saved';
+                        rr.append(cell);
+                    });tb.append(rr);
+                }
+                t.append(thead,tb);
+                this.heatmap.replaceChildren(t,el('p','small','— = no score (no chart or pending analysis). '+(data.truncated?'Showing the 64 most active frequencies.':'')));
+            } catch(e) {if(seq===this.heatSerial && box.isConnected) this.heatmap.replaceChildren(el('p','warn','Reception history unavailable: '+e.message));}
+        },
         async load(background=false) {
             const serial = ++this.serial, box = this.box;
+            this.loadHeatmap();
             const params = new URLSearchParams({limit: 24, offset: this.offset});
             for (const [key,val] of Object.entries(this.applied)) if (val) params.set(key,val);
             if (!background) this.message.textContent = 'Loading charts…';
@@ -99,10 +163,11 @@ window.addEventListener('DOMContentLoaded', () => {
                 this.total = result.total;
                 if (this.offset && !result.captures.length && result.total) { this.offset = Math.floor((result.total - 1)/24)*24; return this.load(); }
                 this.count.textContent = result.total + ' captured chart' + (result.total === 1 ? '' : 's');
-                const key = JSON.stringify(result.captures.map(c => c.id));
+                for(const c of result.captures) if(this.selected.has(c.id)) this.selected.set(c.id,c);
+                const key = JSON.stringify(result.captures.map(c => [c.id,c.quality]));
                 if (key !== this.grid.dataset.key) {
                     this.grid.dataset.key = key;
-                    this.grid.replaceChildren(...(result.captures.length ? result.captures.map(item => faxCard(item, (i,on) => this.choose(i,on), this.selected.has(item.id))) :
+                    this.grid.replaceChildren(...(result.captures.length ? result.captures.map(item => faxCard(item, (i,on) => this.choose(i,on), this.selected.has(item.id), false, i=>this.showMatches(i))) :
                         [el('p', 'fax-empty', 'No matching charts in the central archive yet.')]));
                 }
                 this.message.textContent = result.total ? (this.offset + 1) + '–' + Math.min(this.offset + 24,result.total) + ' of ' + result.total : '';
@@ -118,6 +183,8 @@ window.addEventListener('DOMContentLoaded', () => {
             this.metrics.replaceChildren(opsMetric('Stored charts', String(f.count), 'Up to ' + f.max_count.toLocaleString()),
                 opsMetric('Received today', String(f.today), 'UTC'), opsMetric('Image storage', faxMiB(f.bytes), 'of ' + faxMiB(f.max_bytes)),
                 opsMetric('Collection', f.enabled ? 'Enabled' : 'Paused', f.max_age_days + ' days retention', f.enabled ? 'ok' : 'warn'));
+            const q=f.quality;
+            this.analysisStatus.textContent=q ? q.scored+' analyzed · '+q.pending+' pending · '+q.failed+' unavailable. '+(!q.available?'ImageMagick needed.':!q.enabled?'Analysis paused.':'Experimental scoring model '+q.model+'.') : 'Image analysis unavailable.';
             const rows = [];
             for (const r of f.receivers) {
                 const line = el('div','fax-status-row'), left = el('div'), right = el('div');

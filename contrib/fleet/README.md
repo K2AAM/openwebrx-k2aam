@@ -14,7 +14,38 @@ profiles and resources, open issues, recent activity, and central fax counts. Th
 Weather fax page collects completed charts across receivers, filters by receiver,
 station hint, USB dial frequency and capture source, and compares up to four selected
 images side by side. Station hints are not chart recognition and comparison is manual;
-it does not automatically score RF quality.
+it does not measure RF quality.
+
+### Experimental 2.1: reception analysis
+
+The preview branch adds a versioned, heuristic 0–100 image quality estimate based on
+contrast, local speckle/texture, horizontal banding, background brightness and the
+reported decoder completion reason. It is not measured RF SNR, verified chart
+readability, or a safety/navigation quality guarantee. Dark satellite imagery,
+unusual layouts, scan wrapping and truncated pages may still be misclassified.
+
+The control host gradually scores existing and new archived images (at most four
+per 30-second sweep, one at a time, with bounded ImageMagick decoding). If
+ImageMagick is unavailable, images remain pending; corrupted or oversized images
+are marked unavailable, never discarded. Settings → Analyze weather fax images
+pauses this independent worker. Retention also prunes the derived scores.
+
+Find likely matches compares nearby captures within two minutes from different
+receiver/frequency combinations, using station hints, aspect ratios, and spatial
+image similarity with row/column backgrounds removed. A sufficiently higher-scoring
+candidate is recommended, not automatically selected or deleted. Failure to match
+does not mean two images are different charts. All originals remain available.
+
+Reception history groups saved images by exact dial frequency and two-hour UTC
+interval, showing median scores and saved-chart counts for 7, 30 or 90 days, using
+the gallery filters. Empty cells do not indicate poor propagation: the receiver
+may not have monitored that frequency. This is a historical reception proxy,
+not a band prediction or a measured reception success rate.
+
+The experimental branch deliberately retains the current installer version until
+review and validation. No receiver-side changes, new agent privileges, retuning,
+or automatic deletion are introduced. Calibration uploads are not included in
+the repository.
 
 The existing restricted SSH agent retrieves the receiver's local Weather Fax v2
 read-only API (including the local machine); public Listen URLs are not used. The

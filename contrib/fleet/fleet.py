@@ -106,7 +106,7 @@ def change_settings(**new):
 
 CHANGING = threading.RLock()
 # What Fleet does by itself; each can be switched off, and "paused" stops them all
-AUTO = ("alerts", "guard", "repairs", "watching", "backups", "copies", "beaconing", "summary", "faxsync")
+AUTO = ("alerts", "guard", "repairs", "watching", "backups", "copies", "beaconing", "summary", "faxsync", "faxanalysis")
 
 
 def from_root(client):
@@ -370,6 +370,20 @@ class Fleet:
                 print("fax archive:", error, file=sys.stderr, flush=True)
             time.sleep(120)
 
+    def fax_analysis_forever(self):
+        def allowed():
+            with self.lock:
+                updating = bool(self.job and self.job["running"])
+            return active_settings()["faxanalysis"] and not updating
+        time.sleep(20)
+        while True:
+            try:
+                if FAXES is not None and allowed():
+                    FAXES.analyze_pending(allowed=allowed)
+            except Exception as error:
+                print("fax analysis:", error, file=sys.stderr, flush=True)
+            time.sleep(30)
+
     def poll_forever(self):
         while True:
             try:
@@ -602,12 +616,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, HISTORY.read([n for n in known if n in query.get("name", known)], hours))
         if path == "/api/operations":
             try:
-                summary = FAXES.summary([r["name"] for r in config()["receivers"]], active_settings()["faxsync"]) if FAXES else {"error": "Archive unavailable"}
+                summary = FAXES.summary([r["name"] for r in config()["receivers"]], active_settings()["faxsync"], active_settings()["faxanalysis"]) if FAXES else {"error": "Archive unavailable"}
             except Exception as error:
                 print("fax archive summary:", error, file=sys.stderr, flush=True)
                 summary = {"error": "Archive unavailable"}
             return self.send(200, {"events": HISTORY.events(12), "faxes": summary})
-        if path == "/api/faxes":
+        if path in ("/api/faxes", "/api/faxes/heatmap"):
             if FAXES is None:
                 return self.send(503, {"error": "Archive unavailable"})
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -617,12 +631,26 @@ class Handler(BaseHTTPRequestHandler):
                 frequency = int(value("frequency_hz")) if value("frequency_hz") else None
                 if not 1 <= limit <= 100 or not 0 <= offset <= 10000 or (frequency is not None and not 1 <= frequency <= 100_000_000_000):
                     raise ValueError("Invalid fax filter")
+                if path.endswith("/heatmap"):
+                    return self.send(200, FAXES.heatmap(days=int(value("days") or 7), name=value("receiver"),
+                        station=value("station"), frequency=frequency, source=value("source")))
                 return self.send(200, FAXES.list(name=value("receiver"), station=value("station"),
                     frequency=frequency, source=value("source"), limit=limit, offset=offset))
             except (ValueError, TypeError):
                 return self.send(400, {"error": "Invalid archive filter"})
             except Exception as error:
                 print("fax archive list:", error, file=sys.stderr, flush=True)
+                return self.send(503, {"error": "Archive unavailable"})
+        if path.startswith("/api/faxes/matches/"):
+            if FAXES is None:
+                return self.send(503, {"error": "Archive unavailable"})
+            try:
+                result = FAXES.matches(path.removeprefix("/api/faxes/matches/"))
+                if result is None:
+                    return self.send(404, {"error": "Capture not found or expired"})
+                return self.send(200, result)
+            except Exception as error:
+                print("fax matches:", error, file=sys.stderr, flush=True)
                 return self.send(503, {"error": "Archive unavailable"})
         if path.startswith("/api/faxes/image/"):
             identifier = path.removeprefix("/api/faxes/image/")
@@ -1002,6 +1030,7 @@ if __name__ == "__main__":
     threading.Thread(target=FLEET.chores_forever, daemon=True).start()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
     threading.Thread(target=FLEET.fax_forever, daemon=True).start()
+    threading.Thread(target=FLEET.fax_analysis_forever, daemon=True).start()
     if FLEET.job and FLEET.job["running"]:
         threading.Thread(target=FLEET.run_job, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

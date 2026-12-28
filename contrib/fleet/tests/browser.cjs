@@ -12,6 +12,7 @@ const charts = names.map((site,i) => ({
     id: String(i+1).padStart(32,'0'), site, remote_id: String(i+5).padStart(32,'0'),
     station_hint: 'NMF', frequency_hz: 6338600, received_at: stamp, source: 'scheduled',
     receiver:'K2AAM',sdr:'RSPdx-R2',profile:'HF',antenna:'C',completion:'end_marker',width:1812,height:900,ioc:576,lpm:120,depth:8,format:'png',bytes:image.length,
+    quality:{model:1,state:'scored',score:i?72:91,metrics:{contrast:90},flags:[],matchable:true},
     image_path:'/api/faxes/image/'+String(i+1).padStart(32,'0')
 }));
 const data = {listeners:2,load:21,temp:45,memory:38,disk:22,uptime:7200,version:'1.2.135',commit:'test',
@@ -20,7 +21,7 @@ const data = {listeners:2,load:21,temp:45,memory:38,disk:22,uptime:7200,version:
 const state={now,receivers:[{name:names[0],here:true,checked:true,data,behind:true,changes:['Test update'],url:'https://example.invalid'},
     {name:names[1],checked:true,data:null,error:'Receiver offline',since:now-120,behind:false,changes:[]}],
     job:null,latest:{at:now,commit:'new',error:''},terminal:false,terminals:[],trouble:[{name:names[1],text:'Receiver offline',since:now-120,fixing:false}],build:'test',paused:false};
-const ops={events:[{t:now,name:names[0],text:'Receiver online',level:'good'}],faxes:{count:2,bytes:2*image.length,today:2,latest:now,enabled:true,max_count:3000,max_age_days:90,max_bytes:1073741824,receivers:names.map((name,i)=>({name,state:i?'offline':'ready',checked:now,last_success:now,local:{count:1,today:1,latest:now},remote:{active_decoders:[{frequency_hz:6338600}],windows:[],archive_enabled:true}}))}};
+const ops={events:[{t:now,name:names[0],text:'Receiver online',level:'good'}],faxes:{count:2,bytes:2*image.length,today:2,latest:now,enabled:true,max_count:3000,max_age_days:90,max_bytes:1073741824,quality:{model:1,scored:2,pending:0,failed:0,enabled:true,available:true},receivers:names.map((name,i)=>({name,state:i?'offline':'ready',checked:now,last_success:now,local:{count:1,today:1,latest:now},remote:{active_decoders:[{frequency_hz:6338600}],windows:[],archive_enabled:true}}))}};
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 let posts=0;
 const server=http.createServer((req,res)=>{
@@ -33,6 +34,8 @@ const server=http.createServer((req,res)=>{
         const rows=charts.filter(c=>!url.searchParams.get('receiver')||c.site===url.searchParams.get('receiver'));
         return json({total:rows.length,captures:rows,limit:24,offset:0});
     }
+    if(url.pathname==='/api/faxes/heatmap') return json({days:7,hours:Array.from({length:12},(_,i)=>i*2),rows:[{frequency_hz:6338600,cells:Array.from({length:12},(_,i)=>({count:i===3?2:0,scored:i===3?2:0,median:i===3?82:null}))}]});
+    if(url.pathname.startsWith('/api/faxes/matches/')) return json({reason:'Highest estimated image quality among likely matches.',recommended_id:charts[0].id,candidates:charts});
     if(url.pathname.startsWith('/api/faxes/image/')){
         res.writeHead(200,{'Content-Type':'image/png','X-Content-Type-Options':'nosniff'});return res.end(image);
     }
@@ -64,6 +67,14 @@ const server=http.createServer((req,res)=>{
             await page.locator('#nav').getByRole('link',{name:'Weather fax',exact:true}).click();
             await page.waitForFunction(()=>document.querySelectorAll('.fax-card').length===2);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            await page.locator('.fax-heat').waitFor();
+            assert.ok(await page.locator('.fax-heat').innerText().then(s=>s.includes('82')));
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            await page.getByText('Image quality 91/100',{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Find likely matches',exact:true}).first().click();
+            await page.getByText('Recommended candidate',{exact:true}).waitFor();
+            assert.equal(await page.locator('dialog[open] .fax-card').count(),2);
+            await page.locator('dialog[open]').getByRole('button',{name:'Close',exact:true}).click();
             await page.locator('.fax-select input').nth(0).check();
             await page.locator('.fax-select input').nth(1).check();
             await page.getByRole('button',{name:'Compare selected (2)',exact:true}).click();

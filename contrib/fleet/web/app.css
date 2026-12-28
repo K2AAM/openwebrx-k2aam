@@ -211,3 +211,20 @@ main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
     .fax-status-row > div:last-child { text-align: left; }
     .fax-compare .fax-preview { height: 260px; }
 }
+
+
+/* RadioOps 2.1 experimental image analysis */
+.fax-quality { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+.fax-quality summary { cursor:pointer; }
+.fax-score,.fax-heat-cell { padding:5px 7px; border-radius:5px; }
+.fax-score.good,.fax-heat-cell.good { background:#174838;color:#d2fce6; }
+.fax-score.fair,.fax-heat-cell.fair { background:#57452a;color:#fff0b9; }
+.fax-score.poor,.fax-heat-cell.poor { background:#562a32;color:#ffd6d8; }
+.fax-heat-none { color:var(--dim); }
+.fax-analysis { min-width:0; margin-bottom:18px; }
+.fax-heat-scroll { max-width:100%;overflow-x:auto; }
+.fax-heat { border-collapse:separate; border-spacing:3px; min-width:775px; width:100%; font-size:12px; text-align:center; }
+.fax-heat th { padding:5px;white-space:nowrap; }
+.fax-heat td { min-width:48px;padding:5px; }
+.fax-heat td span,.fax-heat td strong { display:block; }
+.fax-heat td span { font-size:10px;white-space:nowrap; }
