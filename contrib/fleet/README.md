@@ -1,5 +1,7 @@
 # RadioOps 2.0
 
+[Receiver Lab pilot](RECEIVER-LAB.md) — compare gain settings, log quiet channels and check S-meter offsets.
+
 All receivers in one window, on the phone and the computer: how they are doing, one button that updates
 them all, graphs, logs, services, terminals, alerts, backups, and comparing how well they hear.
 

@@ -45,7 +45,7 @@ const server=http.createServer((req,res)=>{
 
 (async()=>{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_PATH});
     try {
         for(const width of [1280,390]){
             const page=await browser.newPage({viewport:{width,height:900}});
@@ -80,6 +80,30 @@ const server=http.createServer((req,res)=>{
             await page.waitForFunction(()=>document.querySelector('.fax-grid:not(.fax-compare)')?.textContent.includes('Pinneberg'));
             assert.equal(await page.locator('.fax-grid:not(.fax-compare) .fax-card').count(),1);
             assert.ok(await page.locator('.fax-grid:not(.fax-compare)').innerText().then(s=>s.includes('7878.1 kHz')));
+            state.terminal=true;
+            await page.route('**/api/lab', route=>{
+                const {action,at,quiet,reference,names}=route.request().postDataJSON();
+                assert.equal(names.length,1);
+                const row={at,quiet,reference,profile:'HF',t:now,signal:-54,noise:-90,delta:36,ifgr:40,rfgr:3,port:'C',correction:reference?-19:null};
+                return route.fulfill({json:{plan:null,rows:action==='sample'?[row,{...row,t:now-3600,noise:-95,delta:41}]:[]}});
+            });
+            await page.goto('http://127.0.0.1:'+server.address().port+'/?lab#radio/lab');
+            await page.getByText('Automatic logging off').waitFor();
+            await page.getByText('Measure pair').click();
+            await page.getByText('Gain comparison').waitFor();
+            assert.equal(await page.locator('.lab-hours button:enabled').count(),2);
+            await page.locator('.lab-hours button:enabled').first().click();
+            assert.ok((await page.locator('.lab-axis + p').innerText()).includes('dB'));
+            const csv=page.waitForEvent('download');
+            await page.getByText('Export CSV').click();
+            assert.match(fs.readFileSync(await (await csv).path(),'utf8'),/14200000,14210000|-54|-95/);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            await page.getByLabel('Source',{exact:true}).selectOption('smg');
+            await page.getByText('Measure pair').click();
+            await page.getByText(/Suggested absolute offset −19.0/).waitFor();
+            await page.getByLabel('Receiver',{exact:true}).selectOption(names[1]);
+            await page.getByText(/No samples yet/).waitFor();
+            state.terminal=false;
             assert.deepEqual(errors,[]);
             console.log('RadioOps browser smoke passed at '+width+' px');
             await page.close();

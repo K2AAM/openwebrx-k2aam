@@ -113,9 +113,13 @@ def connector_port():
 class Owrx:
     """Minimal OpenWebRX websocket client: tracks the config and drains everything else."""
 
-    def __init__(self):
+    def __init__(self, lab=False):
         self.ws = websocket.create_connection(f"ws://{OWRX}/ws/", timeout=0.5)
-        self.ws.send("SERVER DE CLIENT client=k2aam-noise-logger type=receiver")
+        self.lab = lab
+        self.powers = []
+        self.revision = 0
+        client = "k2aam-receiver-lab" if lab else "k2aam-noise-logger"
+        self.ws.send(f"SERVER DE CLIENT client={client} type=receiver")
         self.ws.send(json.dumps({"type": "connectionproperties", "params": {"output_rate": 12000, "hd_output_rate": 48000}}))
         self.cfg = {}
         self.profiles = {}
@@ -154,9 +158,18 @@ class Owrx:
             if j.get("type") == "profiles":
                 with self.lock:
                     self.profiles = {p["id"]: p["name"] for p in j["value"]}
+            if self.lab and j.get("type") == "smeter":
+                with self.lock:
+                    self.powers.append(float(j["value"]))
             if j.get("type") == "config":
                 with self.lock:
-                    self.cfg.update({k: v for k, v in j["value"].items() if k in ("profile_id", "sdr_id", "center_freq", "samp_rate", "smeter_offset")})
+                    keys = ("profile_id", "sdr_id", "center_freq", "samp_rate", "smeter_offset")
+                    if self.lab:
+                        keys += ("rf_gain", "rfgain_sel", "antenna", "lab_ready")
+                    updates = {k: v for k, v in j["value"].items() if k in keys}
+                    if any(self.cfg.get(k) != v for k, v in updates.items()):
+                        self.revision += 1
+                    self.cfg.update(updates)
 
     def config(self):
         with self.lock:
@@ -249,6 +262,61 @@ def look(iq, rate, center, at):
         "f": [round(float(freqs[p].mean())) for p in parts],
         "db": [round(float(10 * np.log10(spec[p].max() + 1e-30)), 1) for p in parts],
     }
+
+
+def meter_db(powers):
+    if len(powers) < 3 or any(not math.isfinite(x) or x <= 0 for x in powers):
+        raise RuntimeError("Insufficient valid S-meter samples.")
+    return round(10 * math.log10(math.fsum(powers) / len(powers)), 2)
+
+
+def lab_window(center, rate, at, quiet):
+    for hz in (at, quiet):
+        if abs(hz - center) < 4000:
+            raise RuntimeError("Move at least 4 kHz away from the profile center (DC).")
+        if abs(hz - center) + 3000 >= rate * 0.45:
+            raise RuntimeError("Outside the active passband. Choose another frequency.")
+    if abs(at - quiet) < 6000:
+        raise RuntimeError("Separate the two 6 kHz channels by at least 6 kHz.")
+
+
+def lab_read(at, quiet):
+    """Use the actual receiver meter in a private DSP channel. Never select a profile."""
+    radios = fetch("status.json")["sdrs"]
+    if len(radios) != 1 or not radios[0].get("running"):
+        raise RuntimeError("Receiver Lab requires one running SDR.")
+    o = Owrx(lab=True)
+    try:
+        home = o.ready()
+        with o.lock:
+            c, revision = o.cfg.copy(), o.revision
+        if not c.get("lab_ready"):
+            raise RuntimeError("Update OpenWebRX on this receiver to enable Receiver Lab.")
+        center = c["center_freq"]
+        lab_window(center, c["samp_rate"], at, quiet)
+        def read(hz, start):
+            params = dict(mod="am", low_cut=-3000, high_cut=3000, offset_freq=int(hz-center),
+                          squelch_level=-150, nr_enabled=False, nb_mode=0)
+            o.ws.send(json.dumps(dict(type="dspcontrol", params=params)))
+            if start:
+                o.ws.send(json.dumps(dict(type="dspcontrol", action="start")))
+            time.sleep(1)
+            with o.lock:
+                o.powers.clear()
+            time.sleep(2)
+            with o.lock:
+                if not o.running or o.cfg != c or o.revision != revision:
+                    raise RuntimeError("Receiver disconnected or settings changed. Retry.")
+                values = o.powers.copy()
+            return meter_db(values), len(values)
+        signal, count = read(at, True)
+        noise, other = read(quiet, False)
+        return dict(profile=o.profiles.get(home, home), key=home, center=center, rate=c["samp_rate"],
+                    port=c.get("antenna"), ifgr=c.get("rf_gain"), rfgr=c.get("rfgain_sel"),
+                    offset=c.get("smeter_offset"), signal=signal, noise=noise,
+                    delta=round(signal-noise, 2), samples=[count, other])
+    finally:
+        o.close()
 
 
 def measure_at(at):
@@ -418,7 +486,16 @@ def main():
     ap.add_argument("--interval", type=int, default=15, help="minutes between sweeps (aligned to the clock)")
     ap.add_argument("--profiles", help="comma-separated band names to sweep (default: all)")
     ap.add_argument("--at", type=int, metavar="HZ", help="measure one frequency and print it as JSON")
+    ap.add_argument("--lab", nargs=2, type=int, metavar=("SIGNAL", "QUIET"))
     a = ap.parse_args()
+    if a.lab:
+        real, sys.stdout = sys.stdout, sys.stderr
+        try:
+            answer = lab_read(*a.lab)
+        except Exception as e:
+            answer = {"error": str(e)[:180]}
+        print(json.dumps(answer, allow_nan=False), file=real)
+        return
     if a.at:
         real, sys.stdout = sys.stdout, sys.stderr       # nothing but the answer on standard output
         answer = measure_at(a.at)

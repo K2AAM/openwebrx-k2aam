@@ -599,7 +599,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
         self.sdrSource.addClient(self)
 
-        self.rigControl = RigControl(self.props)
+        self.rigControl = None if getattr(getattr(self.handler, "conn", None), "receiver_lab", False) else RigControl(self.props)
 
     def setTransmit(self, tx: bool):
         if self.rigControl is not None:
@@ -979,7 +979,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         for sub in self.subscriptions:
             sub.cancel()
         self.subscriptions = []
-        self.rigControl.stop()
+        if self.rigControl is not None:
+            self.rigControl.stop()
 
     def setProperties(self, props):
         for k, v in props.items():

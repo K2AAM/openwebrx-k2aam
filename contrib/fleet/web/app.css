@@ -211,3 +211,16 @@ main { margin-left: 218px; max-width: 1440px; padding: 30px 30px 40px; }
     .fax-status-row > div:last-child { text-align: left; }
     .fax-compare .fax-preview { height: 260px; }
 }
+
+.lab-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:12px;margin-bottom:14px}
+.lab-fields label {display:grid;gap:5px;min-width:0}
+.lab-fields [hidden] {display:none}
+.lab-card {background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.lab-card .facts {margin:18px 0;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:16px}
+.lab-card dd {font-size:1.25rem}
+.lab-card .facts div:first-child dd {color:var(--go)}
+.lab-card .verdict {margin:12px 0 0}
+.lab-hours {display:grid;grid-template-columns:repeat(24,1fr);gap:2px;margin:12px 0 4px}
+.lab-hours button {height:100px;display:flex;align-items:end;background:var(--card);padding:0;border-radius:3px}
+.lab-hours span {display:block;width:100%;background:var(--go);border-radius:3px}
+.lab-hours button:hover span,.lab-hours button:focus span {background:var(--ok)}
