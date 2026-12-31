@@ -135,6 +135,11 @@ body.k2aam-console #k2aam-dock .rd-actions { order: 14; margin-left: 0; }
 body.k2aam-console #k2aam-dock .rd-antennas { order: 15; margin-left: 0; }
 body.k2aam-console #k2aam-dock [aria-controls='rd-popover-waterfall'] { order: 16; }
 body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-button:not([aria-controls]) { order: 9; }
+body.k2aam-console #k2aam-dock [aria-controls='rd-popover-gain'] { order: 17; }
+/* Wide enough for it at the end of the first line */
+@media (min-width: 1360px) and (min-height: 501px) {
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-gain'] { order: 9; margin-left: auto; }
+}
 /* Desktop: what helps you find something sits together under one label, and so do the ways to keep it. */
 @media (min-width: 621px) and (min-height: 501px) {
     /* closer to the next one; on the right, so nothing sticks out where a line wraps */
@@ -231,7 +236,7 @@ body.k2aam-console .rd-toolbar .openwebrx-slider-button.highlighted { color: var
     body.k2aam-console #k2aam-dock .rd-profiles .rd-label { display: none; }
     body.k2aam-console #k2aam-dock .rd-expand { order: 9; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-step select { padding: 0 22px 0 8px; background-position: right 7px center; }
-    /* Behind Controls, in rows: Bookmarks Prop Spots Audio / Record Screenshot More / Waterfall Scan Antenna */
+    /* Behind Controls, in rows: Bookmarks Prop Spots Audio / Record Screenshot More / Waterfall Scan Gain / Antenna */
     body.k2aam-console #k2aam-dock [aria-controls='rd-popover-bookmarks'],
     body.k2aam-console #k2aam-dock [aria-controls='rd-popover-prop'],
     body.k2aam-console #k2aam-dock [aria-controls='rd-popover-spots'],
@@ -241,6 +246,7 @@ body.k2aam-console .rd-toolbar .openwebrx-slider-button.highlighted { color: var
     body.k2aam-console #k2aam-dock .rd-actions { order: 21; flex: 1 1 100%; display: flex; flex-wrap: nowrap; }
     body.k2aam-console #k2aam-dock .rd-actions > .rd-button { flex: 1 1 0; min-width: 0 !important; min-height: 44px; }
     body.k2aam-console #k2aam-dock [aria-controls='rd-popover-waterfall'],
+    body.k2aam-console #k2aam-dock [aria-controls='rd-popover-gain'],
     body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-button:not([aria-controls]) { order: 22; flex: 1 1 0; min-height: 44px; justify-content: center; }
     body.k2aam-console #k2aam-dock .rd-antennas { order: 23; flex: 1 1 100%; }
 }
