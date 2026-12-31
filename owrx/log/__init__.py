@@ -12,17 +12,18 @@ class LogPipe(threading.Thread):
         self.logger = logger
         self.prefix = prefix
         self.fdRead, self.fdWrite = os.pipe()
-        self.pipeReader = os.fdopen(self.fdRead)
+        # External decoders sometimes mix legacy bytes into UTF-8 output.
+        # Keep draining their pipe even when a line contains malformed text.
+        self.pipeReader = os.fdopen(self.fdRead, encoding="utf-8", errors="backslashreplace")
         self.start()
 
     def fileno(self):
         return self.fdWrite
 
     def run(self):
-        for line in iter(self.pipeReader.readline, ''):
-            self.logger.log(self.level, "{}: {}".format(self.prefix, line.strip('\n')))
-
-        self.pipeReader.close()
+        with self.pipeReader:
+            for line in self.pipeReader:
+                self.logger.log(self.level, "{}: {}".format(self.prefix, line.strip('\n')))
 
     def close(self):
         os.close(self.fdWrite)

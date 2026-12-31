@@ -211,3 +211,21 @@ It asks before it does anything, then shows the progress. Ctrl+C only stops watc
 | **Update failed** | Press **Update log**. The reason is at the end |
 
 `./fleet.sh uninstall` removes everything from the machine you run it on.
+
+### Receiver health advisories
+
+**Local changes** lists modified or missing packaged Python files under
+`/usr/lib/python3/dist-packages/owrx/` using the installed openwebrx dpkg
+manifest. Review these before updating, even when the version looks current.
+This comparison excludes new files, settings, plugins outside that tree and
+in-memory code. Missing inventory means the comparison is unavailable.
+Receiver and bulk update confirmations warn about known differences.
+The warning does not block updates or change automation.
+
+**Off schedule** appears when a running SDR has listeners and its profile ID
+differs from the current scheduler target. The schedule can be waiting on an
+intentionally selected profile or a reconnected browser tab. Check Listeners,
+close an unintended tab and allow a scheduler cycle and a status refresh.
+RadioOps never disconnects anyone or changes profiles in response. The check
+needs the updated status endpoint and agent. Older receivers without profile
+IDs cannot report this condition. Neither advisory triggers automatic repair.

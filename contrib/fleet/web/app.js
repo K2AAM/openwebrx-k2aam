@@ -56,6 +56,26 @@ const STEPS = {'Getting the K2AAM fork': 'Getting the update', 'Fork source': 'G
 const plain = step => STEPS[step] || step;
 const post = (action, names) => () => call('/api/' + action, {names});
 
+// Advisory only. Never feed these into automatic service recovery.
+function receiverWarnings(data) {
+    const warnings = [], check = data?.package_check;
+    if (check?.state === 'different') {
+        const files = [...check.changed, ...check.missing.map(p => p+' (missing)')];
+        const extra = check.count > files.length ? ' and '+(check.count-files.length)+' more' : '';
+        warnings.push(['Local changes', 'Package differences · '+files.join(', ')+extra+
+            '. An update may overwrite local changes.']);
+    }
+    for (const s of data?.sdrs || []) {
+        if (!s.running || !(s.listeners > 0) || !s.active_profile_id || !s.scheduled_profile_id ||
+                s.active_profile_id === s.scheduled_profile_id) continue;
+        const active = (s.active_profile || 'Active')+' ['+s.active_profile_id+']';
+        const target = (s.scheduled_profile || 'Unknown profile')+' ['+s.scheduled_profile_id+']';
+        warnings.push(['Off schedule', s.name+' · '+active+' is active. Scheduled for '+target+
+            '. Profile switching waits for '+s.listeners+' listener'+(s.listeners===1?'':'s')+' to disconnect.']);
+    }
+    return warnings;
+}
+
 function condition(r) {
     const item = state.job && state.job.items.find(i => i.name === r.name);
     if (item && state.job.running && item.state === 'updating') return ['busy', 'Updating'];
@@ -68,7 +88,8 @@ function condition(r) {
     if (r.data.sdrplay !== 'active') return ['warn', 'Radio driver off'];
     if ((r.data.broken || []).length) return ['warn', 'Radio unavailable'];
     if ((r.data.failed || []).length) return ['warn', 'Service failed'];
-    return ['ok', 'Running'];
+    const first = receiverWarnings(r.data)[0];
+    return first ? ['warn', first[0]] : ['ok', 'Running'];
 }
 
 function jobItem(r) {      // how the last round went; old news after an hour
@@ -96,6 +117,8 @@ function notes(r) {
         note('small', 'Since ' + new Date(r.since * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + '. ' + (r.error || ''));
     }
     state.trouble.filter(t => t.name === r.name && (d || t.fixing)).forEach(t => note(t.fixing ? 'busy' : 'bad', t.fixing ? 'It ' + t.text + '. RadioOps is restarting it' : t.text[0].toUpperCase() + t.text.slice(1)));
+    for (const [,text] of receiverWarnings(d)) note('warn',text);
+    if (d?.package_check?.state === 'unknown') note('small','Package comparison unavailable.');
     const live = item && state.job.running && item.state === 'updating';
     if (live || d && d.update.state === 'running') {
         out.push(el('div', 'track'));
@@ -106,7 +129,7 @@ function notes(r) {
             note('bad', (d.update.kind === 'rollback' ? 'Going back failed: ' : d.update.kind === 'linux' ? 'Last Linux update failed: ' : 'Last update failed: ') + (d.update.error || d.update.state));
         }
         if (item && item.state === 'skipped') note('warn', 'Not updated: ' + item.text);
-        if (d && d.commit) note(r.behind ? 'warn' : 'small', (r.behind ? 'Update available' : 'Up to date')
+        if (d && d.commit) note(r.behind ? 'warn' : 'small', (r.behind ? 'Update available' : d.package_check?.state === 'different' ? 'Package revision current' : 'Up to date')
             + (d.update.finished && (d.update.kind || 'receiver') === 'receiver' ? ', updated ' + ago(state.now - d.update.finished) : ''));
         if (d && d.linux) note('small', d.linux + (d.linux === 1 ? ' Linux update' : ' Linux updates') + ' waiting');
         if (d && d.reboot) note('warn', 'Needs a reboot to finish Linux updates');
@@ -137,7 +160,7 @@ function card(r) {
     node.append(...notes(r));
     const actions = el('div', 'actions');
     if (r.url) actions.append(listen(r));
-    if (idle(r)) actions.append(confirmButton('u:' + r.name, 'Update', 'Update now?', '', post('update', [r.name])));
+    if (idle(r)) actions.append(confirmButton('u:' + r.name, 'Update', r.data.package_check?.state === 'different' ? 'Overwrite local changes?' : 'Update now?', '', post('update', [r.name])));
     actions.append(link('Open', page(r), 'button'));
     node.append(actions);
     return node;
@@ -188,12 +211,13 @@ function opsWhen(epoch) {
 function drawOps(list, listeners) {
     const metrics = $('ops-metrics'), ops = views.home.ops, has = list.filter(r => r.checked);
     const healthy = list.filter(r => condition(r)[0] === 'ok').length;
+    const advisoryCount = list.reduce((n,r)=>n+receiverWarnings(r.data).length,0);
     const needs = list.filter(r => ['warn', 'bad'].includes(condition(r)[0])).length;
     const updates = list.filter(r => r.behind || r.data && r.data.linux).length;
     const f = ops && ops.faxes;
     metrics.replaceChildren(opsMetric('Receivers healthy', healthy + ' / ' + list.length, has.length + ' checked', healthy === list.length && list.length ? 'ok' : ''),
         opsMetric('Listeners', String(list.some(r => r.data && r.data.listeners !== null && r.data.listeners !== undefined) ? listeners : '—'), 'Connected now'),
-        opsMetric('Needs attention', String(needs), state.trouble.length + ' active alerts', needs ? 'warn' : 'ok'),
+        opsMetric('Needs attention', String(needs), state.trouble.length + ' service alerts · ' + advisoryCount + ' advisories', needs ? 'warn' : 'ok'),
         opsMetric('Pending updates', String(updates), 'Receiver or Linux', updates ? 'warn' : ''),
         opsMetric('Faxes today', f && !f.error ? String(f.today) : '—', 'UTC · Central archive'));
     $('ops-time').textContent = new Date(state.now * 1000).toISOString().slice(11, 19);
@@ -207,7 +231,13 @@ function drawOps(list, listeners) {
     }
     for (const r of list) {
         const [kind, reason] = condition(r);
-        if (['warn', 'bad'].includes(kind) && !names.has(r.name)) {
+        const advisory = receiverWarnings(r.data);
+        if (advisory.length) {
+            const row = el('div', 'ops-line');
+            row.append(link(r.name, page(r)), el('span', 'warn', advisory.map(a=>a[0]).join(' · ')));
+            issues.push(row);
+        }
+        if (['warn', 'bad'].includes(kind) && !names.has(r.name) && !advisory.some(a=>a[0]===reason)) {
             const row = el('div', 'ops-line'); row.append(link(r.name, page(r)), el('span', kind, reason)); issues.push(row);
         }
     }
@@ -255,7 +285,10 @@ function drawHome() {
             button.id = id; button.classList.add(cls); button.hidden = !some.length;
             $(id).replaceWith(button);
         };
-        place('all', behind, 'Update ' + count(behind), 'Update ' + count(behind) + ' now? Listeners drop briefly', 'main', 'update');
+        const modified = behind.filter(r => r.data?.package_check?.state === 'different');
+        const question = modified.length ? 'Overwrite local changes on ' + count(modified) + '? Listeners drop briefly'
+            : 'Update ' + count(behind) + ' now? Listeners drop briefly';
+        place('all', behind, 'Update ' + count(behind), question, 'main', 'update');
         place('linux', linux, 'Update Linux on ' + count(linux), 'Update Linux on ' + count(linux) + ' now?', 'second', 'linux');
         const changes = behind.map(r => r.changes).sort((a, b) => b.length - a.length)[0] || [];
         $('changes').replaceChildren(...changes.map(text => el('li', '', text)));
@@ -312,7 +345,7 @@ views.server = {
         const actions = el('div', 'actions wide');
         if (r.url) actions.append(listen(r));
         if (idle(r)) {
-            actions.append(confirmButton('u:' + r.name, 'Update', 'Update now?', '', post('update', [r.name])),
+            actions.append(confirmButton('u:' + r.name, 'Update', r.data.package_check?.state === 'different' ? 'Overwrite local changes?' : 'Update now?', '', post('update', [r.name])),
                 confirmButton('l:' + r.name, 'Update Linux', 'Update Linux now?', '', post('linux', [r.name])),
                 confirmButton('r:' + r.name, 'Restart receiver', 'Restart now?', '', post('restart', [r.name])),
                 ...(r.data.previous ? [confirmButton('p:' + r.name, 'Previous version', 'Go back a version?', '', post('rollback', [r.name]))] : []),
