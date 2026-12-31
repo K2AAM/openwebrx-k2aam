@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.10.0';
+    plugin._version = '0.12.0';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -11,7 +11,7 @@
     plugin.no_css = true;
     const base = ((document.currentScript && document.currentScript.src) ||
         'static/plugins/receiver/k2aam_dock/k2aam_dock.js').replace(/[^/]*$/, '');
-    let panel, dock, popup, opener, observer, socket, timer;
+    let panel, dock, popup, opener, anchor, observer, socket, timer;
     let cpu = null, clients = null, moved = [], listeners = [];
     let modeSignature = '', mounted = false, chatWasVisible = false;
     let pendingTune = null, centerChangesAllowed = null, pendingBand = null;
@@ -153,21 +153,27 @@
         popup.style.bottom = (over ? 8 : height + 8) + 'px';
         popup.style.maxHeight = (over ? Math.max(60, window.innerHeight - 20) : room) + 'px';
         const width = popup.getBoundingClientRect().width;
-        const left = Math.min(opener.getBoundingClientRect().left, window.innerWidth - width - 10);
+        const left = Math.min(shownOpener().getBoundingClientRect().left, window.innerWidth - width - 10);
         popup.style.left = Math.max(10, left) + 'px';
+    }
+    // A button inside Find or More goes away with its menu; what opened the menu stands in for it.
+    function shownOpener() {
+        const visible = node => node && node.getClientRects().length > 0;
+        return [opener, anchor, $('.webrx-actual-freq', dock)].find(visible) || dock;
     }
     function closePopup(focus) {
         if (!popup) return;
         if (popup === refs.tunePopup) finishTune('');
         popup.hidden = true;
         opener.setAttribute('aria-expanded', 'false');
-        if (focus) opener.focus();
-        popup = opener = null;
+        if (focus) shownOpener().focus();
+        popup = opener = anchor = null;
     }
     function openPopup(node, trigger) {
         if (popup === node) { closePopup(true); return; }
+        const menu = popup && popup.contains(trigger) ? opener : null;
         closePopup(false);
-        popup = node; opener = trigger;
+        popup = node; opener = trigger; anchor = menu;
         popup.hidden = false;
         opener.setAttribute('aria-expanded', 'true');
         tick();
@@ -380,12 +386,13 @@
             apply(); closePopup(false); reserveSpace();
         }, 'rd-expand');
         function apply() {
-            dock.classList.toggle('rd-expanded', expanded);
+            // the upright Console has room for everything that is not in Find or More
+            dock.classList.toggle('rd-expanded', expanded || layout === 'console' && window.innerHeight > 500);
             toggle.textContent = expanded ? 'Less ▾' : 'Controls ▴';
             toggle.setAttribute('aria-expanded', String(expanded));
         }
         toggle.title = 'Show or hide the full set of receiver controls';
-        apply(); main.append(toggle);
+        apply(); main.append(toggle); on(window, 'resize', apply);
     }
     function buildHandle() {
         // Phones: a grab handle on top of the dock. Swipe it down (or tap it) to
@@ -802,6 +809,18 @@
         refs.pinsLabel.hidden = !favorites.length;
     }
     // Desktop: in the status line, which has room. Phones: a row of their own that scrolls sideways.
+    // Record is in the strip where there is a place for it, else in More.
+    function placeRecord() {
+        const small = window.matchMedia('(max-width: 620px), (max-height: 500px)').matches;
+        if (small && refs.record.parentNode === refs.toolbar) refs.actions.prepend(refs.record);
+        else if (!small && refs.record.parentNode !== refs.toolbar) refs.toolbar.append(refs.record);
+    }
+    // Phones have no room for the antenna buttons in the strip.
+    function placeAntennas() {
+        const small = window.matchMedia('(max-width: 620px), (max-height: 500px)').matches;
+        if (small && refs.antennas.parentNode !== refs.more) refs.moreMenu.after(refs.antennas);
+        else if (!small && refs.antennas.parentNode === refs.more) $('.rd-main', dock).append(refs.antennas);
+    }
     function placeFavorites() {
         if (!refs.favorites) return;
         const phone = window.matchMedia('(max-width: 620px)').matches, home = phone ? $('.rd-main', dock) : $('.rd-footer', dock);
@@ -867,7 +886,8 @@
         }
     }
     function buildBands(toolbar) {
-        const pop = popover('bands', 'Bands', 'Bands ▴'); toolbar.append(pop.trigger);
+        const pop = layout === 'console' ? popover('bands', 'Find', 'Find ▴') : popover('bands', 'Bands', 'Bands ▴'); toolbar.append(pop.trigger);
+        if (layout === 'console') { refs.findMenu = el('div', 'rd-menu'); pop.node.append(refs.findMenu); }
         const groups = new Map();
         bandList().forEach(band => { if (!groups.has(band.group)) groups.set(band.group, []); groups.get(band.group).push(band); });
         groups.forEach((items, title) => {
@@ -886,6 +906,49 @@
         refs.remember.checked = memory.on;
         pop.node.append(el('p', 'rd-note', 'Frequency, mode, filter and step, in this browser. Press a band again for its usual frequency.'));
         refs.bandsPopup = pop.node;
+        if (layout === 'console') {
+            // the same buttons in the strip, where a large screen has room for them
+            refs.stripBands = el('div', 'rd-strip-bands'); refs.stripBands.setAttribute('role', 'group'); refs.stripBands.setAttribute('aria-label', 'Bands');
+            groups.forEach((items, title) => items.forEach(band => {
+                const item = button(band.label, () => safely(() => manualControl(() => goBand(band))), 'rd-strip-band');
+                item.title = title + ', ' + (band.frequency / 1e6).toFixed(3) + ' MHz'; item.dataset.group = title; item.dataset.frequency = String(band.frequency);
+                refs.stripBands.append(item);
+            }));
+            const show = checkbox(pop.node, 'Band buttons in the strip on large screens', value => { writeStore('k2aam_dock_strip_bands', value); refs.stripBands.hidden = !value; fitStripBands(); });
+            show.checked = readStore('k2aam_dock_strip_bands', true) !== false; refs.stripBands.hidden = !show.checked;
+            toolbar.append(refs.stripBands);
+        }
+    }
+    // One row for each group if they all fit, else in order over three rows, as many as fit.
+    function fitStripBands() {
+        const box = refs.stripBands;
+        if (!box || box.hidden || getComputedStyle(box).display === 'none') return;
+        const items = Array.from(box.children), names = Array.from(new Set(items.map(item => item.dataset.group)));
+        const room = dock.getBoundingClientRect().right - 18 - box.getBoundingClientRect().left;
+        const longest = Math.max(...names.map(name => items.filter(item => item.dataset.group === name).length));
+        const most = Math.floor((room + 4) / 58), rows = names.length <= 3 && longest <= most;
+        const columns = Math.max(1, rows ? longest : Math.min(most, Math.ceil(items.length / 3)));
+        const width = Math.min(76, Math.floor((room + 4) / columns) - 4), seen = {};
+        const signature = [columns, width, rows].join();
+        if (box.dataset.fit === signature) return;
+        box.dataset.fit = signature;
+        box.style.gridTemplateColumns = 'repeat(' + columns + ', ' + width + 'px)';
+        items.forEach((item, i) => {
+            const at = seen[item.dataset.group] = (seen[item.dataset.group] || 0) + 1;
+            item.hidden = room < 170 || !rows && i >= columns * 3;
+            item.style.gridArea = rows ? (names.indexOf(item.dataset.group) + 1) + ' / ' + at : '';
+        });
+    }
+    // The band the listener is on, for the buttons in the strip.
+    function markStripBands() {
+        const box = refs.stripBands;
+        if (!box || box.hidden) return;
+        const now = UI.getFrequency(), range = bandRange(now);
+        Array.from(box.children).forEach(item => {
+            const f = Number(item.dataset.frequency);
+            const on = item.dataset.group === 'Time' ? Math.abs(now - f) < 1000 : !!range && f >= range.low && f <= range.high;
+            item.setAttribute('aria-pressed', String(on));
+        });
     }
     function bookmarkList() {
         const store = typeof bookmarks !== 'undefined' && bookmarks && bookmarks.bookmarks;
@@ -983,6 +1046,11 @@
     }
     // Propagation panel from the optional k2aam_prop plugin, which may finish
     // loading after the dock mounts; adoptPlugins() retries until it is there.
+    // The Console keeps what is used now and then in two menus, Find and More.
+    function toMenu(menu, trigger, name) {
+        if (!menu) { refs.toolbar.append(trigger); return; }
+        trigger.textContent = name; menu.append(trigger);
+    }
     function buildProp() {
         const prop = Plugins.k2aam_prop;
         if (refs.prop || !refs.toolbar || !prop || !prop._script_loaded || typeof prop.create !== 'function') return;
@@ -995,7 +1063,7 @@
         });
         pop.node.append(refs.prop.node);
         on(pop.trigger, 'click', () => { if (popup === pop.node) refs.prop.show(); });
-        refs.toolbar.append(pop.trigger);
+        toMenu(refs.findMenu, pop.trigger, 'Propagation');
     }
     // DX spots list from the optional k2aam_spots plugin.
     function buildSpots() {
@@ -1006,7 +1074,7 @@
         refs.spots = spots.create({ tune: (hz, mode) => safely(() => tuneTo(hz, mode)) });
         pop.node.append(refs.spots.node);
         on(pop.trigger, 'click', () => { if (popup === pop.node) refs.spots.show(); });
-        refs.toolbar.append(pop.trigger);
+        toMenu(refs.findMenu, pop.trigger, 'Spots');
     }
     // EQ panel from k2aam_nr, adopted the same way as the propagation panel.
     function buildAudio() {
@@ -1027,19 +1095,25 @@
         pop.trigger.classList.add('k2aam-nr-menu'); home.append(pop.trigger);
         nr.apply();
     }
-    // AGC and gain of an SDRplay from k2aam_gain; hidden on other radios.
+    // AGC and RF gain from k2aam_gain; hidden where the server has neither.
     function buildGain() {
         const gain = Plugins.k2aam_gain;
         if (refs.gain || !refs.toolbar || !gain || !gain._started) return;
-        const pop = popover('gain', 'Radio gain', 'Gain ▴');
+        const pop = popover('gain', 'Gain', 'Gain ▴');
         refs.gain = gain.createPanel(); pop.node.append(refs.gain.node);
         refs.gainStop = gain.onChange(() => {
-            pop.trigger.hidden = !gain.supported();
+            pop.trigger.hidden = !gain.available();
+            if (refs.gainInline) refs.gainInline.node.hidden = pop.trigger.hidden;
             pop.trigger.textContent = gain.summary() + ' ▴';
             if (popup !== pop.node) return;
             if (pop.trigger.hidden) closePopup(); else positionPopup();     // it can have grown
         });
         refs.toolbar.append(pop.trigger);
+        if (layout === 'console') {
+            // on wide screens the same controls sit in the strip; the button is for the rest
+            refs.gainInline = gain.createPanel(); refs.gainInline.node.classList.add('kg-inline');
+            refs.toolbar.append(refs.gainInline.node);
+        }
     }
     // Averaging, peak hold and S-meter calibration from k2aam_scope.
     function buildScope() {
@@ -1361,9 +1435,10 @@
             screenshots.find(node => !dock.contains(node)) || screenshots[0];
         screenshots.filter(node => node !== pic && dock.contains(node)).forEach(node => node.remove());
         const wrapper = refs.record.parentElement;
-        if (wrapper !== refs.actions && wrapper.parentElement === refs.actions &&
+        const home = wrapper.parentElement;
+        if (wrapper !== refs.actions && wrapper !== refs.toolbar && (home === refs.actions || home === refs.toolbar) &&
             wrapper.matches('.openwebrx-button.openwebrx-square-button')) {
-            refs.actions.prepend(refs.record);
+            home.prepend(refs.record);
             if (!wrapper.children.length) wrapper.remove();
         }
         if (pic !== refs.screenshot) {
@@ -1381,7 +1456,7 @@
             });
             move(pic,refs.actions); refs.screenshot = pic;
         }
-        if (pic.parentElement === refs.actions && pic.nextElementSibling !== refs.moreTrigger)
+        if (refs.moreTrigger.parentElement === refs.actions && pic.parentElement === refs.actions && pic.nextElementSibling !== refs.moreTrigger)
             refs.actions.insertBefore(pic,refs.moreTrigger);
     }
     function adoptPlugins() {
@@ -1424,6 +1499,27 @@
                 finishTune('The SDR reported an error while tuning. Check the receiver and its tuning range.');
         } catch (error) { /* Binary and unrelated messages belong to OWRX. */ }
     }
+    // "SDRplay RSPdx-R2 Ham 20m" loses its end in a narrow picker. Where the station has one SDR
+    // its name says nothing, so the list shows "Ham 20m". The full name stays as the tooltip.
+    let onlySdr = '';
+    async function learnSdrName() {
+        try {
+            const sdrs = (await (await fetch('status.json')).json()).sdrs;
+            if (Array.isArray(sdrs) && sdrs.length === 1 && typeof sdrs[0].name === 'string') onlySdr = sdrs[0].name + ' ';
+        } catch (error) { /* the full names stay */ }
+    }
+    function shortenProfiles() {
+        const box = $('#openwebrx-sdr-profiles-listbox');
+        if (!onlySdr.trim() || !box) return;
+        all('option', box).forEach(option => {
+            const name = option.textContent;
+            if (!name.startsWith(onlySdr) || name.length <= onlySdr.length) return;
+            option.title = name; option.textContent = name.slice(onlySdr.length);
+            listeners.push(() => { if (option.title === name) option.textContent = name; });
+        });
+        const now = box.selectedOptions[0];
+        if (now) box.title = now.title || now.textContent;
+    }
     function reserveSpace() {
         if (!mounted) return;
         document.documentElement.style.setProperty('--k2aam-dock-height', Math.ceil(panel.getBoundingClientRect().height) + 'px');
@@ -1442,9 +1538,9 @@
     }
     function tick() {
         if (!mounted) return;
-        adoptPlugins();
+        adoptPlugins(); shortenProfiles();
         trackHistory();
-        trackMemory(); markFavorite();
+        trackMemory(); markFavorite(); markStripBands(); fitStripBands();
         if (night) applyNight();
         syncDecoders();
         const nextSocket = typeof ws !== 'undefined' ? ws : null;
@@ -1484,6 +1580,11 @@
         refs.record.classList.toggle('rd-recording', !!recording);
         refs.record.textContent = recording ? '■ Stop REC' : '● Record';
         refs.record.setAttribute('aria-pressed', String(!!recording));
+        if (layout === 'console') {
+            const hidden = !!recording && refs.record.parentNode !== refs.toolbar;
+            refs.moreTrigger.textContent = hidden ? '● REC ▴' : 'More ▴';
+            refs.moreTrigger.classList.toggle('rd-recording', hidden);
+        }
         if (popup === refs.modePopup) {
             renderModes();
             all('[data-mode]', refs.modeList).forEach(item => item.setAttribute('aria-pressed', String(item.dataset.mode === selectedMode)));
@@ -1558,7 +1659,18 @@
         refs.record.title = 'Record receiver audio; stop to download the MP3';
         const actions = refs.actions = group(main); refs.screenshot = null; actions.classList.add('rd-actions'); actions.append(refs.record);
         buildMore(actions);
-        toolbar.append(button('Scan', () => safely(() => manualControl(() => UI.toggleScanner()))));
+        const scan = button('Scan', () => safely(() => manualControl(() => UI.toggleScanner())));
+        toolbar.append(scan);
+        if (layout === 'console') {
+            toMenu(refs.findMenu, $('[aria-controls="rd-popover-bookmarks"]', toolbar), 'Bookmarks');
+            toMenu(refs.findMenu, scan, 'Scan');
+            refs.moreMenu = el('div', 'rd-menu'); $('.rd-popover-heading', refs.more).after(refs.moreMenu);
+            toolbar.append(refs.moreTrigger); refs.moreTrigger.textContent = 'More ▴';
+            refs.moreMenu.append(actions);
+            toMenu(refs.moreMenu, $('[aria-controls="rd-popover-waterfall"]', toolbar), 'Waterfall');
+            placeAntennas(); on(window, 'resize', placeAntennas);
+            placeRecord(); on(window, 'resize', placeRecord);
+        }
         refs.favorites = el('div', 'rd-favorites'); refs.favorites.setAttribute('role', 'group'); refs.favorites.setAttribute('aria-label', 'Favorites');
         refs.night = button('Night', () => { night = !night; writeStore('k2aam_dock_night', night); applyNight(); }, 'rd-night');
         refs.night.title = 'Dim red and amber colors for listening in the dark';
@@ -1581,13 +1693,14 @@
         on(window, 'resize', reserveSpace);
         if (window.visualViewport) on(window.visualViewport, 'resize', reserveSpace);
         on(document, 'pointerdown', event => {
-            if (popup && !popup.contains(event.target) && !opener.contains(event.target)) closePopup(false);
+            if (popup && !popup.contains(event.target) && !opener.contains(event.target) && !(anchor && anchor.contains(event.target))) closePopup(false);
         });
         on(document, 'keydown', event => {
             if (event.key === 'Escape' && popup) { event.preventDefault(); event.stopPropagation(); closePopup(true); }
         }, true);
         if (typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(reserveSpace); observer.observe(panel); }
         timer = window.setInterval(tick, 500);
+        if (layout === 'console') learnSdrName();
         tick(); reserveSpace();
         startRestore(openedWithFrequency || !!startLink);
         // A shared link outside the starting view: OpenWebRX ignores it, so tune it here.
@@ -1650,10 +1763,10 @@
         if (refs.prop) { refs.prop.destroy(); refs.prop = null; }
         if (refs.audio) { refs.audio.destroy(); refs.audio = null; }
         if (refs.spots) { refs.spots.destroy(); refs.spots = null; }
-        if (refs.gain) { refs.gainStop(); refs.gain.destroy(); refs.gain = null; }
+        if (refs.gain) { refs.gainStop(); refs.gain.destroy(); if (refs.gainInline) refs.gainInline.destroy(); refs.gain = refs.gainInline = null; }
         if (refs.scope) { refs.scope.forEach(part => part.destroy()); refs.scope = null; }
         refs.noise = refs.wfZoom = refs.meter = null;
-        refs.toolbar = null;
+        refs.stripBands = refs.toolbar = refs.findMenu = refs.moreMenu = null;
         clearInterval(timer); if (observer) observer.disconnect();
         if (socket) socket.removeEventListener('message', receive);
         socket = null; cpu = clients = null;

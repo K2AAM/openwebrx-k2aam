@@ -32,23 +32,31 @@ afternoon can overload in the evening.
 
 ### Changing the gain while listening
 
-The **Gain** button in the Console does the same without opening Settings. It has AGC on or off, the
-AGC target, and IF and RF gain. Here right means more gain, and a reduction of 40 is shown as −40 dB.
+The Console has the two controls a receiver has. On narrower screens and phones they are behind the
+**AGC** button.
 
-- **You must be signed in to Settings** in the same browser. Sign in, then reload the receiver page.
-  If the station has a magic key, entering it works too. Everyone else sees the gain but cannot change it.
-- **Everyone listening hears the change.** There is one radio.
-- **It is not saved.** The station's own setting comes back when you press *Back to the station's
-  setting*, when the profile changes, or a minute after the last listener leaves. To keep a setting,
-  enter it in the table above; −40 dB is entered as 40, and RF gain as its step number.
-- **S-units** are corrected while both the station and you use manual gain. With AGC on they are
-  hidden, because AGC moves the gain without saying how far.
+**AGC: Off, Slow, Med, Fast.** This is your own. Nobody else hears it, and your browser remembers it for
+SSB, CW and AM separately. With AGC off, a slider sets the gain by hand, starting at about the same
+loudness. FM does not need AGC and has none here.
 
-**AGC or manual?** Manual keeps the S-meter, the waterfall and the noise history comparable, so it is
-the better standard setting. AGC suits a band where the signals change a lot, for example at dusk. It
-only moves the IF gain. If the radio overloads anyway, lower the RF gain.
+**RF gain: Auto or a knob.** There is one radio, so everyone listening hears this one.
 
-The RF gain is shown in dB if the SDR has *Antenna button labels* (an RSPdx), and as steps otherwise.
+- *Auto* lets the radio set its IF gain. Moving the knob takes over again.
+- Right is more gain. The knob moves the IF gain first and uses the RF steps only at the ends.
+- It is not saved. It goes back 30 minutes after the last change, when the profile changes, a minute
+  after the last listener leaves, or when you press *Reset*. To keep a setting, enter it in the table above.
+- Any listener may use it. To prevent that, add *Let listeners change the RF gain* to the SDR in
+  Settings and leave it unticked. You can still change it while signed in to Settings in the same
+  browser (reload the page after signing in), or with the magic key if the station has one.
+- **S-units** are corrected while both the station and you use manual gain. On Auto they are hidden,
+  because the radio moves the gain without saying how far.
+
+**Auto or manual?** Manual keeps the S-meter, the waterfall and the noise history comparable, so it is
+the better standard setting for a station. Auto suits a band where the signals change a lot, for
+example at dusk.
+
+The knob covers the RF gain as well if the SDR has *Antenna button labels* (an RSPdx). Otherwise it
+moves the IF gain only.
 
 ## 2. Before connecting the generator
 

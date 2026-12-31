@@ -102,16 +102,20 @@ class SdrplayDeviceDescription(SoapyConnectorDeviceDescription):
                 "Antenna button labels",
                 infotext="RSPdx and RSPdx-R2 only. Names for the antenna buttons on the receiver page, "
                 + "for ports A, B and C in that order, separated by commas. Leave a name empty to hide "
-                + "that port: <code>Loop,,Longwire</code> shows buttons for A and C. "
+                + "that port: <code>Loop,,Longwire</code> shows buttons for A and C. Up to 8 letters fit on a button. "
                 + "Listeners see the new names after reloading the page.",
                 validator=AntennaLabelsValidator(),
+            ),
+            CheckboxInput(
+                "gain_public",
+                "Let listeners change the RF gain for everyone (it goes back by itself after 30 minutes)",
             ),
         ]
 
     def getDeviceOptionalKeys(self):
         return super().getDeviceOptionalKeys() + [
             "bias_tee", "rf_notch", "dab_notch", "external_reference", "hdr_ctrl",
-            "if_mode", "rfgain_sel", "agc_setpoint", "antenna_labels"
+            "if_mode", "rfgain_sel", "agc_setpoint", "antenna_labels", "gain_public"
         ]
 
     def getProfileOptionalKeys(self):

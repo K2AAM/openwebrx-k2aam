@@ -14,7 +14,7 @@ const box=await page.locator('.k2aam-nr-ab').boundingBox();await page.mouse.move
 T('A/B works while held only',ab===true&&!(await page.evaluate(()=>Plugins.k2aam_nr.getState().ab)));
 await page.click('.k2aam-nr-beacon');await page.click('.k2aam-nr-notch');await w(700);T('all off: NR options',/^NR options/.test(await menu()),await menu());
 await page.keyboard.press('Escape');
-await page.click('.k2aam-nr-nb');await w(300);T('NB level slider beside NB on a wide screen',await page.isVisible('.rd-nr .k2aam-nr-nbthr'));
+await page.click('.k2aam-nr-nb');await w(300);T('NB level slider is not in the strip',!(await page.isVisible('.rd-nr .k2aam-nr-nbthr')));
 await page.click('.k2aam-nr-menu');T('...and in the pop-up',await page.isVisible('.k2aam-nr-options .k2aam-nr-nbthr'));
 await page.locator('.k2aam-nr-options .k2aam-nr-nbthr').fill('8');await w(300);T('both sliders agree, server told',await page.evaluate(()=>[...document.querySelectorAll('.k2aam-nr-nbthr')].every(n=>n.value==='8'))&&s.sent.some(m=>/k2aam_nb/.test(m)&&/"threshold":8/.test(m)));
 await page.keyboard.press('Escape');await page.click('.k2aam-nr-nb');await page.click('.k2aam-nr-nb');

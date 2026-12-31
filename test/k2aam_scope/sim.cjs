@@ -8,7 +8,19 @@ const { chromium } = require('playwright');
 exports.start = async function (opts = {}) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--no-proxy-server'] });
   const ctx = await browser.newContext(opts.context || { viewport: { width: 1600, height: 900 } });
-  const page = await ctx.newPage(); if (opts.init) await page.addInitScript(opts.init); const errors = [], sent = [];
+  const page = await ctx.newPage();
+  // The Console keeps some buttons in its Find and More menus: open the menu first, as a person would.
+  const IN_MENU = { bookmarks: 'bands', spots: 'bands', prop: 'bands', waterfall: 'more' };
+  for (const how of ['click', 'tap']) {
+    const direct = page[how].bind(page);
+    page[how] = async (selector, ...rest) => {
+      const id = /^\[aria-controls="rd-popover-(\w+)"\]$/.exec(selector), menu = id && IN_MENU[id[1]];
+      if (menu && await page.isVisible('#rd-popover-' + id[1])) { await page.keyboard.press('Escape'); return; }
+      if (menu && !(await page.isVisible(selector))) await direct('[aria-controls="rd-popover-' + menu + '"]');
+      return direct(selector, ...rest);
+    };
+  }
+ if (opts.init) await page.addInitScript(opts.init); const errors = [], sent = [];
   page.on('pageerror', e => errors.push(e.message));
   const sim = { center: 14200000, span: 200000, n: 4096, smeter: -60, on: true, burst: 0, t: 0, voice: true, client: null };
   Object.assign(sim, opts.sim || {});

@@ -1,14 +1,17 @@
-/* K2AAM Gain: AGC on/off, AGC target, IF and RF gain of an SDRplay, from the receiver page.
+/* K2AAM Gain: AGC and RF gain the way a receiver has them.
  * MIT License.
  *
- * The K2AAM Dock / Console loads this by itself and shows it as "Gain". The server side is
- * owrx/gain_control.py; it decides who may change anything. On other servers and other
- * radios the button stays hidden.
+ * AGC Off / Slow / Med / Fast is each listener's own (owrx/dsp.py). With AGC off there is a
+ * gain slider, also only for this listener. RF gain is Auto or a knob; it moves the radio, so
+ * everyone hears it, and it goes back by itself after 30 minutes (owrx/gain_control.py).
+ *
+ * The K2AAM Dock / Console loads this by itself and shows it as "Gain". On servers without the
+ * other half the button stays hidden; without an SDRplay there is only the AGC.
  */
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_gain;
-    plugin._version = '0.1';
+    plugin._version = '0.2';
 
     const el = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -20,7 +23,7 @@
 
     let socket = null, state = null, allowed = false, error = '', asked = 0, heard = 0;
     let queued = null, sent = null, sentAt = 0;     // changes not sent yet, and the one in flight
-    let panels = [];
+    let panels = [], shown = null;
     const changed = () => panels.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 
     function send(type, params) {
@@ -48,16 +51,54 @@
         [sent, queued].forEach(p => {
             if (!p) return;
             if (p.station) { Object.assign(v, state.station, { held: false }); return; }
-            Object.assign(v, p, { held: true });
-            if (!v.agc && !Number.isFinite(v.if_reduction)) v.if_reduction = 40;
+            v.held = true; v.agc = p.auto === true;
+            v.reduction = v.agc ? null : Number.isFinite(p.reduction) ? p.reduction : v.reduction ?? state.station.reduction;
         });
         return v;
+    }
+
+    // ---- AGC, this listener's own. The choice is kept for SSB, CW and AM separately, as good receivers do.
+    const SPEEDS = [['off', 'Off'], ['slow', 'Slow'], ['med', 'Med'], ['fast', 'Fast']];
+    let agc = {}, off = false, offGain = 40, told = '', level = null;
+    try { agc = JSON.parse(localStorage.getItem('k2aam_agc')) || {}; } catch (e) { agc = {}; }
+    function mode() {
+        let mod = '';
+        try { mod = UI.getDemodulator().get_modulation(); } catch (e) { /* not started yet */ }
+        return { usb: 'ssb', lsb: 'ssb', cw: 'cw', am: 'am', sam: 'am' }[mod] || null;
+    }
+    const known = value => SPEEDS.some(s => s[0] === value && value !== 'off') ? value : null;
+    function speed() {
+        const m = mode(), station = state && state.agc_profiles;
+        if (!m || !station) return null;
+        return off ? 'off' : known(agc[m]) || station[m === 'am' ? 'am' : 'ssb'];
+    }
+    function tellAgc() {
+        const m = mode();
+        if (!m || !state || !state.agc_profiles || !socket || socket.readyState !== 1) return;
+        const params = off ? { agc_gain: offGain, agc_speed: 'off' } : { agc_speed: known(agc[m]) || 'station' };
+        const text = JSON.stringify(params);
+        if (text === told || (told === '' && params.agc_speed === 'station')) return;
+        try { socket.send(JSON.stringify({ type: 'dspcontrol', params: params })); told = text; } catch (e) { /* next tick */ }
+    }
+    function chooseAgc(value) {
+        const m = mode(); if (!m) return;
+        if (value === 'off') {
+            // start about as loud as the AGC was: its target less the signal, with room for peaks
+            if (!off && level !== null) offGain = Math.round(Math.min(96, Math.max(0, -level - 10)));
+            off = true;             // not kept: the next visit must not start silent, or far too loud
+        } else {
+            off = false; agc[m] = value;
+            try { localStorage.setItem('k2aam_agc', JSON.stringify(agc)); } catch (e) { /* private window */ }
+        }
+        tellAgc(); changed();
     }
 
     function receive(event) {
         if (typeof event.data !== 'string') return;
         let data; try { data = JSON.parse(event.data); } catch (e) { return; }
+        if (data.type === 'smeter' && data.value > 0) { level = 10 * Math.log10(data.value); return; }
         if (data.type === 'config' && data.value && ('profile_id' in data.value || 'sdr_id' in data.value)) {
+            told = told && 'again';                 // it may be a new receiver chain
             queued = sent = null; asked = 0;        // another profile: a change meant for the last one is dropped
             window.setTimeout(tick, 100); return;
         }
@@ -77,13 +118,16 @@
         const next = typeof ws !== 'undefined' ? ws : null, now = performance.now();
         if (next !== socket) {
             if (socket) socket.removeEventListener('message', receive, true);
-            socket = next; state = null; allowed = false; queued = sent = null; error = ''; asked = 0;
+            socket = next; state = null; allowed = false; queued = sent = null; error = ''; asked = 0; told = '';
             if (socket) socket.addEventListener('message', receive, true);
             changed();
         }
         if (sent && now - sentAt > 5000) { sent = queued = null; error = 'No answer from the receiver. Try again.'; asked = 0; changed(); }
         // changes are announced by the server, so this is only a slow check
         if (!asked || now - asked > (state && !state.supported ? 60000 : 10000)) { if (send('k2aam_getgain')) asked = now; }
+        const before = told + shown;
+        tellAgc(); shown = mode();
+        if (told + shown !== before || (state && state.held)) changed();     // another mode, or minutes to count down
     }
 
     // How many dB less gain there is now than with the station's own setting: 0 when nothing was
@@ -97,62 +141,79 @@
         return state.if_reduction - s.if_reduction + state.rf_db[state.rf_step] - state.rf_db[s.rf_step];
     };
     plugin.supported = () => !!(state && state.supported);
+    plugin.available = () => !!(state && state.agc_profiles);
     plugin.summary = function () {
-        if (!plugin.supported()) return 'Gain';
-        const v = view();
-        return 'Gain ' + (v.agc ? 'AGC' : minus(v.if_reduction)) + (v.held ? ' •' : '');
+        const now = speed();
+        return (now ? 'AGC ' + SPEEDS.find(s => s[0] === now)[1] : 'Gain') + (plugin.supported() && view().held ? ' •' : '');
     };
     plugin.getState = () => state && JSON.parse(JSON.stringify(state));
 
-    function slider(parent, title, name) {
-        const box = el('div', 'kg-slider'), head = el('div', 'kg-head'), row = el('div', 'kg-row');
-        const label = el('span', '', title), value = el('span', 'kg-value'), input = el('input');
+    function slider(parent, title, move) {
+        const row = el('div', 'kg-row'), input = el('input');
         input.type = 'range'; input.step = '1'; input.setAttribute('aria-label', title);
         const less = el('button', 'rd-button', '−'), more = el('button', 'rd-button', '+');
         less.type = more.type = 'button';
         less.setAttribute('aria-label', title + ': less'); more.setAttribute('aria-label', title + ': more');
-        head.append(label, value); row.append(less, input, more); box.append(head, row); parent.append(box);
-        const set = n => change({ [name]: Math.abs(Math.min(Number(input.max), Math.max(Number(input.min), n))) * (name === 'setpoint' ? -1 : 1) || 0 });
+        row.append(less, input, more); parent.append(row);
+        const set = n => move(Math.min(Number(input.max), Math.max(Number(input.min), n)));
+        const now = el('span', 'kg-now'); now.setAttribute('aria-hidden', 'true'); row.append(now);     // in the strip, beside the slider
         input.addEventListener('input', () => set(Number(input.value)));
         less.addEventListener('click', () => set(Number(input.value) - 1));
         more.addEventListener('click', () => set(Number(input.value) + 1));
-        // All three run upwards to the right, towards more gain, so a reduction is shown negative.
-        return (n, min, max, text, off) => {
-            input.min = min; input.max = max; input.value = n;
-            value.textContent = text; input.setAttribute('aria-valuetext', text);
-            input.disabled = off; less.disabled = off || n <= min; more.disabled = off || n >= max;
+        return (n, min, max, text, disabled, short) => {
+            input.min = min; input.max = max; input.value = n; input.setAttribute('aria-valuetext', text); now.textContent = short;
+            input.disabled = disabled; less.disabled = disabled || n <= min; more.disabled = disabled || n >= max;
         };
+    }
+    function heading(parent, title, who) {
+        const head = el('div', 'kg-head'), name = el('span', '', title), value = el('span', 'kg-value');
+        name.append(el('span', 'kg-who', who)); head.append(name, value); parent.append(head);
+        return value;
     }
     plugin.createPanel = function () {
         const node = el('div', 'kg-panel');
-        const mode = el('div', 'kg-mode'), auto = el('button', 'rd-button', 'AGC (auto)'), manual = el('button', 'rd-button', 'Manual');
-        auto.type = manual.type = 'button'; mode.setAttribute('role', 'group'); mode.setAttribute('aria-label', 'Gain mode');
-        auto.addEventListener('click', () => change({ agc: true }));
-        manual.addEventListener('click', () => change({ agc: false }));
-        mode.append(auto, manual); node.append(mode);
-        const ifBox = el('div'), targetBox = el('div'); node.append(ifBox, targetBox);
-        const ifGain = slider(ifBox, 'IF gain', 'if_reduction'), target = slider(targetBox, 'AGC target', 'setpoint');
-        const rfGain = slider(node, 'RF gain', 'rf_step');
-        const back = el('button', 'rd-button rd-primary kg-back', 'Back to the station’s setting'); back.type = 'button';
-        back.addEventListener('click', () => change({ station: true })); node.append(back);
-        const problem = el('p', 'rd-note kg-error'), info = el('p', 'rd-note kg-info');
-        problem.setAttribute('role', 'status'); node.append(problem, info);
+
+        const mine = el('section', 'kg-part'), mineValue = heading(mine, 'AGC', 'only you');
+        const speeds = el('div', 'kg-speeds'); speeds.setAttribute('role', 'group'); speeds.setAttribute('aria-label', 'AGC');
+        const buttons = SPEEDS.map(([value, label]) => {
+            const b = el('button', 'rd-button', label); b.type = 'button';
+            b.addEventListener('click', () => chooseAgc(value)); speeds.append(b); return [value, b];
+        });
+        mine.append(speeds);
+        const hand = el('div'); mine.append(hand);
+        const handGain = slider(hand, 'Gain', n => { offGain = n; tellAgc(); changed(); });
+        const noAgc = el('p', 'rd-note', 'SSB, CW and AM have AGC. This mode does not need it.'); mine.append(noAgc);
+
+        const radio = el('section', 'kg-part'), radioValue = heading(radio, 'RF gain', 'everyone listening');
+        const line = el('div', 'kg-radio'), auto = el('button', 'rd-button', 'Auto'); auto.type = 'button';
+        auto.addEventListener('click', () => change({ auto: !view().agc })); line.append(auto); radio.append(line);
+        const rfGain = slider(line, 'RF gain', n => change({ reduction: -n }));
+        const foot = el('div', 'kg-foot'), info = el('span', ''), back = el('button', 'rd-button', 'Reset'); back.type = 'button'; back.title = 'Back to the station’s own setting now';
+        info.setAttribute('role', 'status'); back.addEventListener('click', () => change({ station: true }));
+        foot.append(info, back); radio.append(foot);
+        node.append(mine, radio);
 
         const render = () => {
-            if (!plugin.supported()) return;
-            const v = view(), off = !allowed || !v.ready;
-            [[auto, v.agc], [manual, !v.agc]].forEach(([b, on]) => { b.setAttribute('aria-pressed', String(!!on)); b.disabled = off; });
-            ifBox.hidden = v.agc; targetBox.hidden = !v.agc;
-            if (!v.agc) ifGain(-v.if_reduction, -59, -20, minus(v.if_reduction) + ' dB', off);
-            else target(v.setpoint, -60, 0, String(v.setpoint).replace('-', '−') + ' dBFS', off);
-            const dB = v.rf_db && v.rf_db[v.rf_step];
-            rfGain(-v.rf_step, -v.rf_max, 0, (Number.isFinite(dB) ? minus(dB) + ' dB · ' : '') + 'step ' + v.rf_step + ' of ' + v.rf_max, off);
-            back.hidden = !v.held || !allowed;
-            problem.textContent = error || (v.ready ? '' : 'The radio is not running.'); problem.hidden = !problem.textContent;
-            info.textContent = !allowed
-                ? 'Set by the station. To change it, sign in under Settings in this browser, then reload this page.'
-                : v.held ? 'Changed for everyone listening. Goes back when the profile changes, or a minute after the last listener leaves.'
-                : 'This is the station’s own setting. The radio is shared: a change is for everyone listening.';
+            if (!plugin.available()) return;
+            const now = speed();
+            speeds.hidden = !now; noAgc.hidden = !!now; hand.hidden = now !== 'off';
+            buttons.forEach(([value, b]) => b.setAttribute('aria-pressed', String(value === now)));
+            mineValue.textContent = now === 'off' ? offGain + ' dB' : '';
+            handGain(offGain, 0, 96, offGain + ' dB', false, offGain + ' dB');
+
+            radio.hidden = !plugin.supported(); if (radio.hidden) return;
+            const v = view(), disabled = !allowed || !v.ready, min = v.reduction_min, max = v.reduction_max;
+            const total = v.reduction ?? v.station.reduction ?? 40 + min - 20;
+            const below = total - min;
+            auto.setAttribute('aria-pressed', String(!!v.agc)); auto.disabled = disabled;
+            radioValue.textContent = v.agc ? '' : below ? minus(below) + ' dB' : 'Full';
+            rfGain(-total, -max, -min, v.agc ? 'automatic' : below + ' dB below full gain', disabled, v.agc ? 'Auto' : radioValue.textContent);
+            line.classList.toggle('kg-auto', !!v.agc);
+            const left = Math.max(1, Math.ceil(((v.seconds_left ?? 1800) - (performance.now() - heard) / 1000) / 60));
+            info.textContent = error || (!v.ready ? 'The radio is not running.' : v.held ? 'Goes back in ' + left + ' min'
+                : !allowed ? 'Set by the station.' : '');
+            info.classList.toggle('kg-error', !!error);
+            back.hidden = !v.held || !allowed; foot.hidden = !info.textContent && back.hidden;
         };
         panels.push(render); render();
         return { node: node, destroy: () => { panels = panels.filter(fn => fn !== render); node.remove(); } };

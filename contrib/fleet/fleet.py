@@ -25,7 +25,8 @@ from backups import Backups        # noqa: E402
 from beacons import MORNING, Beacons    # noqa: E402
 from decodes import Decodes, where    # noqa: E402
 from fax_archive import FaxArchive
-from history import History        # noqa: E402
+from history import History
+from receiver_lab import ReceiverLab, pair        # noqa: E402
 from mirror import HELPERS, Mirror     # noqa: E402
 from push import Push              # noqa: E402
 from terminals import Terminals    # noqa: E402
@@ -44,6 +45,7 @@ WATCH_NEXT, WATCH_LAST = [int(n) for n in os.environ.get("K2AAM_FLEET_WATCH", "6
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/lab.js": ("lab.js", "text/javascript; charset=utf-8"),
     "/radio.js": ("radio.js", "text/javascript; charset=utf-8"),
     "/care.js": ("care.js", "text/javascript; charset=utf-8"),
     "/graphs.js": ("graphs.js", "text/javascript; charset=utf-8"),
@@ -369,6 +371,16 @@ class Fleet:
             except Exception as error:
                 print("fax archive:", error, file=sys.stderr, flush=True)
             time.sleep(120)
+
+    def lab_forever(self):
+        while True:
+            time.sleep(30)
+            try:
+                if settings()["paused"] or (self.job and self.job["running"]) or BEACONS.running:
+                    continue
+                LAB.poll(config()["receivers"])
+            except Exception as error:
+                print("Receiver Lab skipped:", error, file=sys.stderr, flush=True)
 
     def poll_forever(self):
         while True:
@@ -819,6 +831,32 @@ class Handler(BaseHTTPRequestHandler):
         elif what == "beacons/now":
             error = FLEET.start_beacons(names)
             self.send(409 if error else 200, {"error": error} if error else {"ok": True})
+        elif what == "lab":
+            if not self.admin(who):
+                return True
+            if not receiver or LAB is None:
+                self.send(409, {"error": "Receiver or lab unavailable."})
+                return True
+            try:
+                action = body.get("action")
+                if action == "stop":
+                    LAB.schedule(receiver, None)
+                elif action == "schedule":
+                    LAB.schedule(receiver, pair(body))
+                elif action in ("sample", "trial"):
+                    if (FLEET.job and FLEET.job["running"]) or BEACONS.running:
+                        raise ValueError("Wait for the update or beacon run to finish.")
+                    if body.get("reference") is not None and LAB.snapshot(receiver)["plan"]:
+                        raise ValueError("Stop scheduled readings before connecting the generator.")
+                    if action == "trial" and not isinstance(body.get("trial"), dict):
+                        raise ValueError("Missing trial settings.")
+                    LAB.take(receiver, pair(body), body.get("reference"),
+                             trial=body.get("trial") if action == "trial" else None)
+                elif action != "history":
+                    raise ValueError("Unknown lab request.")
+                self.send(200, LAB.snapshot(receiver))
+            except ValueError as error:
+                self.send(400, {"error": str(error)})
         elif what == "measure":
             wanted = [r for r in config()["receivers"] if r["name"] in names]
             at = body.get("at")
@@ -999,6 +1037,12 @@ if __name__ == "__main__":
     except Exception as error:
         print("fax archive startup:", error, file=sys.stderr, flush=True)
     FLEET = Fleet()
+    LAB = None
+    try:
+        LAB = ReceiverLab(HOME, ask)
+        threading.Thread(target=FLEET.lab_forever, daemon=True).start()
+    except Exception as error:
+        print("Receiver Lab unavailable:", error, file=sys.stderr, flush=True)
     threading.Thread(target=FLEET.chores_forever, daemon=True).start()
     threading.Thread(target=FLEET.poll_forever, daemon=True).start()
     threading.Thread(target=FLEET.fax_forever, daemon=True).start()

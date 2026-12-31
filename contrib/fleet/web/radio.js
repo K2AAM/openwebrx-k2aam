@@ -23,7 +23,7 @@ window.addEventListener('DOMContentLoaded', () => { views.radio = {
         this.tab = pages[tab] ? tab : 'compare';
         const head = el('header', 'server'), tabs = el('nav', 'tabs');
         head.append(el('h1', '', 'Radio'), tabs); box.append(head);
-        for (const [id, text] of [['compare', 'Compare'], ['decodes', 'Decodes'], ['beacons', 'Beacons'], ['noise', 'Noise floor'], ['listening', 'Listeners']]) {
+        for (const [id, text] of [['compare', 'Compare'], ['lab', 'Receiver Lab'], ['decodes', 'Decodes'], ['beacons', 'Beacons'], ['noise', 'Noise floor'], ['listening', 'Listeners']]) {
             const a = link(text, '#radio/' + id); if (id === this.tab) a.setAttribute('aria-current', 'page'); tabs.append(a);
         }
         this.body = el('div'); box.append(this.body); this.ready = false;

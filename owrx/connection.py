@@ -207,7 +207,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         # stack layer 0 reserved for sdr properties
         # stack.addLayer(0, self.sdr.getProps())
         stack.addLayer(1, Config.get())
-        configProps = stack.filter(*OpenWebRxReceiverClient.sdr_config_keys)
+        lab = getattr(self.conn, "receiver_lab", False)
+        keys = self.sdr_config_keys + (["rf_gain", "rfgain_sel", "antenna"] if lab else [])
+        configProps = stack.filter(*keys)
 
         def sendConfig(changes=None):
             if changes is None:
@@ -223,6 +225,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 config["start_offset_freq"] = configProps["start_freq"] - configProps["center_freq"]
             if (changes is None or "profile_id" in changes) and self.sdr is not None:
                 config["sdr_id"] = self.sdr.getId()
+            if lab and self.sdr is not None:
+                config["lab_ready"] = True
             self.write_config(config)
 
         def sendBookmarks(*args):
@@ -354,6 +358,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 elif message["type"] in ("getantenna", "setantenna"):
                     from owrx.antenna_switcher import handle_antenna_message
                     handle_antenna_message(self, message)
+
+                elif message["type"] in ("lab_trial", "lab_restore") and getattr(self.conn, "receiver_lab", False):
+                    from owrx.gain_control import handle_sweep
+                    handle_sweep(self, message)
 
                 elif message["type"] in ("k2aam_getgain", "k2aam_setgain"):
                     from owrx.gain_control import handle_gain_message
@@ -497,6 +505,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         self.write_sdr_error("No SDR Devices available")
 
     def close(self, error: bool = False):
+        if getattr(self, "_sweep_source", None) is not None:
+            from owrx.gain_control import end_sweep
+            end_sweep(self)
         with self.dspLock:
             self.stopDsp()
             if self.sdr is not None:
@@ -698,6 +709,9 @@ class HandshakeMessageHandler(Handler):
                 conn.send("CLIENT DE SERVER server=openwebrx version={version}".format(version=openwebrx_version))
                 # K2AAM: our own measuring tools connect like a listener; status.json does not count them as one
                 conn.k2aam_tool = handshake.get("client", "").startswith("k2aam-")
+                conn.receiver_lab = (handshake.get("client") == "k2aam-receiver-lab"
+                                     and conn.handler.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+                                     and "X-Forwarded-For" not in conn.handler.headers)
                 conn.setMessageHandler(client(conn))
             else:
                 logger.warning('invalid handshake received')

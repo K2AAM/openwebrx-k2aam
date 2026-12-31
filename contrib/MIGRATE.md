@@ -149,7 +149,7 @@ The fork and upstream share a version number, so the `k2aam_dock` folder is the 
 - The page loads with the K2AAM Dock, audio plays, and the waterfall moves.
 - Antenna buttons appear in the dock; switch once and confirm reception changes.
 - Settings → General still shows your profiles and receiver details.
-- More controls → Interface offers K2AAM Dock, RIG skin and Stock; try Stock and switch back.
+- More → Interface offers K2AAM Dock, RIG skin and Stock; try Stock and switch back.
 - If your old `init.js` loaded plugins the fork does not ship, they are still on disk but no longer
   loaded. Re-add their `Plugins.load(...)` lines to the fork's `init.js` in your clone and rebuild,
   or add them on the box knowing the next package install replaces the file.

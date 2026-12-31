@@ -521,6 +521,9 @@ class SdrSource(ABC):
         if c in self.clients:
             return
         self.clients.append(c)
+        if getattr(self, "_sweep_owner", None) and c.getClientClass() is SdrClientClass.USER:
+            from owrx.gain_control import sweep_join
+            sweep_join(self, c)
         c.onStateChange(self.getState())
         hasUsers = self.hasClients(SdrClientClass.USER)
         hasBackgroundTasks = self.hasClients(SdrClientClass.BACKGROUND)

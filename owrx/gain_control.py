@@ -1,16 +1,19 @@
-"""AGC and gain controls for SDRplay receivers, on the receiver page.
+"""The RF gain of an SDRplay, on the receiver page: automatic, or one knob.
 
 A change is an in-memory property overlay, like the antenna switcher's: profiles
 and settings.json are never written. The radio is shared, so a change is heard by
-every listener. It ends when someone asks for the station's own setting, when the
-profile changes, or a minute after the last listener has left.
+every listener. It ends 30 minutes after the last change, when someone asks for the
+station's own setting, when the profile changes, or a minute after the last listener
+has left.
 
-Only someone who may change the station can use it: signed in to the settings
-pages in the same browser, or holding the receiver's magic key if one is set.
-Everyone else sees the setting but cannot change it.
+Everyone may use it, unless "Let listeners change the RF gain" is off for the SDR. Then
+it takes a sign-in to the settings pages in the same browser, or the magic key.
 
-SDRplay gains are gain *reductions*: a bigger number is less gain. The driver does
-not report what the hardware did; the state sent out is what OpenWebRX asked for.
+An SDRplay has two gains, both of them *reductions* in dB: IF and, in steps, RF. The knob
+is their sum. It moves the IF gain first and touches the RF steps only at the ends.
+The driver does not report what the hardware did; the state sent out is what was asked for.
+
+The AGC speed is something else: each listener's own, in owrx/dsp.py.
 """
 
 import logging
@@ -30,6 +33,7 @@ SETPOINT_MIN, SETPOINT_MAX = -60, 0
 DEFAULTS = {"rf_gain": "auto", "rfgain_sel": 0, "agc_setpoint": -30}
 IF_DEFAULT = 40
 RF_STEPS_MAX = 27
+HOLD_SECONDS = 1800
 EMPTY_SECONDS = 60      # a page reload must not end a change
 MIN_INTERVAL = 0.1
 
@@ -146,6 +150,37 @@ def _may_change(client, params):
     return _signed_in(client)
 
 
+def _public(source):
+    props = source.getProps()
+    return "gain_public" not in props or props["gain_public"] is not False
+
+
+def _split(total, station, table):
+    """IF reduction and RF step that add up to `total` dB: the station's RF step while the IF gain can do it."""
+    if table is None:
+        return min(IF_MAX, max(IF_MIN, total)), None
+    step = min(station["rf_step"], len(table) - 1)
+    while total - table[step] > IF_MAX and step < len(table) - 1:
+        step += 1
+    while total - table[step] < IF_MIN and step > 0:
+        step -= 1
+    return min(IF_MAX, max(IF_MIN, total - table[step])), step
+
+
+def _total(described, table):
+    if described["agc"]:
+        return None
+    return described["if_reduction"] + (table[min(described["rf_step"], len(table) - 1)] if table else 0)
+
+
+def _agc_profiles(client):
+    """The station's own AGC speeds, which are in use until a listener picks another."""
+    names = {"Slow": "slow", "Laggy": "slow", "Mid": "med", "Fast": "fast"}
+    stack = client.stack
+    return {mode: names.get(stack[key] if key in stack else None, "slow")
+            for mode, key in (("ssb", "ssb_agc_profile"), ("am", "am_agc_profile"))}
+
+
 def _state(source):
     if source is None or not hasattr(source, "getDriver") or source.getDriver() != "sdrplay":
         return {"supported": False, "sdr_id": source.getId() if source else None}
@@ -160,12 +195,18 @@ def _state(source):
         "rf_db": table,
         "rf_max": len(table) - 1 if table else RF_STEPS_MAX,
         "ready": _is_ready(source),
+        "reduction": _total(state, table),
+        "reduction_min": IF_MIN + (table[0] if table else 0),
+        "reduction_max": IF_MAX + (table[-1] if table else 0),
+        "seconds_left": max(0, round(held.changed + HOLD_SECONDS - time.monotonic())) if held else None,
     })
+    state["station"]["reduction"] = _total(state["station"], table)
     return state
 
 
 def _reply(client, state, allowed=None, error=None):
     value = dict(state)
+    value["agc_profiles"] = _agc_profiles(client)
     if allowed is not None:
         value["allowed"] = allowed
     if error:
@@ -199,6 +240,7 @@ def _make_override(source):
             self.layer = PropertyLayer()
             self.changed = float("-inf")
             self.timer = None
+            self.hold = None
             props = source.getProps()
             self.profile = props["profile_id"] if "profile_id" in props else None
             # Negative priority keeps it above the active profile, clear of the antenna's -10.
@@ -222,6 +264,26 @@ def _make_override(source):
                 self.timer.daemon = True
                 self.timer.start()
 
+        def touch(self):
+            self.changed = time.monotonic()
+            if self.hold is None:
+                self._holdFor(HOLD_SECONDS)
+
+        def _holdFor(self, seconds):
+            self.hold = threading.Timer(seconds, self.onHold)
+            self.hold.daemon = True
+            self.hold.start()
+
+        def onHold(self):
+            with _lock:
+                if getattr(source, "_gain_override", None) is not self:
+                    return
+                left = self.changed + HOLD_SECONDS - time.monotonic()
+                if left > 0:            # moved again since
+                    self._holdFor(left)
+                else:
+                    release(source, self, "30 minutes are over")
+
         def onEmpty(self):
             if not source.hasClients(SdrClientClass.USER):
                 release(source, self, "nobody is listening")
@@ -229,6 +291,8 @@ def _make_override(source):
         def close(self):
             if self.timer is not None:
                 self.timer.cancel()
+            if self.hold is not None:
+                self.hold.cancel()
             self.sub.cancel()
             source.removeClient(self)
 
@@ -241,6 +305,7 @@ def release(source, override, reason):
         if override is None or getattr(source, "_gain_override", None) is not override:
             return
         source._gain_override = None
+        source._sweep_owner = None
         layer = override.layer
         props = source.getProps()
         # A setting that is simply left out is not sent to the radio, which would then
@@ -269,6 +334,22 @@ def _apply(source, params):
     if params.get("station") is True:
         release(source, getattr(source, "_gain_override", None), "asked to")
         return
+    params = dict(params)
+    if "auto" in params or "reduction" in params:       # the knob on the receiver page
+        station, table = current["station"], current["rf_db"]
+        if params.get("auto") is True:
+            params = {"agc": True, "rf_step": min(station["rf_step"], current["rf_max"])}
+        else:
+            if "reduction" in params:
+                total = _whole(params, "reduction", current["reduction_min"], current["reduction_max"])
+            else:                                       # Auto was switched off: somewhere sensible
+                total = station["reduction"]
+                if total is None:
+                    total = IF_DEFAULT + (table[min(station["rf_step"], current["rf_max"])] if table else 0)
+            reduction, step = _split(total, station, table)
+            params = {"agc": False, "if_reduction": reduction}
+            if step is not None:
+                params["rf_step"] = step
     wanted = {}
     if "agc" in params:
         if type(params["agc"]) is not bool:
@@ -297,8 +378,8 @@ def _apply(source, params):
         _nudge(override.layer, wanted["rf_gain"])
     for key, value in wanted.items():
         override.layer[key] = value
-    override.changed = time.monotonic()
-    _log.info("receiver %s: gain set to %s (until the profile changes)", source.getId(), wanted)
+    override.touch()
+    _log.info("receiver %s: gain set to %s", source.getId(), wanted)
 
 
 def handle_gain_message(client, message):
@@ -310,7 +391,7 @@ def handle_gain_message(client, message):
     try:
         with _lock:
             state = _state(source)
-            allowed = bool(state["supported"]) and _may_change(client, params)
+            allowed = bool(state["supported"]) and (_public(source) or _may_change(client, params))
             if message.get("type") == "k2aam_getgain":
                 _reply(client, state, allowed)
                 return
@@ -319,11 +400,13 @@ def handle_gain_message(client, message):
             if not isinstance(params, dict):
                 raise GainError("Invalid gain request.")
             if not allowed:
-                raise GainError("Sign in to Settings to change the gain, then reload this page.")
+                raise GainError("The station does not let listeners change the gain. Sign in to Settings, then reload this page.")
             if params.get("sdr_id") != source.getId():
                 raise GainError("The receiver changed. Try again.")
             if not state["ready"]:
                 raise GainError("The SDR is not running. Wait and try again.")
+            if getattr(source, "_sweep_owner", None):
+                raise GainError("Receiver Lab is measuring gain.")
             _apply(source, params)
             state = _state(source)
             _reply(client, state, allowed)
@@ -333,3 +416,98 @@ def handle_gain_message(client, message):
     except Exception:
         _log.exception("gain request failed")
         _reply(client, state, allowed, "Could not change the gain. Check the server log.")
+
+
+def _fleet_peer(client):
+    """Only a direct TCP connection owned by the receiver's Fleet Unix account."""
+    import pwd
+    if not getattr(client.conn, "receiver_lab", False):
+        return False
+    try:
+        sock = client.conn.handler.connection
+        ip, port = sock.getpeername()[:2]
+        local, server = sock.getsockname()[:2]
+        if any(x not in ("127.0.0.1", "::ffff:127.0.0.1") for x in (ip, local)):
+            return False
+        uid = pwd.getpwnam("k2aam-fleet").pw_uid
+        with open("/proc/net/tcp") as f:
+            for line in f:
+                fields = line.split()
+                if (len(fields) >= 8 and fields[1:4] ==
+                        ["0100007F:%04X" % port, "0100007F:%04X" % server, "01"]):
+                    return int(fields[7]) == uid
+    except (KeyError, OSError, ValueError, AttributeError):
+        pass
+    return False
+
+
+def _alone(source, owner):
+    from owrx.source import SdrClientClass
+    users = source.getClients(SdrClientClass.USER)
+    return owner in users and all(c is owner or getattr(c, "handler", None) is owner for c in users)
+
+
+def end_sweep(client):
+    with _lock:
+        source = getattr(client, "_sweep_source", None)
+        if source is None or getattr(source, "_sweep_owner", None) is not client:
+            return False
+        held = getattr(source, "_gain_override", None)
+        valid = (held is not None and held is client._sweep_layer and _alone(source, client)
+                 and client.sdr is source and _is_ready(source))
+        release(source, client._sweep_layer, "end of Receiver Lab point")
+        return valid
+
+
+def sweep_join(source, joining):
+    with _lock:
+        owner = getattr(source, "_sweep_owner", None)
+        if owner and joining is not owner and getattr(joining, "handler", None) is not owner:
+            end_sweep(owner)
+
+
+def handle_sweep(client, message):
+    """One bounded trial. Never accept arbitrary gain messages via the lab handshake."""
+    with _lock:
+        result = {}
+        try:
+            if message["type"] == "lab_restore":
+                if not end_sweep(client):
+                    raise GainError("Trial interrupted. Check listeners and profile.")
+            else:
+                if not _fleet_peer(client):
+                    raise GainError("Sweep requires the local k2aam-fleet agent.")
+                source = client.sdr
+                state = _state(source)
+                if not state["supported"] or not state["ready"] or not state["rf_db"]:
+                    raise GainError("Use a running RSPdx with antenna labels configured.")
+                if state["held"] or not _alone(source, client):
+                    raise GainError("Release temporary gain and close other listeners first.")
+                props = source.getProps()
+                if "rf_gain" not in props or state["agc"] or float(props["rf_gain"]) != state["if_reduction"]:
+                    raise GainError("Set a valid fixed station IF reduction first.")
+                p = message["params"]
+                if p["profile"] != [source.getId(), props["profile_id"], props["center_freq"], props["samp_rate"],
+                                    props["antenna"] if "antenna" in props else None]:
+                    raise GainError("Active profile or antenna changed.")
+                rf = _whole(p, "rf_step", 0, state["rf_max"])
+                ig = _whole(p, "if_reduction", IF_MIN, IF_MAX)
+                try:
+                    _apply(source, dict(rf_step=rf, if_reduction=ig, agc=False))
+                    client._sweep_source, client._sweep_layer = source, source._gain_override
+                    source._sweep_owner = client
+                    timer = threading.Timer(14, release, (source, client._sweep_layer, "Receiver Lab timeout"))
+                    timer.daemon = True
+                    timer.start()
+                    if not _alone(source, client):
+                        raise GainError("Listener joined.")
+                except Exception:
+                    release(source, getattr(source, "_gain_override", None), "trial failed")
+                    raise
+            result["ok"] = True
+        except GainError as exc:
+            result["error"] = str(exc)
+        except Exception:
+            _log.exception("Receiver Lab request failed")
+            result["error"] = "Trial failed. Check receiver log."
+        client.send({"type": "lab_ack", "value": result})

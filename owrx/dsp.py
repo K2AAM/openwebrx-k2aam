@@ -471,6 +471,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             "nr_threshold": "int",
             "nb_mode": "int",
             "nb_threshold": "num",
+            "agc_speed": RegexValidator(re.compile("^(station|off|slow|med|fast)$")),
+            "agc_gain": "num",
         }
         self.localProps = PropertyValidator(PropertyLayer().filter(*validators.keys()), validators)
 
@@ -508,7 +510,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 nr_enabled=False,
                 nr_threshold=0,
                 nb_mode=0,
-                nb_threshold=12
+                nb_threshold=12,
+                agc_speed="station",
+                agc_gain=40
             ).readonly()
         )
 
@@ -573,6 +577,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             self.props.wireProperty("nr_threshold", self.chain.setNrThreshold),
             self.props.wireProperty("nb_mode", self._updateNoiseBlanker),
             self.props.wireProperty("nb_threshold", self._updateNoiseBlanker),
+            self.props.wireProperty("agc_speed", self._updateAgc),
+            self.props.wireProperty("agc_gain", self._updateAgc),
         ]
 
         # wire power level output
@@ -599,7 +605,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
         self.sdrSource.addClient(self)
 
-        self.rigControl = RigControl(self.props)
+        self.rigControl = None if getattr(getattr(self.handler, "conn", None), "receiver_lab", False) else RigControl(self.props)
 
     def setTransmit(self, tx: bool):
         if self.rigControl is not None:
@@ -608,6 +614,21 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
     def setSecondaryFftSize(self, size):
         self.chain.setSecondaryFftSize(size)
         self.handler.write_secondary_dsp_config({"secondary_fft_size": size})
+
+    def _updateAgc(self, *args):
+        """This listener's own AGC choice, for the modes that have one: SSB, CW and AM."""
+        from csdr.chain.analog import ListenerAgc, Ssb
+        demodulator = self.chain.demodulator
+        if not isinstance(demodulator, ListenerAgc):
+            return
+        speed = self.props["agc_speed"]
+        if speed == "off":
+            dB = min(96.0, max(0.0, float(self.props["agc_gain"])))
+            demodulator.setAgc(None, 10 ** (dB / 20))
+        elif speed == "station":
+            demodulator.setAgc(AgcProfile(self.props["ssb_agc_profile" if isinstance(demodulator, Ssb) else "am_agc_profile"]))
+        else:
+            demodulator.setAgc({"slow": AgcProfile.SLOW, "med": AgcProfile.MID, "fast": AgcProfile.FAST}[speed])
 
     def _getDemodulator(self, demod: Union[str, BaseDemodulatorChain]) -> Optional[BaseDemodulatorChain]:
         if isinstance(demod, BaseDemodulatorChain):
@@ -683,6 +704,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             if demodulator is None:
                 raise ValueError("unsupported demodulator: {}".format(mod))
             self.chain.setDemodulator(demodulator)
+            if self.props["agc_speed"] != "station":
+                self._updateAgc()
 
             if isinstance(demodulator, HdStereo):
                 output = "hd_stereo"
@@ -979,7 +1002,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         for sub in self.subscriptions:
             sub.cancel()
         self.subscriptions = []
-        self.rigControl.stop()
+        if self.rigControl is not None:
+            self.rigControl.stop()
 
     def setProperties(self, props):
         for k, v in props.items():
