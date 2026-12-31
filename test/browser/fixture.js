@@ -78,12 +78,24 @@ window.setupFixture = function () {
         readyState=1;
         selected='Antenna C';
         antennaSupported=true;
+        gain={supported:true,sdr_id:'sdrplay',allowed:true,ready:true,held:false,agc:false,if_reduction:40,rf_step:4,setpoint:-30,
+            station:{agc:false,if_reduction:40,rf_step:4,setpoint:-30},rf_db:[0,3,6,9,12,15,24,27,30,33,36,39,42,45,48,51,54,57,60],rf_max:18};
+        gainDelay=10;
         sent=[];
         allowTune=true;
         requiredKey=null;
         tuneDelay=30;
         scanState={available:true,session:'fixture-scan',running:false,status:'Stopped',sequence:0,events:[],source_id:'sdrplay'};
         send(value){const packet=JSON.parse(value);this.sent.push(packet); if(packet.type==='setantenna')this.selected=packet.params.antenna;
+            if(['k2aam_getgain','k2aam_setgain'].includes(packet.type)){
+                const p={...packet.params};delete p.key;delete p.sdr_id;let error;
+                if(packet.type==='k2aam_setgain'){
+                    if(!this.gain.allowed)error='Sign in';
+                    else if(p.station)this.gain={...this.gain,...this.gain.station,held:false};
+                    else{this.gain={...this.gain,...p,held:true};if(this.gain.agc)this.gain.if_reduction=null;else this.gain.if_reduction??=40;}
+                }
+                const value={...this.gain,...(error?{error}:{})};setTimeout(()=>this.reply({type:'k2aam_gain_state',value}),this.gainDelay);
+            }
             if(packet.type==='ale_scan') {
                 const p=packet.params;
                 if(p.action==='log'||p.action==='export') {

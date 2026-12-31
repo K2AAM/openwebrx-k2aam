@@ -1027,6 +1027,20 @@
         pop.trigger.classList.add('k2aam-nr-menu'); home.append(pop.trigger);
         nr.apply();
     }
+    // AGC and gain of an SDRplay from k2aam_gain; hidden on other radios.
+    function buildGain() {
+        const gain = Plugins.k2aam_gain;
+        if (refs.gain || !refs.toolbar || !gain || !gain._started) return;
+        const pop = popover('gain', 'Radio gain', 'Gain ▴');
+        refs.gain = gain.createPanel(); pop.node.append(refs.gain.node);
+        refs.gainStop = gain.onChange(() => {
+            pop.trigger.hidden = !gain.supported();
+            pop.trigger.textContent = gain.summary() + ' ▴';
+            if (popup !== pop.node) return;
+            if (pop.trigger.hidden) closePopup(); else positionPopup();     // it can have grown
+        });
+        refs.toolbar.append(pop.trigger);
+    }
     // Averaging, peak hold and S-meter calibration from k2aam_scope.
     function buildScope() {
         const scope = Plugins.k2aam_scope;
@@ -1377,6 +1391,7 @@
         buildAudio();
         buildNoise();
         buildScope();
+        buildGain();
         const antenna = $('.rsp-antenna', panel);
         if (antenna && !refs.antennas.contains(antenna)) move(antenna, refs.antennas);
         const sectionIds = new Set(['openwebrx-section-modes', 'openwebrx-section-controls',
@@ -1606,6 +1621,7 @@
             mount();
             // Part of the dock, loaded here so stations with their own init.js get it too.
             if (!Plugins.k2aam_scope) Plugins.load('k2aam_scope');
+            if (!Plugins.k2aam_gain) Plugins.load('k2aam_gain');
             return true;
         } catch (error) {
             console.error(error); if (mounted) plugin.destroy(false); return false;
@@ -1634,6 +1650,7 @@
         if (refs.prop) { refs.prop.destroy(); refs.prop = null; }
         if (refs.audio) { refs.audio.destroy(); refs.audio = null; }
         if (refs.spots) { refs.spots.destroy(); refs.spots = null; }
+        if (refs.gain) { refs.gainStop(); refs.gain.destroy(); refs.gain = null; }
         if (refs.scope) { refs.scope.forEach(part => part.destroy()); refs.scope = null; }
         refs.noise = refs.wfZoom = refs.meter = null;
         refs.toolbar = null;

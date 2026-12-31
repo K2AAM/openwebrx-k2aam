@@ -755,7 +755,8 @@ data=read('htdocs/plugins/receiver/init.js');
         // Console layout: the same plugin arranged as a receiver strip with a side decoder panel.
         const con=await browser.newPage({viewport:{width:1440,height:900}});const conErrors=[];
         con.on('pageerror',e=>conErrors.push(e.message));
-        await con.addInitScript(()=>{try{localStorage.setItem('ui_select_choice','console');}catch(e){}});
+        await con.addInitScript(()=>{try{localStorage.setItem('ui_select_choice','console');}catch(e){}
+            window.setSmeterAbsoluteValue=()=>{};});
         await con.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
         await con.waitForSelector('body.k2aam-console.k2aam-dock-active:not(.k2aam-dock-loading)');
         await con.waitForSelector('.rd-antennas button');
@@ -766,6 +767,55 @@ data=read('htdocs/plugins/receiver/init.js');
         check(await con.locator('#k2aam-dock .rd-nr .rd-label').innerText().then(t=>/noise reduction/i.test(t)),'noise reduction is labelled in the console strip');
         check(await con.evaluate(()=>{const l=document.querySelector('#k2aam-dock .rd-antennas > .rd-label'),b=document.querySelector('#k2aam-dock .rd-antennas button');
             return !!l&&/antenna/i.test(l.textContent)&&l.getBoundingClientRect().height>0&&l.getBoundingClientRect().bottom<=b.getBoundingClientRect().top+1;}),'the antenna buttons have an Antenna label above them');
+        // Radio gain: AGC, IF, RF, from k2aam_gain
+        {
+            const trigger=con.locator('[aria-controls="rd-popover-gain"]'),pop=con.locator('#rd-popover-gain');
+            const gain=()=>con.evaluate(()=>ws.gain),settle=()=>con.waitForTimeout(250);
+            const sets=()=>con.evaluate(()=>ws.sent.filter(m=>m.type==='k2aam_setgain').length);
+            await con.waitForFunction(()=>/−40/.test(document.querySelector('[aria-controls="rd-popover-gain"]')?.textContent||''));
+            check(await trigger.isVisible(),'the Gain button shows the gain in use');
+            await trigger.click();
+            check(/−40 dB/.test(await pop.innerText())&&/−12 dB · step 4 of 18/.test(await pop.innerText()),'IF and RF gain are shown in dB, less gain as a minus');
+            check(!await pop.getByRole('button',{name:'Back to'}).isVisible(),'nothing to go back to at the station setting');
+            await con.screenshot({path:path.join(root,'test-results/k2aam-gain.png')});
+            await pop.getByRole('button',{name:'IF gain: more'}).click();await settle();
+            check((await gain()).if_reduction===39,'more IF gain is one dB less reduction');
+            await pop.getByRole('button',{name:'RF gain: less'}).click();await settle();
+            check((await gain()).rf_step===5&&/−15 dB/.test(await pop.innerText()),'less RF gain is the next step');
+            // dragging: many movements, few messages, the last one counts, and no jumping back meanwhile
+            await con.evaluate(()=>{ws.gainDelay=300;});
+            const before=await sets();
+            const seen=await con.evaluate(async()=>{const i=document.querySelector('#rd-popover-gain input[aria-label="IF gain"]');let steady=true;
+                for(let v=-39;v>=-58;v--){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));if(Number(i.value)!==v)steady=false;}
+                return steady;});
+            check(seen,'a dragged slider stays under the finger');
+            await con.waitForFunction(()=>ws.gain.if_reduction===58);
+            check(await sets()-before<=4,'dragging sends only a few changes');
+            await con.waitForTimeout(500);await con.evaluate(()=>{ws.gainDelay=10;});
+            check(await con.evaluate(()=>Plugins.k2aam_gain.shift())===21,'the change in gain is known in dB: 18 IF and 3 RF');
+            // the S-meter calibration follows the gain
+            const units=()=>con.evaluate(()=>{setSmeterAbsoluteValue(Math.pow(10,-6));const n=document.querySelector('.ksc-units');return n.hidden?null:n.textContent;});
+            await con.evaluate(()=>{currentprofile.smeter_offset=-9;});
+            check(await units()==='S9','S-units are corrected for the changed gain: '+await units());     // the fixture meter reads -85: -85 - 9 + 21 = -73 dBm
+            await pop.getByRole('button',{name:'AGC'}).click();await settle();
+            check((await gain()).agc===true&&/AGC target/.test(await pop.innerText())&&!/IF gain/.test(await pop.innerText()),'AGC hides the IF gain and offers its target');
+            check(await units()===null,'no S-units while AGC moves the gain');
+            await pop.getByRole('button',{name:'AGC target: less'}).click();await settle();
+            check((await gain()).setpoint===-31,'the AGC target can be lowered');
+            check(/AGC •/.test(await trigger.innerText()),'the button marks a changed gain');
+            await pop.getByRole('button',{name:'Manual'}).click();await settle();
+            check((await gain()).agc===false&&(await gain()).if_reduction===40,'back to manual');
+            await pop.getByRole('button',{name:'Back to'}).click();await settle();
+            check((await gain()).held===false&&await units()==='S6','back to the station setting');
+            // someone else's change, announced without "allowed"
+            await con.evaluate(()=>{const {allowed,...rest}=ws.gain;ws.reply({type:'k2aam_gain_state',value:{...rest,if_reduction:50,held:true}});});
+            check(/−50 dB/.test(await pop.innerText())&&await pop.getByRole('button',{name:'IF gain: more'}).isEnabled(),'another listener\'s change shows, and rights are kept');
+            await con.evaluate(()=>{ws.gain.allowed=false;ws.reply({type:'k2aam_gain_state',value:ws.gain});});
+            check(await pop.locator('.kg-panel button:enabled:visible, .kg-panel input:enabled:visible').count()===0&&/sign in/i.test(await pop.innerText()),'a visitor sees the gain but cannot change it');
+            await con.evaluate(()=>{ws.reply({type:'k2aam_gain_state',value:{supported:false,sdr_id:'sdrplay'}});});
+            check(!await trigger.isVisible()&&!await pop.isVisible(),'other radios have no Gain button');
+            await con.evaluate(()=>{delete currentprofile.smeter_offset;setSmeterAbsoluteValue(1e-9);ws.gain.allowed=true;ws.reply({type:'k2aam_gain_state',value:ws.gain});});
+        }
         check(await con.evaluate(()=>!document.body.classList.contains('k2aam-side')&&Math.abs(document.body.getBoundingClientRect().width-innerWidth)<2),'with no decoder running the waterfall keeps the full width');
         await con.evaluate(()=>{UI.setModulation('ft8');const p=$('#openwebrx-panel-wsjt-message').wsjtMessagePanel();
             p.pushMessage({mode:'FT8',timestamp:Date.now(),db:-4,dt:.2,freq:7074812,msg:'CQ K2AAM FN33'});

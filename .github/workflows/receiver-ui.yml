@@ -60,6 +60,8 @@ jobs:
         run: python3 -m unittest test.test_fax test.test_faxschedule test.test_faxservice test.test_weatherfax -v
       - name: Antenna switcher tests
         run: python3 -m unittest discover -s contrib/antenna/tests -v
+      - name: Gain control tests
+        run: python3 -m unittest discover -s contrib/gain/tests -v
       - name: Plugin cache tests
         run: python3 -m unittest discover -s contrib/tests -v
       - name: ALE scanner state and catalog tests
