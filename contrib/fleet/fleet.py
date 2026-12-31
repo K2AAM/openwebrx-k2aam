@@ -843,12 +843,15 @@ class Handler(BaseHTTPRequestHandler):
                     LAB.schedule(receiver, None)
                 elif action == "schedule":
                     LAB.schedule(receiver, pair(body))
-                elif action == "sample":
+                elif action in ("sample", "trial"):
                     if (FLEET.job and FLEET.job["running"]) or BEACONS.running:
                         raise ValueError("Wait for the update or beacon run to finish.")
                     if body.get("reference") is not None and LAB.snapshot(receiver)["plan"]:
                         raise ValueError("Stop scheduled readings before connecting the generator.")
-                    LAB.take(receiver, pair(body), body.get("reference"))
+                    if action == "trial" and not isinstance(body.get("trial"), dict):
+                        raise ValueError("Missing trial settings.")
+                    LAB.take(receiver, pair(body), body.get("reference"),
+                             trial=body.get("trial") if action == "trial" else None)
                 elif action != "history":
                     raise ValueError("Unknown lab request.")
                 self.send(200, LAB.snapshot(receiver))

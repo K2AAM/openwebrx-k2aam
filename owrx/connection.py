@@ -359,6 +359,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                     from owrx.antenna_switcher import handle_antenna_message
                     handle_antenna_message(self, message)
 
+                elif message["type"] in ("lab_trial", "lab_restore") and getattr(self.conn, "receiver_lab", False):
+                    from owrx.gain_control import handle_sweep
+                    handle_sweep(self, message)
+
                 elif message["type"] in ("k2aam_getgain", "k2aam_setgain"):
                     from owrx.gain_control import handle_gain_message
                     handle_gain_message(self, message)
@@ -501,6 +505,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         self.write_sdr_error("No SDR Devices available")
 
     def close(self, error: bool = False):
+        if getattr(self, "_sweep_source", None) is not None:
+            from owrx.gain_control import end_sweep
+            end_sweep(self)
         with self.dspLock:
             self.stopDsp()
             if self.sdr is not None:

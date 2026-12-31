@@ -68,13 +68,31 @@ class ReceiverLab:
             if channels:
                 db.execute("INSERT INTO plans VALUES (?,?,?,?)", (site, *channels, 0))
 
-    def take(self, receiver, channels, level=None, scheduled=False):
+    def take(self, receiver, channels, level=None, scheduled=False, trial=None):
         if not self.lock.acquire(False):
             raise ValueError("A measurement is running. Try again shortly.")
         try:
             at, quiet = channels
             site, now = identity(receiver), time.time()
-            answer, error = self.ask(receiver, "lab", 40, at=at, quiet=quiet)
+            if trial is not None:
+                if (not isinstance(trial, dict) or level is not None or scheduled
+                        or type(trial.get("total")) is not int or trial["total"] not in (6, 9, 12, 15, 18)
+                        or type(trial.get("rf")) is not int or not 0 <= trial["rf"] <= 27
+                        or type(trial.get("ig")) is not int or not 20 <= trial["ig"] <= 59):
+                    raise ValueError("Invalid trial settings.")
+                snap = self.snapshot(receiver)
+                if snap["plan"]:
+                    raise ValueError("Stop logging before a sweep.")
+                base = next((r for r in snap["rows"] if not r.get("trial")), None)
+                if (not base or base.get("reference") is not None or base.get("held")
+                        or base["t"] != trial.get("base") or now-base["t"] > 1200
+                        or (base["at"], base["quiet"]) != channels):
+                    raise ValueError("Measure a fresh on-air baseline at station gain first.")
+                context = [base.get(k) for k in ("key","center","rate","port","ifgr","rfgr")]
+                params = dict(rf=trial["rf"], ig=trial["ig"], context=context)
+                answer, error = self.ask(receiver, "lab-trial", 40, at=at, quiet=quiet, trial=params)
+            else:
+                answer, error = self.ask(receiver, "lab", 40, at=at, quiet=quiet)
             if error or not isinstance(answer, dict):
                 raise ValueError("Update this receiver's agent." if "unknown request" in str(error) else error or "No reading.")
             if answer.get("error"):
@@ -83,6 +101,11 @@ class ReceiverLab:
                        for k in ("signal", "noise", "delta")):
                 raise ValueError("Invalid meter data.")
             entry = dict(answer, at=at, quiet=quiet, t=now, scheduled=scheduled)
+            if trial is not None:
+                if (any(answer.get(k) != base.get(k) for k in ("key", "center", "rate", "port"))
+                        or answer.get("ifgr") != params["ig"] or answer.get("rfgr") != params["rf"]):
+                    raise ValueError("Unexpected trial settings.")
+                entry.update(trial=base["t"], total=trial["total"], held=True)
             if level is not None:
                 entry.update(reference=level, correction=reference(answer, level))
             with closing(sqlite3.connect(self.path)) as db, db:

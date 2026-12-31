@@ -104,6 +104,36 @@ class LabTests(unittest.TestCase):
                 probe.lab_read(*PAIR)
             self.assertEqual(o.close.call_count,2)
 
+    def test_trial_pinned_to_receiver_baseline(self):
+        base = self.lab.take(A, PAIR)
+        trial = dict(rf=3, ig=40, base=base["t"], total=6)
+        for bad in [dict(trial, rf=-1), dict(trial, ig=0), dict(trial, ig=True), dict(trial, base=1)]:
+            with self.assertRaises(ValueError):
+                self.lab.take(A, PAIR, trial=bad)
+        with self.assertRaises(ValueError):
+            self.lab.take(B, PAIR, trial=trial)
+        with self.assertRaises(ValueError):
+            self.lab.take(A, PAIR, level=-73, trial=trial)
+        entry = self.lab.take(A, PAIR, trial=trial)
+        self.assertEqual(entry["trial"], base["t"])
+        self.assertEqual(self.lab.ask.call_args.args[1], "lab-trial")
+        self.lab.schedule(A, PAIR)
+        with self.assertRaises(ValueError):
+            self.lab.take(A, PAIR, trial=trial)
+
+    def test_probe_restores_after_sample_error(self):
+        o = Mock(lock=threading.Lock(), running=True, powers=[], revision=0)
+        o.ready.return_value = "dx|hf"
+        o.cfg = dict(center_freq=15100000, samp_rate=10000000, lab_ready=True, rf_gain=40, rfgain_sel=3)
+        trial = dict(rf=3, ig=40, context=["dx|hf",15100000,10000000,None,40,3])
+        with patch.object(probe, "fetch", return_value={"sdrs":[{"running":True}]}), \
+                patch.object(probe,"Owrx",return_value=o), patch.object(probe.time,"sleep"), \
+                patch.object(probe, "lab_command") as command:
+            with self.assertRaisesRegex(RuntimeError, "Insufficient"):
+                probe.lab_read(*PAIR, trial=trial)
+            self.assertEqual([a.args[1] for a in command.call_args_list], ["lab_trial", "lab_restore"])
+            o.close.assert_called_once()
+
     def test_schedule_skip_and_retry(self):
         self.lab.schedule(A, PAIR)
         self.lab.ask.return_value = ({"error":"Outside passband"}, None)

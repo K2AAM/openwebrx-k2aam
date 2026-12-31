@@ -95,6 +95,42 @@ class GainTests(unittest.TestCase):
         key = SessionStorage.getSharedInstance().startSession({"user": user})
         return Client(self.source, cookie="theme=x; owrx-session=" + key, **kw)
 
+    @unittest.skipUnless(Path("/proc/net/tcp").exists(), "Linux TCP ownership")
+    def test_fleet_peer(self):
+        import os
+        import socket
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            with socket.create_connection(server.getsockname()) as peer, server.accept()[0] as inbound:
+                self.admin.conn.handler.connection = inbound
+                self.admin.conn.receiver_lab = True
+                with mock.patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())):
+                    self.assertTrue(gain._fleet_peer(self.admin))
+                with mock.patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid()+1)):
+                    self.assertFalse(gain._fleet_peer(self.admin))
+
+    def test_sweep(self):
+        self.build(antenna_labels="Loop")
+        s = self.source
+        def trial():
+            gain.handle_sweep(self.admin, dict(type="lab_trial", params=dict(
+                profile=["dx", "p20", 14200000, 250000, None], rf_step=2, if_reduction=45)))
+            return self.admin.got[-1]
+        self.assertIn("error", trial())
+        with mock.patch.object(gain, "_fleet_peer", return_value=True):
+            self.assertIn("error", trial())
+            s.removeClient(self.visitor)
+            self.assertEqual(trial(), {"ok": True})
+            self.assertEqual(s.getProps()["rf_gain"], 45)
+            self.assertTrue(gain.end_sweep(self.admin))
+            self.assertEqual(s.getProps()["rfgain_sel"], 4)
+            self.assertEqual(trial(), {"ok": True})
+            s.addClient(self.visitor)
+            self.assertFalse(gain.end_sweep(self.admin))
+            self.assertEqual(s.getProps()["rf_gain"], 40)
+            self.assertIsNone(s._gain_override)
+
     def get(self, client=None, **params):
         client = client or self.admin
         gain.handle_gain_message(client, {"type": "k2aam_getgain", "params": params})

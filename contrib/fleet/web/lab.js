@@ -1,7 +1,7 @@
 'use strict';
 // The receiver reports raw, averaged linear power converted to dB. Never mix in browser offsets.
 function labExport(rows) {
-    const keys = ['utc','profile','key','center','rate','port','rfgr','ifgr','at','quiet','signal','noise','delta','offset','reference','correction','scheduled'];
+    const keys = ['utc','profile','key','center','rate','port','rfgr','ifgr','at','quiet','signal','noise','delta','offset','reference','correction','scheduled','trial'];
     function cell(v) {
         if (typeof v === 'string' && /^[\s]*[=+@-]/.test(v)) v = "'" + v;
         return '"' + String(v ?? '').replaceAll('"', '""') + '"';
@@ -22,7 +22,7 @@ function labResults(out, rows) {
         return;
     }
     const card = el('section', 'lab-card'), facts = el('dl', 'facts');
-    card.append(el('p', 'small', 'Latest  ·  ' + when(last) + '  ·  ' + last.profile + '  ·  ' + last.at/1000 + ' kHz'));
+    card.append(el('p', 'small', 'Measured  ·  ' + when(last) + '  ·  ' + last.profile + '  ·  ' + last.at/1000 + ' kHz'));
     for (const [key, value] of [['Channel difference', signed(last.delta) + ' dB'], ['Signal + noise', last.signal.toFixed(1) + ' dB'],
         ['Quiet channel', last.noise.toFixed(1) + ' dB'], ['RF state', last.rfgr ?? 'Unknown'], ['IF reduction', last.ifgr ?? 'Unknown'],
         ['Port', last.port ?? 'Unknown']]) {
@@ -35,8 +35,8 @@ function labResults(out, rows) {
         card.append(el('p', 'verdict', 'Suggested absolute offset ' + signed(last.correction) + ' dB. ' + check + ' Nothing applied.'));
     }
     out.append(card);
-    const air = rows.filter(r => r.reference == null);
-    if (air.length) {
+    const air = rows.filter(r => r.reference == null && !r.trial);
+    if (air.length && last.reference == null) {
         const first = air[0], groups = new Map();
         for (const r of air) {
             if (['at','quiet','key','center','rate','port'].some(k => r[k] !== first[k])) continue;
@@ -50,10 +50,10 @@ function labResults(out, rows) {
             return [key, n, (ds[Math.floor(n/2)] + ds[Math.floor((n-1)/2)])/2];
         }).sort((a,b) => b[2]-a[2]);
         out.append(el('h2','gap','Gain comparison'), el('p','small gap', first.profile + ' • ' + first.at/1000 + ' vs ' + first.quiet/1000 +
-            ' kHz • Same port and passband. Repeat each setting across fading. Unknown or automatic settings may vary.'),
+            ' kHz • Matched profile, port and bandwidth.'),
             tableOf(['RF / IF','Samples','Median difference'], stats.map(([k,n,d]) => [k,n,signed(d)+' dB'])));
     }
-    if (air.length) {
+    if (air.length && last.reference == null) {
         const base = air[0], hours = Array.from({length:24}, () => []);
         for (const r of air) {
             if (['at','quiet','key','center','rate','port','rfgr','ifgr'].every(k => r[k] === base[k]))
@@ -85,78 +85,153 @@ function labResults(out, rows) {
                 chart, el('p','small lab-axis','00:00 to 23:00, one bar per hour'), label);
         }
     }
-    const download = el('button','','Export CSV');
-    download.onclick = () => labExport(rows);
-    out.append(el('h2','gap','Recent measurements'), download,
-        tableOf(['Local time','Signal kHz','Quiet kHz','RF / IF','Δ dB','Source','Offset dB'], rows.slice(0,50).map(r =>
-            [when(r), r.at/1000, r.quiet/1000, (r.rfgr ?? '?') + ' / ' + (r.ifgr ?? '?'), signed(r.delta),
-             r.reference != null ? 'SMG ' + r.reference : r.scheduled ? 'Timer' : 'Manual', r.correction])));
+}
+
+function labGrid(text, min, max) {
+    const values = text.split(',').map(s => s.trim());
+    if (values.some(s => !/^\d+$/.test(s) || +s < min || +s > max))
+        throw Error('Enter comma-separated whole numbers from '+min+' to '+max+'.');
+    return [...new Set(values.map(Number))];
+}
+
+function labRank(out, rows, base, complete) {
+    const groups = new Map();
+    const station = Number(base.rfgr ?? 0)+' / '+Number(base.ifgr);
+    for (const row of rows.filter(r => r.trial === base.t)) {
+        const key = row.rfgr+' / '+row.ifgr;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row.delta);
+    }
+    const list = [...groups].map(([key,ds]) => {
+        ds.sort((a,b)=>a-b);
+        return {key,n:ds.length,median:(ds[Math.floor(ds.length/2)]+ds[Math.floor((ds.length-1)/2)])/2,spread:ds.at(-1)-ds[0]};
+    }).sort((a,b)=>b.median-a.median);
+    const best = list[0], current = list.find(r => r.key === station);
+    let verdict = 'Incomplete sweep. No recommendation.';
+    if (complete && current && list.length > 1 && list.every(r=>r.n===3)) {
+        const lead = best.median - list[1].median;
+        verdict = best.median < 6 || best.spread > 3 || current.spread > 3 || list[1].spread > 3 ?
+            'Weak or variable signal. Repeat with a steadier carrier.' :
+            best === current || lead < 2 ? 'Keep station gain. No clear improvement.' :
+            'Try RF '+best.key.split(' / ')[0]+' / IF '+best.key.split(' / ')[1]+' dB. '+signed(best.median-current.median)+' dB vs station. Confirm on another signal.';
+    }
+    out.replaceChildren(el('p','small',base.profile+'  ·  '+base.at/1000+' kHz / '+base.quiet/1000+' kHz  ·  '+new Date(base.t*1000).toLocaleString()),el('p','lab-verdict',verdict),tableOf(['RF / IF','Runs','Median Δ dB','Range dB'],
+        list.map(r=>[r.key+(r===current?' · station':''),r.n,signed(r.median),r.spread.toFixed(1)])));
 }
 
 pages.lab = {
     build(box) {
         if (!state.terminal) return box.append(el('p','','Receiver Lab requires RadioOps terminal access.'));
-        const site = el('select'), mode = el('select'), at = el('input'), quiet = el('input'), level = el('input');
-        for (const r of state.receivers) site.add(new Option(r.name, r.name));
+        const panel=el('section','lab-panel'), strip=el('div','lab-strip'), site=el('select'), status=el('span','small');
+        site.setAttribute('aria-label','Receiver');
+        for (const r of state.receivers) site.add(new Option(r.name,r.name));
         if (!site.length) return box.append(el('p','','Add a receiver in Settings first.'));
-        mode.add(new Option('On air','air')); mode.add(new Option('SMG calibration','smg'));
-        const fields = el('div','lab-fields'), tools = el('div','filters'), out = el('div'), notice = el('p','small gap');
-        const plan = el('p','small gap'), hint = el('p','small gap');
+        const refresh=el('button','link','Refresh'), tabs=el('div','lab-tabs'), fields=el('div','lab-fields');
+        strip.append(site,status,refresh);
+        function input(label,value) {
+            const wrap=el('label','small',label), node=el('input');
+            node.setAttribute('aria-label',label);
+            node.type='text'; node.value=value;
+            if (!label.startsWith('RF') && !label.startsWith('IF')) node.inputMode='decimal';
+            wrap.append(node); fields.append(wrap);
+            return node;
+        }
+        const at=input('Signal · kHz','14200'), quiet=input('Quiet · kHz','14210'), level=input('Input · dBm','-73');
+        const rf=input('RF steps','0'), ig=input('IF reduction · dB','40,45,50');
+        const run=el('button','main'), timer=el('button','','Log every 15 min'), stop=el('button','','Stop logging');
+        const cancel=el('button','sure','Stop sweep'), tools=el('div','filters'), plan=el('span','small');
+        const hint=el('p','small'), notice=el('p','lab-note'), out=el('div'), ranking=el('div');
         notice.setAttribute('role','status');
-        for (const [label, input, value] of [['Receiver',site],['Source',mode],['Signal · kHz',at,'14200'],['Quiet · kHz',quiet,'14210'],['Input · dBm',level,'-73']]) {
-            const field = el('label','small',label);
-            input.setAttribute('aria-label', label);
-            if (value) { input.type = 'text'; input.inputMode = 'decimal'; input.value = value; }
-            field.append(input); fields.append(field);
+        tools.append(run,cancel,timer,stop,plan);
+        panel.append(strip,tabs,fields,tools,hint,notice,ranking,out); box.append(panel);
+        let mode='air', busy=false, alive=true, stopped=false, rows=[], active=null;
+        for (const [key,label] of [['air','Measure'],['sweep','Gain sweep'],['smg','SMG calibration'],['log','History']]) {
+            const btn=el('button','',label);
+            btn.dataset.mode=key;
+            btn.onclick=()=>{mode=key; notice.textContent=''; render();};
+            tabs.append(btn);
         }
-        const run = el('button','main','Measure pair'), timer = el('button','','Log every 15 min'), stop = el('button','','Stop logging'), refresh = el('button','','Refresh');
-        tools.append(run,timer,stop,refresh);
-        box.append(el('h2','gap','Receiver Lab'), el('p','small gap','Uses one temporary listener on the active profile. No changes to the receiver, gain or antenna.'),
-                   fields,hint,tools,plan,notice,out);
-        let busy = false, active = null, alive = true;
-        function explain() {
-            const smg = mode.value === 'smg';
-            level.parentElement.hidden = !smg; timer.hidden = smg; stop.hidden = !active;
-            hint.textContent = smg ? 'Stop logging and disable bias-T. Connect a known unmodulated tone directly, with fixed gain. Enter the level at the SDR input. A shared receiver will lose antenna reception during this test.' :
-                'Choose a clear comparison channel. Samples are sequential, 2 seconds each. The difference includes fading and interference. Change gain manually between runs.';
-            run.disabled = busy || (smg && !!active);
+        function render() {
+            const sweep=mode==='sweep', smg=mode==='smg', log=mode==='log';
+            for (const b of tabs.children) b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+            fields.hidden=log; level.parentElement.hidden=!smg;
+            rf.parentElement.hidden=ig.parentElement.hidden=!sweep;
+            timer.hidden=mode!=='air'||!!active; stop.hidden=!active; cancel.hidden=!sweep||!busy;
+            run.hidden=log; run.textContent=sweep?'Start sweep':smg?'Measure offset':'Measure pair';
+            for (const item of panel.querySelectorAll('input,select,button')) item.disabled=busy;
+            cancel.disabled=false; run.disabled=busy || (!!active && (sweep||smg));
+            hint.textContent=smg?'Bias-T off. Use fixed station gain and an unmodulated tone. Enter the level at the SDR input.':
+                sweep?'Close listeners and release the Gain button. Three passes, up to six combinations including station gain. Each point restores station gain. Keep this tab open.':
+                log?'Local time · Last 30 days · CSV includes all retained readings.':
+                'AM 6 kHz · Two seconds per channel. Pick a steady carrier and a nearby clear frequency.';
+            plan.textContent=active?'Logging '+active.map(n=>n/1000).join(' / ')+' kHz':'Automatic logging off';
+            const last=rows[0], live=state.receivers.find(r=>r.name===site.value)?.data?.sdrs?.[0];
+            status.textContent=(live?.active_profile || 'Profile unavailable')+'  ·  '+(live?.listeners ?? '—')+' listening'+
+                (last?'  ·  Last sample '+last.profile+' / port '+(last.port??'—'):'');
+            ranking.hidden=!sweep; out.replaceChildren();
+            if (log) {
+                const csv=el('button','','Export CSV');
+                csv.onclick=()=>labExport(rows); csv.disabled=!rows.length;
+                out.append(csv,tableOf(['Time','Profile / port','kHz','RF / IF','Δ dB','Source','Offset'],
+                    rows.slice(0,100).map(r=>[new Date(r.t*1000).toLocaleString(),r.profile+' / '+(r.port??'—'),
+                        r.at/1000,(r.rfgr??'—')+' / '+(r.ifgr??'—'),signed(r.delta),r.trial?'Sweep':r.reference!=null?'SMG':r.scheduled?'Timer':'Manual',r.correction])));
+            } else if (!sweep) {
+                const samples=rows.filter(r=>!r.trial && (r.reference!=null)===smg);
+                if (!samples.length && smg) out.append(el('p','small','No samples yet. Measure a known tone at fixed gain.'));
+                else labResults(out,samples);
+            } else if (!ranking.childElementCount) {
+                const point=rows.find(r=>r.trial);
+                const base=point && rows.find(r=>!r.trial && r.t===point.trial);
+                if (base) labRank(ranking,rows,base,point.total===rows.filter(r=>r.trial===base.t).length);
+            }
         }
-        const request = async (action, silent=false) => {
+        async function request(action) {
             if (busy || !alive) return;
-            const hz = input => Math.round(Number(input.value.trim().replace(',', '.')) * 1000);
-            const data = {action, names:[site.value], at:hz(at), quiet:hz(quiet)};
-            if (action === 'sample' && mode.value === 'smg') {
-                data.reference = Number(level.value);
-                if (!(data.reference >= -120 && data.reference <= -40)) {
-                    notice.textContent = 'Enter a reference between −120 and −40 dBm.'; return;
-                }
+            const hz=node=>Math.round(Number(node.value.trim().replace(',','.'))*1000);
+            const data={names:[site.value],at:hz(at),quiet:hz(quiet)};
+            async function send(action,extra={}) {
+                const reply=await call('/api/lab',{...data,action,...extra});
+                active=reply.plan; rows=reply.rows;
+                if (active && reply.skipped) notice.textContent=reply.skipped;
+                return rows[0];
             }
-            busy = true;
-            const controls = [...fields.querySelectorAll('select,input'),...tools.children];
-            if (!silent) {
-                controls.forEach(c => c.disabled = true);
-                notice.textContent = action === 'sample' ? 'Measuring both channels…' : 'Loading…';
-            }
-            const name = site.value;
+            stopped=false; busy=true; render();
+            notice.textContent=action==='sample'?'Measuring both channels…':'';
             try {
-                const reply = await call('/api/lab', data);
-                if (!alive || name !== site.value) return;
-                active = reply.plan;
-                plan.textContent = active ? 'Logging ' + active.map(n => n/1000).join(' / ') + ' kHz every 15 min. Skips unavailable profiles.' : 'Automatic logging off';
-                if (active && reply.skipped) plan.textContent += ' Last sample skipped. ' + reply.skipped;
-                if (!silent) notice.textContent = '';
-                labResults(out,reply.rows);
-            } catch (e) { notice.textContent = e.message; }
-            finally {
-                busy = false; controls.forEach(c => c.disabled = false); explain();
-                if (alive && name !== site.value) request('history');
-            }
+                if (action!=='sweep') {
+                    await send(action,action==='sample' && mode==='smg'?{reference:Number(level.value)}:{});
+                    if (!active) notice.textContent='';
+                    return;
+                }
+                const points=labGrid(rf.value,0,27).flatMap(r=>labGrid(ig.value,20,59).map(i=>[r,i]));
+                if (points.length>6) throw Error('Choose up to six combinations.');
+                if (!confirm('Temporarily change gain on '+site.value+'? This affects background decoders. Allow up to three minutes.')) return;
+                ranking.replaceChildren();
+                notice.textContent='Checking station gain…';
+                const base=await send('sample');
+                if (base.held || !(Number(base.ifgr)>=20 && Number(base.ifgr)<=59)) throw Error('Use fixed station gain and release the Gain button.');
+                const station=[Number(base.rfgr??0),Number(base.ifgr)];
+                if (!points.some(([r,i])=>r===station[0] && i===station[1])) points.unshift(station);
+                if (points.length<2 || points.length>6) throw Error('Choose 2–6 combinations including station RF / IF '+station.join(' / ')+'.');
+                const queue=[...points,...points.slice().reverse(),...points];
+                for (const [j,[r,i]] of queue.entries()) {
+                    if (!alive || stopped) break;
+                    notice.textContent='Point '+(j+1)+' of '+queue.length+'   ·   RF '+r+' / IF '+i+' dB';
+                    await send('trial',{trial:{rf:r,ig:i,base:base.t,total:queue.length}});
+                    labRank(ranking,rows,base,j===queue.length-1);
+                }
+                notice.textContent=(stopped?'Stopped':'Complete')+'. Station settings retained.';
+            } catch(e) {notice.textContent=e.message;}
+            finally {busy=false; if(alive) render();}
+        }
+        site.onchange=()=>{rows=[]; active=null; ranking.replaceChildren(); request('history');};
+        run.onclick=()=>request(mode==='sweep'?'sweep':'sample');
+        timer.onclick=()=>request('schedule'); stop.onclick=()=>request('stop'); refresh.onclick=()=>request('history');
+        cancel.onclick=()=>{stopped=true; notice.textContent='Stopping after this point…';};
+        this.tick=()=>{
+            if (active && !busy && !panel.contains(document.activeElement)) request('history');
         };
-        site.onchange = () => { active = null; plan.textContent = ''; out.replaceChildren(); request('history'); };
-        mode.onchange = explain; run.onclick = () => request('sample'); timer.onclick = () => request('schedule');
-        stop.onclick = () => request('stop'); refresh.onclick = () => request('history');
-        this.tick = () => { if (active) request('history',true); };
-        this.leave = () => { alive = false; this.tick = null; };
-        explain(); request('history');
+        this.leave=()=>{alive=false; this.tick=null;};
+        request('history');
     }
 };

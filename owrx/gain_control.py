@@ -241,6 +241,7 @@ def release(source, override, reason):
         if override is None or getattr(source, "_gain_override", None) is not override:
             return
         source._gain_override = None
+        source._sweep_owner = None
         layer = override.layer
         props = source.getProps()
         # A setting that is simply left out is not sent to the radio, which would then
@@ -324,6 +325,8 @@ def handle_gain_message(client, message):
                 raise GainError("The receiver changed. Try again.")
             if not state["ready"]:
                 raise GainError("The SDR is not running. Wait and try again.")
+            if getattr(source, "_sweep_owner", None):
+                raise GainError("Receiver Lab is measuring gain.")
             _apply(source, params)
             state = _state(source)
             _reply(client, state, allowed)
@@ -333,3 +336,98 @@ def handle_gain_message(client, message):
     except Exception:
         _log.exception("gain request failed")
         _reply(client, state, allowed, "Could not change the gain. Check the server log.")
+
+
+def _fleet_peer(client):
+    """Only a direct TCP connection owned by the receiver's Fleet Unix account."""
+    import pwd
+    if not getattr(client.conn, "receiver_lab", False):
+        return False
+    try:
+        sock = client.conn.handler.connection
+        ip, port = sock.getpeername()[:2]
+        local, server = sock.getsockname()[:2]
+        if any(x not in ("127.0.0.1", "::ffff:127.0.0.1") for x in (ip, local)):
+            return False
+        uid = pwd.getpwnam("k2aam-fleet").pw_uid
+        with open("/proc/net/tcp") as f:
+            for line in f:
+                fields = line.split()
+                if (len(fields) >= 8 and fields[1:4] ==
+                        ["0100007F:%04X" % port, "0100007F:%04X" % server, "01"]):
+                    return int(fields[7]) == uid
+    except (KeyError, OSError, ValueError, AttributeError):
+        pass
+    return False
+
+
+def _alone(source, owner):
+    from owrx.source import SdrClientClass
+    users = source.getClients(SdrClientClass.USER)
+    return owner in users and all(c is owner or getattr(c, "handler", None) is owner for c in users)
+
+
+def end_sweep(client):
+    with _lock:
+        source = getattr(client, "_sweep_source", None)
+        if source is None or getattr(source, "_sweep_owner", None) is not client:
+            return False
+        held = getattr(source, "_gain_override", None)
+        valid = (held is not None and held is client._sweep_layer and _alone(source, client)
+                 and client.sdr is source and _is_ready(source))
+        release(source, client._sweep_layer, "end of Receiver Lab point")
+        return valid
+
+
+def sweep_join(source, joining):
+    with _lock:
+        owner = getattr(source, "_sweep_owner", None)
+        if owner and joining is not owner and getattr(joining, "handler", None) is not owner:
+            end_sweep(owner)
+
+
+def handle_sweep(client, message):
+    """One bounded trial. Never accept arbitrary gain messages via the lab handshake."""
+    with _lock:
+        result = {}
+        try:
+            if message["type"] == "lab_restore":
+                if not end_sweep(client):
+                    raise GainError("Trial interrupted. Check listeners and profile.")
+            else:
+                if not _fleet_peer(client):
+                    raise GainError("Sweep requires the local k2aam-fleet agent.")
+                source = client.sdr
+                state = _state(source)
+                if not state["supported"] or not state["ready"] or not state["rf_db"]:
+                    raise GainError("Use a running RSPdx with antenna labels configured.")
+                if state["held"] or not _alone(source, client):
+                    raise GainError("Release temporary gain and close other listeners first.")
+                props = source.getProps()
+                if "rf_gain" not in props or state["agc"] or float(props["rf_gain"]) != state["if_reduction"]:
+                    raise GainError("Set a valid fixed station IF reduction first.")
+                p = message["params"]
+                if p["profile"] != [source.getId(), props["profile_id"], props["center_freq"], props["samp_rate"],
+                                    props["antenna"] if "antenna" in props else None]:
+                    raise GainError("Active profile or antenna changed.")
+                rf = _whole(p, "rf_step", 0, state["rf_max"])
+                ig = _whole(p, "if_reduction", IF_MIN, IF_MAX)
+                try:
+                    _apply(source, dict(rf_step=rf, if_reduction=ig, agc=False))
+                    client._sweep_source, client._sweep_layer = source, source._gain_override
+                    source._sweep_owner = client
+                    timer = threading.Timer(14, release, (source, client._sweep_layer, "Receiver Lab timeout"))
+                    timer.daemon = True
+                    timer.start()
+                    if not _alone(source, client):
+                        raise GainError("Listener joined.")
+                except Exception:
+                    release(source, getattr(source, "_gain_override", None), "trial failed")
+                    raise
+            result["ok"] = True
+        except GainError as exc:
+            result["error"] = str(exc)
+        except Exception:
+            _log.exception("Receiver Lab request failed")
+            result["error"] = "Trial failed. Check receiver log."
+        client.send({"type": "lab_ack", "value": result})

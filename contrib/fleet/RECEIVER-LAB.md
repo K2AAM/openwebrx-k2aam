@@ -3,8 +3,8 @@
 Open **Radio → Receiver Lab** with a RadioOps account that has terminal access.
 No Codex service, new port or extra SSH permission is needed. Each measurement
 uses a temporary local OpenWebRX client with its own AM demodulator. It consumes
-a client slot and CPU for several seconds. It sends no profile, RF gain, antenna
-or rig commands. The receiver must have one running SDR. Test one site first.
+a client slot and CPU for several seconds. Only **Gain sweep** temporarily changes gain. No operation selects a profile,
+changes antennas or sends rig commands. The receiver must have one running SDR. Test one site first.
 
 ## Install from a clean checkout
 
@@ -21,8 +21,19 @@ git switch -c radioops-receiver-lab FETCH_HEAD
 contrib/setup.sh --no-pull
 ```
 
-For an already checked out pilot branch use git switch radioops-receiver-lab
-and review updates before running setup. A control host with a newer Fleet
+If the working pilot is already checked out, use the following during idle time
+on the control host and the receiver under test. Run once if they are the same.
+Check for a clean tree and the radioops-receiver-lab branch first.
+
+```sh
+cd ~/openwebrx-k2aam
+git status --short --branch
+git rev-parse HEAD
+git pull --ff-only origin radioops-receiver-lab
+contrib/setup.sh --no-pull
+```
+
+Keep the printed commit for rollback. A control host with a newer Fleet
 VERSION may skip this UI. Older receiver agents still work for existing tools.
 To roll back, stop logging, switch to the original branch and rerun
 contrib/setup.sh --no-pull. The history database remains on disk.
@@ -55,6 +66,35 @@ contrib/setup.sh --no-pull. The history database remains on disk.
    CSV frequencies are Hz, timestamps UTC, levels raw dB and offsets dB.
    The control host keeps up to 3000 readings per site for 30 days in
    /var/lib/k2aam-fleet/receiver-lab.sqlite3. No IQ or audio is saved.
+
+## Gain sweep
+
+Use **Measure** and **SMG calibration** independently of the optimizer. The
+sweep is an on-air test. Disconnect the generator and reconnect the antenna
+before starting it. Repeat calibration after saving a different gain.
+
+1. Pick one receiver. Keep its active HF profile and loop mode fixed. Stop
+   logging, close receiver tabs and release any Gain override. Use a manual
+   station IF reduction (20–59 dB). The RSPdx needs configured antenna labels.
+2. Use a steady carrier and a quiet channel. Enter RF step indexes and IF
+   reductions as comma-separated integers. Start with your current RF step
+   and IF 40,45,50. The station pair is included automatically. Allow two
+   to six distinct pairs. A larger IF reduction means less gain.
+3. Confirm **Start sweep** and leave the page open. A baseline pins the
+   active profile, port and configured gain. Each pair runs three times with
+   the second pass reversed. Stop finishes the current point. A new listener
+   ends the override. Background decoding can be affected during each trial.
+4. Only the local k2aam-fleet TCP client can request a trial. Linux must allow
+   OpenWebRX to read the loopback connection owner in /proc/net/tcp.
+   Each point releases its overlay before returning. Disconnect, a profile
+   change or a 14-second watchdog also releases it. If interrupted, check the
+   station gain before trying again. No profile settings are written.
+5. The suggested pair needs at least a 2 dB lead in median channel difference,
+   a winning difference of at least 6 dB and a range no larger than 3 dB for
+   the top two and station pair. These are screening thresholds. Verify on
+   another signal and check for overload before saving a profile manually.
+   Repeat on each profile and at different times of day. **History** keeps
+   individual points and exports them with a shared trial timestamp.
 
 ## SMG calibration
 

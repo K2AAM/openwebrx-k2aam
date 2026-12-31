@@ -116,6 +116,7 @@ class Owrx:
     def __init__(self, lab=False):
         self.ws = websocket.create_connection(f"ws://{OWRX}/ws/", timeout=0.5)
         self.lab = lab
+        self.ack = threading.Event()
         self.powers = []
         self.revision = 0
         self.gain_held = False      # changed for now with the Gain button, so not the station's setting
@@ -159,6 +160,9 @@ class Owrx:
             if j.get("type") == "profiles":
                 with self.lock:
                     self.profiles = {p["id"]: p["name"] for p in j["value"]}
+            if self.lab and j.get("type") == "lab_ack":
+                self.answer = j["value"]
+                self.ack.set()
             if self.lab and j.get("type") == "smeter":
                 with self.lock:
                     self.powers.append(float(j["value"]))
@@ -284,12 +288,22 @@ def lab_window(center, rate, at, quiet):
         raise RuntimeError("Separate the two 6 kHz channels by at least 6 kHz.")
 
 
-def lab_read(at, quiet):
+def lab_command(o, command, **params):
+    o.ack.clear()
+    o.ws.send(json.dumps(dict(type=command, params=params)))
+    if not o.ack.wait(3):
+        raise RuntimeError("No trial acknowledgement. Check receiver version and station gain.")
+    if not o.answer.get("ok"):
+        raise RuntimeError(o.answer.get("error", "Gain trial failed."))
+
+
+def lab_read(at, quiet, trial=None):
     """Use the actual receiver meter in a private DSP channel. Never select a profile."""
     radios = fetch("status.json")["sdrs"]
     if len(radios) != 1 or not radios[0].get("running"):
         raise RuntimeError("Receiver Lab requires one running SDR.")
     o = Owrx(lab=True)
+    pending = False
     try:
         home = o.ready()
         with o.lock:
@@ -298,6 +312,18 @@ def lab_read(at, quiet):
             raise RuntimeError("Update OpenWebRX on this receiver to enable Receiver Lab.")
         center = c["center_freq"]
         lab_window(center, c["samp_rate"], at, quiet)
+        if trial is not None:
+            profile = [c.get(k) for k in ("sdr_id", "profile_id", "center_freq", "samp_rate", "antenna")]
+            if trial["context"] != [home, center, c["samp_rate"], c.get("antenna"), c.get("rf_gain"), c.get("rfgain_sel")]:
+                raise RuntimeError("Profile, antenna or station gain changed. Measure a new baseline.")
+            lab_command(o, "lab_trial", profile=profile, rf_step=trial["rf"], if_reduction=trial["ig"])
+            pending = True
+            time.sleep(0.5)
+            with o.lock:
+                c, revision = o.cfg.copy(), o.revision
+            if ([c.get(k) for k in ("sdr_id", "profile_id", "center_freq", "samp_rate", "antenna")] != profile
+                    or float(c["rf_gain"]) != trial["ig"] or int(c["rfgain_sel"]) != trial["rf"]):
+                raise RuntimeError("Trial settings were not confirmed.")
         o.ws.send(json.dumps(dict(type="k2aam_getgain", params={})))
         def read(hz, start):
             params = dict(mod="am", low_cut=-3000, high_cut=3000, offset_freq=int(hz-center),
@@ -316,12 +342,19 @@ def lab_read(at, quiet):
             return meter_db(values), len(values)
         signal, count = read(at, True)
         noise, other = read(quiet, False)
+        if pending:
+            pending = False
+            lab_command(o, "lab_restore")
         return dict(profile=o.profiles.get(home, home), key=home, center=center, rate=c["samp_rate"],
                     port=c.get("antenna"), ifgr=c.get("rf_gain"), rfgr=c.get("rfgain_sel"),
                     offset=c.get("smeter_offset"), signal=signal, noise=noise,
                     delta=round(signal-noise, 2), samples=[count, other], held=o.gain_held)
     finally:
-        o.close()
+        try:
+            if pending:
+                lab_command(o, "lab_restore")
+        finally:
+            o.close()
 
 
 def measure_at(at):
@@ -491,12 +524,13 @@ def main():
     ap.add_argument("--interval", type=int, default=15, help="minutes between sweeps (aligned to the clock)")
     ap.add_argument("--profiles", help="comma-separated band names to sweep (default: all)")
     ap.add_argument("--at", type=int, metavar="HZ", help="measure one frequency and print it as JSON")
+    ap.add_argument("--trial", action="store_true")
     ap.add_argument("--lab", nargs=2, type=int, metavar=("SIGNAL", "QUIET"))
     a = ap.parse_args()
     if a.lab:
         real, sys.stdout = sys.stdout, sys.stderr
         try:
-            answer = lab_read(*a.lab)
+            answer = lab_read(*a.lab, trial=json.load(sys.stdin) if a.trial else None)
         except Exception as e:
             answer = {"error": str(e)[:180]}
         print(json.dumps(answer, allow_nan=False), file=real)
