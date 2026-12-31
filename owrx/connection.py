@@ -359,6 +359,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                     from owrx.antenna_switcher import handle_antenna_message
                     handle_antenna_message(self, message)
 
+                elif message["type"] in ("k2aam_getgain", "k2aam_setgain"):
+                    from owrx.gain_control import handle_gain_message
+                    handle_gain_message(self, message)
+
                 elif message["type"] == "ale_scan":
                     from owrx.ale_scan import request as ale_scan_request
                     try:

@@ -11,7 +11,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_scope;
-    plugin._version = '0.2';
+    plugin._version = '0.3';
 
     const PEAK_FALL = 2;            // spectrum peak hold in "falls slowly": dB per second
     const HOVER_FALL = 6;           // the hover picture forgets this fast, so a voice survives a pause
@@ -141,6 +141,8 @@
     // offset = dBm at the antenna minus the meter's dB reading. It holds for one gain setting.
     const profileKey = () => typeof currentprofile !== 'undefined' && currentprofile ? currentprofile.sdr_id + '|' + currentprofile.profile_id : '';
     const deviceKey = () => typeof currentprofile !== 'undefined' && currentprofile ? currentprofile.sdr_id + '|*' : '';
+    // Less gain than the station's own setting, in dB (k2aam_gain); null when AGC hides it.
+    const gainShift = () => Plugins.k2aam_gain && typeof Plugins.k2aam_gain.shift === 'function' ? Plugins.k2aam_gain.shift() : 0;
     function offsetInfo() {
         for (const key of [profileKey(), deviceKey()]) if (Number.isFinite(calibration[key])) return { value: calibration[key], from: 'browser', key: key };
         const station = typeof currentprofile !== 'undefined' && currentprofile ? currentprofile.smeter_offset : null;
@@ -175,9 +177,9 @@
         mark.style.left = (meterFraction(meter.peak) * 100).toFixed(1) + '%';
         let units = document.querySelector('.ksc-units');
         if (!units || units.nextElementSibling !== text) { if (units) units.remove(); units = el('span', 'ksc-units'); text.before(units); }
-        const info = offsetInfo();
-        units.hidden = !info;
-        if (info) units.textContent = sUnits(level + info.value, UI.getFrequency());
+        const info = offsetInfo(), shift = gainShift();
+        units.hidden = !info || shift === null;
+        if (!units.hidden) units.textContent = sUnits(level + info.value + shift, UI.getFrequency());
     }
     // Two seconds of meter readings, averaged as power.
     function steadyLevel() {
@@ -188,7 +190,9 @@
         if (!Number.isFinite(dBm) || dBm < -140 || dBm > 20) throw new Error('Enter the generator level in dBm, between −140 and 20.');
         const level = steadyLevel();
         if (level === null) throw new Error('The signal meter is not running. Start the receiver audio and try again.');
-        const offset = Math.round((dBm - level) * 10) / 10;
+        const shift = gainShift();
+        if (shift === null) throw new Error('The gain was changed under Gain. Go back to the station’s setting first.');
+        const offset = Math.round((dBm - level - shift) * 10) / 10;     // for the station's own gain
         delete calibration[profileKey()];
         calibration[everyProfile === false ? profileKey() : deviceKey()] = offset;
         save('calibration', calibration); changed();
@@ -486,6 +490,9 @@
             const info = offsetInfo();
             state.textContent = !info ? 'Not calibrated, so only dB is shown.'
                 : info.from === 'receiver' ? 'Calibrated by the station (' + info.value + ' dB).' : 'Calibrated in this browser (' + info.value + ' dB).';
+            const shift = gainShift();
+            if (info && shift === null) state.textContent += ' No S-units while the gain is changed: AGC moves it.';
+            else if (info && shift) state.textContent += ' Corrected by ' + (shift > 0 ? '+' : '−') + Math.abs(shift) + ' dB for the changed gain.';
             clear.hidden = !info || info.from !== 'browser';
         });
     };
@@ -513,6 +520,10 @@
         if (plugin._started) return true;
         plugin._started = true;
         watchSocket(); window.setInterval(watchSocket, 1000);
+        const gainWait = window.setInterval(() => {
+            if (!Plugins.k2aam_gain || !Plugins.k2aam_gain._started) return;
+            window.clearInterval(gainWait); Plugins.k2aam_gain.onChange(changed);
+        }, 500);
         const original = window.setSmeterAbsoluteValue;
         if (typeof original === 'function') window.setSmeterAbsoluteValue = function (value) {
             const result = original.apply(this, arguments);

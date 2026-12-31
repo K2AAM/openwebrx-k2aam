@@ -30,6 +30,26 @@ Now connect the antenna and adjust:
 **Check again after dark**, when shortwave broadcasters are strongest. A setting that is fine in the
 afternoon can overload in the evening.
 
+### Changing the gain while listening
+
+The **Gain** button in the Console does the same without opening Settings. It has AGC on or off, the
+AGC target, and IF and RF gain. Here right means more gain, and a reduction of 40 is shown as −40 dB.
+
+- **You must be signed in to Settings** in the same browser. Sign in, then reload the receiver page.
+  If the station has a magic key, entering it works too. Everyone else sees the gain but cannot change it.
+- **Everyone listening hears the change.** There is one radio.
+- **It is not saved.** The station's own setting comes back when you press *Back to the station's
+  setting*, when the profile changes, or a minute after the last listener leaves. To keep a setting,
+  enter it in the table above; −40 dB is entered as 40, and RF gain as its step number.
+- **S-units** are corrected while both the station and you use manual gain. With AGC on they are
+  hidden, because AGC moves the gain without saying how far.
+
+**AGC or manual?** Manual keeps the S-meter, the waterfall and the noise history comparable, so it is
+the better standard setting. AGC suits a band where the signals change a lot, for example at dusk. It
+only moves the IF gain. If the radio overloads anyway, lower the RF gain.
+
+The RF gain is shown in dB if the SDR has *Antenna button labels* (an RSPdx), and as steps otherwise.
+
 ## 2. Before connecting the generator
 
 - **Keep the level low.** SDRplay's limit for the antenna input is **0 dBm** continuous, and many

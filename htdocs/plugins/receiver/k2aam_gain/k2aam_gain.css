@@ -1,0 +1,11 @@
+/* K2AAM Gain: the panel inside the dock's Gain pop-up */
+.kg-panel [hidden] { display: none !important; }
+.kg-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 12px; }
+.kg-slider { margin: 12px 0; }
+.kg-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.kg-value { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.kg-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+.kg-row .rd-button { padding: 0; min-height: 36px; font-size: 18px; }
+.kg-row input:disabled { opacity: .45; }
+.kg-back { width: 100%; }
+.rd-popover .rd-note.kg-error { color: #ffb4a6; }
