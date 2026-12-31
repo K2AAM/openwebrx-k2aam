@@ -152,13 +152,29 @@ def station_windows(stations):
     ]
 
 
-def scheduled_frequencies(config, now, frequency_range, low_cut, high_cut, continuous=()):
-    """Return unique active dial Hz in the running SDR's complete passband."""
+def _covered_windows(config, frequency_range, low_cut, high_cut, continuous):
+    """Configured windows inside the running SDR's complete passband."""
     if not config["fax_schedule_enabled"]:
-        return set()
+        return []
     windows = station_windows(config["fax_schedule_stations"])
     windows += parse_custom_windows(config["fax_schedule_custom"])
     allowed = set(parse_fax_frequencies(config["fax_schedule_allowlist"]))
+    low, high = frequency_range
+    return [
+        window for window in windows
+        if (not allowed or window.frequency in allowed)
+        and window.frequency not in continuous
+        and low <= window.frequency
+        and window.frequency + low_cut >= low
+        and window.frequency + high_cut <= high
+    ]
+
+
+def scheduled_frequencies(config, now, frequency_range, low_cut, high_cut, continuous=()):
+    """Return unique active dial Hz in the running SDR's complete passband."""
+    windows = _covered_windows(config, frequency_range, low_cut, high_cut, continuous)
+    if not windows:
+        return set()
     lead = config["fax_schedule_lead"]
     tail = config["fax_schedule_tail"]
     if type(lead) is not int or not 1 <= lead <= 15 or type(tail) is not int or not 1 <= tail <= 60:
@@ -167,16 +183,23 @@ def scheduled_frequencies(config, now, frequency_range, low_cut, high_cut, conti
         raise ValueError("The broadcast schedule requires a timezone-aware time.")
     now = now.astimezone(timezone.utc)
     second = now.hour * 3600 + now.minute * 60 + now.second
-    low, high = frequency_range
-    return {
-        window.frequency for window in windows
-        if (not allowed or window.frequency in allowed)
-        and window.frequency not in continuous
-        and low <= window.frequency
-        and window.frequency + low_cut >= low
-        and window.frequency + high_cut <= high
-        and window.contains(second, lead, tail)
-    }
+    return {window.frequency for window in windows if window.contains(second, lead, tail)}
+
+
+def fax_groups(config, frequency_range, low_cut, high_cut, max_span, continuous=()):
+    """Map each configured dial Hz to the (lowest, highest) dial of its group.
+
+    Uses every configured frequency whatever the time of day, so a group keeps
+    its shape while the decoders in it come and go.
+    """
+    windows = _covered_windows(config, frequency_range, low_cut, high_cut, continuous)
+    groups = []
+    for frequency in sorted({window.frequency for window in windows}):
+        if groups and frequency - groups[-1][0] <= max_span:
+            groups[-1].append(frequency)
+        else:
+            groups.append([frequency])
+    return {frequency: (group[0], group[-1]) for group in groups for frequency in group}
 
 
 class ScheduledFaxServices:
@@ -185,8 +208,10 @@ class ScheduledFaxServices:
     The caller serializes operations and owns the source lifecycle and timer.
     """
 
-    def __init__(self, start_service):
+    def __init__(self, start_service, release_service=lambda frequency: None):
         self.start_service = start_service
+        # Called once a decoder is stopped, or could not be started.
+        self.release_service = release_service
         self.services = {}
 
     def reconcile(self, frequencies):
@@ -197,7 +222,9 @@ class ScheduledFaxServices:
                 logger.info("Scheduled fax decoder stopped at %d Hz", freq)
             except Exception:
                 logger.exception("Error stopping scheduled fax at %d Hz", freq)
+            self._release(freq)
         for freq in sorted(frequencies - self.services.keys()):
+            service = None
             try:
                 service = self.start_service(freq)
                 if service is not None:
@@ -206,6 +233,14 @@ class ScheduledFaxServices:
             except Exception:
                 # The next poll retries this channel; other decoders continue.
                 logger.exception("Error starting scheduled fax at %d Hz", freq)
+            if service is None:
+                self._release(freq)
+
+    def _release(self, freq):
+        try:
+            self.release_service(freq)
+        except Exception:
+            logger.exception("Error releasing scheduled fax at %d Hz", freq)
 
 
 def broadcast_status(config, now):

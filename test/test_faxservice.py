@@ -168,6 +168,79 @@ class FaxServiceIntegrationTests(TestCase):
         self.assertFalse(self.handler.services)
         self.assertEqual(set(self.handler.scheduledFax.services), {6338600})
 
+    def use_day_profile(self):
+        """10 MHz wide profile at 18:00 UTC, with several fax stations active."""
+        self.clock.now.return_value = datetime(2026, 12, 31, 18, 30, tzinfo=timezone.utc)
+        self.config["fax_schedule_stations"] = ["NMF", "NMG", "NMC", "NOJ", "KVM70", "DWD", "GYA"]
+        self.props["center_freq"], self.props["samp_rate"] = 15000000, 10000000
+        self.module.Resampler = Mock(side_effect=lambda *a, **kw: Mock())
+        self.handler.setupService.reset_mock()
+        self.handler.startupTimer.fire()
+        return {
+            call.args[0]["frequency"]: call.args[1]
+            for call in self.handler.setupService.call_args_list if call.args[0]["mode"] == "fax"
+        }
+
+    def test_nearby_frequencies_share_a_resampler(self):
+        sources = self.use_day_profile()
+        self.assertEqual(set(sources), {
+            11084600, 11088100, 12748100, 12784100, 12788000, 13880600, 16133100, 17144500, 17149300,
+        })
+        self.assertIs(sources[11084600], sources[11088100])
+        self.assertIs(sources[12748100], sources[12788000])
+        self.assertIs(sources[17144500], sources[17149300])
+        self.assertEqual(self.module.Resampler.call_count, 5)
+        self.assertNotIn(self.source, sources.values())
+        for call in self.module.Resampler.call_args_list:
+            props, passband = call.args[0], call.kwargs["passband"]
+            self.assertGreaterEqual(props["samp_rate"], 2 * passband)
+
+    def test_shared_resampler_outlives_all_but_its_last_decoder(self):
+        sources = self.use_day_profile()
+        shared, services = sources[17144500], self.handler.scheduledFax.services
+        kept = services[17149300]
+        # NMG ends 20:45 plus tail, NMC continues until 22:14
+        self.clock.now.return_value = datetime(2026, 12, 31, 21, 30, tzinfo=timezone.utc)
+        self.handler.faxPollTimer.fire()
+        self.assertNotIn(17144500, services)
+        self.assertIs(services[17149300], kept)
+        kept.stop.assert_not_called()
+        shared.stop.assert_not_called()
+        order = Mock()
+        order.attach_mock(kept.stop, "decoder")
+        order.attach_mock(shared.stop, "resampler")
+        self.clock.now.return_value = datetime(2026, 12, 31, 22, 50, tzinfo=timezone.utc)
+        self.handler.faxPollTimer.fire()
+        self.assertEqual([call[0] for call in order.mock_calls], ["decoder", "resampler"])
+
+    def test_returning_decoder_joins_the_running_resampler(self):
+        shared = self.use_day_profile()[12748100]
+        # NOJ 12410.6 kHz starts 21:50 and belongs to the group of NMF/NMC
+        self.clock.now.return_value = datetime(2026, 12, 31, 22, 0, tzinfo=timezone.utc)
+        self.handler.faxPollTimer.fire()
+        dial, source = self.handler.setupService.call_args_list[-1].args
+        self.assertEqual(dial["frequency"], 12410600)
+        self.assertIs(source, shared)
+
+    def test_stopping_services_and_failed_start_release_resamplers(self):
+        resamplers = set(self.use_day_profile().values())
+        self.handler.stopServices()
+        for resampler in resamplers:
+            resampler.stop.assert_called_once()
+        self.assertFalse(self.handler.faxResamplers)
+        self.handler.setupService.side_effect = RuntimeError("no decoder")
+        self.handler.startupTimer.fire()
+        self.assertFalse(self.handler.scheduledFax.services)
+        self.assertFalse(self.handler.faxResamplers)
+
+    def test_narrow_profile_reads_the_source_directly(self):
+        self.module.Resampler = Mock()
+        self.props["center_freq"], self.props["samp_rate"] = 6338000, 90000
+        self.handler.setupService.reset_mock()
+        self.handler.startupTimer.fire()
+        self.assertIs(self.handler.setupService.call_args_list[-1].args[1], self.source)
+        self.module.Resampler.assert_not_called()
+
 
 if __name__ == "__main__":
     main()
