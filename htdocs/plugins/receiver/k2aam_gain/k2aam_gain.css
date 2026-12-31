@@ -1,11 +1,33 @@
 /* K2AAM Gain: the panel inside the dock's Gain pop-up */
 .kg-panel [hidden] { display: none !important; }
-.kg-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 12px; }
-.kg-slider { margin: 12px 0; }
-.kg-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.kg-value { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.kg-part + .kg-part { margin-top: 20px; }
+.kg-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-weight: 600; }
+.kg-who { margin-left: 8px; font-weight: 400; opacity: .75; }
+.kg-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kg-speeds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.kg-speeds .rd-button { padding-left: 0; padding-right: 0; min-height: 40px; }
 .kg-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
-.kg-row .rd-button { padding: 0; min-height: 36px; font-size: 18px; }
-.kg-row input:disabled { opacity: .45; }
-.kg-back { width: 100%; }
-.rd-popover .rd-note.kg-error { color: #ffb4a6; }
+.kg-row .rd-button { padding: 0; min-height: 40px; font-size: 18px; }
+.kg-part > div > .kg-row { margin-top: 10px; }
+.kg-radio { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; align-items: center; }
+.kg-radio > .rd-button { min-height: 40px; padding: 0; }
+.kg-part > .kg-radio > .kg-row { margin-top: 0; }
+.kg-auto input, .kg-row input:disabled { opacity: .45; }
+.kg-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; margin-top: 10px; }
+.kg-error { color: #ffb4a6; }
+
+/* In the Console's strip: name, control and value on one line */
+.kg-inline .kg-part { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px 8px; align-items: center; margin: 0; }
+.kg-inline .kg-part + .kg-part { margin-top: 6px; }
+.kg-inline .kg-head { margin: 0; font-weight: 400; color: var(--rd-muted, #9fb3ca); }
+.kg-inline .kg-who, .kg-inline .kg-value, .kg-inline .rd-note { display: none; }
+.kg-inline .kg-speeds { background: #0B0F15; border-radius: 8px; padding: 2px; gap: 2px; }
+#k2aam-dock .kg-inline .kg-speeds .rd-button { min-height: 28px; height: 28px; }
+#k2aam-dock .kg-inline .kg-speeds .rd-button:not([aria-pressed='true']) { background: transparent; }
+.kg-inline .kg-row { display: block; margin: 0 !important; }
+.kg-inline .kg-row .rd-button { display: none; }
+.kg-inline .kg-row input { display: block; width: 100%; margin: 0; accent-color: var(--rd-cyan); }
+.kg-inline .kg-part > div:not(.kg-speeds):not(.kg-radio):not(.kg-head):not(.kg-foot) { grid-column: 2; }
+.kg-inline .kg-radio { grid-template-columns: 52px minmax(0, 1fr); }
+.kg-inline .kg-foot { grid-column: 1 / -1; min-height: 0; margin: 0; height: 26px; color: var(--rd-muted, #9fb3ca); font-size: 11px; }
+#k2aam-dock .kg-inline .kg-foot .rd-button { height: 24px; min-height: 24px; font-size: 11px; }

@@ -9,9 +9,23 @@ from typing import Optional
 from owrx.feature import FeatureDetector
 
 
-class Am(BaseDemodulatorChain):
+# Fixed gain. The AGC module only takes profiles of its own type, so this is one that never moves.
+AGC_OFF = object.__new__(AgcProfile)
+AGC_OFF.attack, AGC_OFF.decay, AGC_OFF.hangTime = 0.0, 0.0, 0
+
+
+class ListenerAgc:
+    """AGC speed, or a fixed gain, that one listener can choose. Heard by nobody else."""
+
+    def setAgc(self, profile: AgcProfile, gain: Optional[float] = None) -> None:
+        self.agc.setProfile(AGC_OFF if gain is not None else profile)
+        if gain is not None:
+            self.agc.setInitialGain(gain)
+
+
+class Am(BaseDemodulatorChain, ListenerAgc):
     def __init__(self, agcProfile: AgcProfile = AgcProfile.SLOW):
-        agc = Agc(Format.FLOAT)
+        agc = self.agc = Agc(Format.FLOAT)
         agc.setProfile(agcProfile)
         agc.setInitialGain(200)
         workers = [
@@ -158,9 +172,9 @@ class BCFm(BaseWFm, HdStereo):
         )
 
 
-class Ssb(BaseDemodulatorChain):
+class Ssb(BaseDemodulatorChain, ListenerAgc):
     def __init__(self, agcProfile: AgcProfile = AgcProfile.FAST):
-        agc = Agc(Format.FLOAT)
+        agc = self.agc = Agc(Format.FLOAT)
         agc.setProfile(agcProfile)
         workers = [
             RealPart(),
@@ -180,9 +194,9 @@ class Empty(BaseDemodulatorChain):
         pass
 
 
-class SAm(BaseDemodulatorChain):
+class SAm(BaseDemodulatorChain, ListenerAgc):
     def __init__(self, sampleRate: int, agcProfile: AgcProfile = AgcProfile.SLOW):
-        agc = Agc(Format.FLOAT)
+        agc = self.agc = Agc(Format.FLOAT)
         agc.setProfile(agcProfile)
         agc.setInitialGain(200)
         workers = [

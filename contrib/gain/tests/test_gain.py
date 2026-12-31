@@ -170,25 +170,32 @@ class GainTests(unittest.TestCase):
         self.assertFalse(self.get(Client(None))["supported"])
 
     # who may
+    def test_everyone_may_unless_the_station_says_no(self):
+        self.assertTrue(self.get(self.visitor)["allowed"])
+        self.assertTrue(self.set(self.visitor, auto=True)["agc"])
+
     def test_visitors_see_but_cannot_change(self):
+        self.build(gain_public=False)
         self.assertFalse(self.get(self.visitor)["allowed"])
-        self.assertIn("Sign in", self.set(self.visitor, agc=True)["error"])
+        self.assertIn("does not let", self.set(self.visitor, agc=True)["error"])
         for who in (self.client("new"), self.client("gone"), self.client("nobody"),
                     Client(self.source, cookie="owrx-session=guess"), Client(self.source, cookie=";;=,\x01")):
-            self.assertIn("Sign in", self.set(who, agc=True)["error"])
+            self.assertIn("does not let", self.set(who, agc=True)["error"])
         # an empty magic key means none is set, not that anyone may
-        self.assertIn("Sign in", self.set(self.visitor, agc=True, key="")["error"])
+        self.assertIn("does not let", self.set(self.visitor, agc=True, key="")["error"])
         self.assertEqual(self.radio.lines, [])
 
     def test_the_magic_key_also_works(self):
+        self.build(gain_public=False)
         keyed = Client(self.source, magic="secret")
-        self.assertIn("Sign in", self.set(keyed, agc=True, key="wrong")["error"])
+        self.assertIn("does not let", self.set(keyed, agc=True, key="wrong")["error"])
         self.assertTrue(self.set(keyed, agc=True, key="secret")["agc"])
 
     def test_signing_out_counts_at_once(self):
+        self.build(gain_public=False)
         key = self.admin.conn.handler.headers["Cookie"].split("owrx-session=")[1]
         SessionStorage.getSharedInstance().dropSession(key)
-        self.assertIn("Sign in", self.set(agc=True)["error"])
+        self.assertIn("does not let", self.set(agc=True)["error"])
 
     # what reaches the radio
     def test_agc_on_and_off(self):
@@ -205,6 +212,65 @@ class GainTests(unittest.TestCase):
         self.assertEqual((self.radio.now["rf_gain"], self.radio.now["rfgain_sel"]), ("52", "7"))
         self.set(agc=True, setpoint=-45)
         self.assertEqual((self.radio.now["rf_gain"], self.radio.now["agc_setpoint"]), ("auto", "-45"))
+
+    # the one knob on the page
+    def test_the_knob_moves_if_first_then_rf_steps(self):
+        self.build(antenna_labels="Loop")            # an RSPdx: 40 IF + step 4 = 12 dB at 14 MHz
+        s = self.get()
+        self.assertEqual((s["reduction"], s["reduction_min"], s["reduction_max"]), (52, 20, 119))
+        last = None
+        for total in range(20, 120):
+            s = self.set(reduction=total)
+            self.assertNotIn("error", s)
+            self.assertTrue(20 <= s["if_reduction"] <= 59)
+            self.assertEqual(s["reduction"], total, "every dB of the travel is really there")
+            if 32 <= total <= 71:
+                self.assertEqual(s["rf_step"], 4, "the station's RF step stays while the IF gain can do it")
+            if last is not None:
+                self.assertGreaterEqual(s["rf_step"], last)
+            last = s["rf_step"]
+        for bad in (19, 120, 50.5, "50", True):
+            self.assertIn("error", self.set(reduction=bad))
+
+    def test_the_knob_without_known_rf_steps(self):
+        s = self.get()
+        self.assertEqual((s["reduction"], s["reduction_min"], s["reduction_max"]), (40, 20, 59))
+        self.assertEqual(self.set(reduction=50)["if_reduction"], 50)
+        self.assertNotIn("rfgain_sel", self.radio.now)
+
+    def test_auto_and_back_to_manual(self):
+        self.build(antenna_labels="Loop")
+        self.set(reduction=100)
+        s = self.set(auto=True)
+        self.assertEqual((s["agc"], s["reduction"], s["rf_step"]), (True, None, 4))     # Auto starts from the station's RF step
+        s = self.set(auto=False)
+        self.assertEqual((s["agc"], s["reduction"]), (False, 52))
+        self.source.activateProfile("bare")
+        self.assertTrue(self.get()["agc"])
+        self.assertEqual(self.set(auto=False)["if_reduction"], 40)
+
+    def test_goes_back_after_half_an_hour(self):
+        now = [1000.0]
+        with mock.patch.object(gain.threading, "Timer") as timer, mock.patch.object(gain.time, "monotonic", lambda: now[0]):
+            self.assertEqual(self.set(reduction=50)["seconds_left"], 1800)
+            self.assertEqual(timer.call_args[0][0], 1800)
+            override = self.source._gain_override
+            now[0] += 1200
+            self.set(reduction=48)                          # moved again: the half hour starts over
+            now[0] += 600
+            self.assertEqual(self.get()["seconds_left"], 1200)
+            override.onHold()
+            self.assertTrue(self.get()["held"])
+            self.assertEqual(timer.call_args[0][0], 1200)
+            now[0] += 1200
+            override.onHold()
+            self.assertFalse(self.get()["held"])
+            override.onHold()                               # late and harmless
+        self.assertEqual(float(self.radio.now["rf_gain"]), 40)
+
+    def test_tells_the_stations_agc_speeds(self):
+        self.visitor.stack.update(ssb_agc_profile="Fast", am_agc_profile="Laggy")
+        self.assertEqual(self.get(self.visitor)["agc_profiles"], {"ssb": "fast", "am": "slow"})
 
     def test_refuses_nonsense(self):
         for bad in (dict(if_reduction=19), dict(if_reduction=60), dict(if_reduction=40.5), dict(if_reduction="40"),
@@ -259,7 +325,7 @@ class GainTests(unittest.TestCase):
             self.set(if_reduction=52)
             override = self.source._gain_override
             self.source.removeClient(self.visitor)
-            timer.assert_not_called()
+            self.assertNotIn(gain.EMPTY_SECONDS, [c[0][0] for c in timer.call_args_list])
             self.source.removeClient(self.admin)
             self.assertEqual(timer.call_args[0][0], gain.EMPTY_SECONDS)
             self.source.addClient(self.admin)               # the page was reloaded

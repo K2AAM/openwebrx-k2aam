@@ -106,12 +106,16 @@ class SdrplayDeviceDescription(SoapyConnectorDeviceDescription):
                 + "Listeners see the new names after reloading the page.",
                 validator=AntennaLabelsValidator(),
             ),
+            CheckboxInput(
+                "gain_public",
+                "Let listeners change the RF gain for everyone (it goes back by itself after 30 minutes)",
+            ),
         ]
 
     def getDeviceOptionalKeys(self):
         return super().getDeviceOptionalKeys() + [
             "bias_tee", "rf_notch", "dab_notch", "external_reference", "hdr_ctrl",
-            "if_mode", "rfgain_sel", "agc_setpoint", "antenna_labels"
+            "if_mode", "rfgain_sel", "agc_setpoint", "antenna_labels", "gain_public"
         ]
 
     def getProfileOptionalKeys(self):

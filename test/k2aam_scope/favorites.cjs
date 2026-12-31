@@ -3,9 +3,9 @@ const {start}=require('./sim.cjs');let ok=0,bad=0;const T=(n,c,d='')=>{c?ok++:ba
 const shot=process.env.SHOTS?(p,n)=>p.screenshot({path:process.env.SHOTS+'/'+n+'.png'}):async()=>{};
 (async()=>{for(const phone of [false,true]){const t=phone?'phone: ':'desktop: ';
 const s=await start(Object.assign({profiles:{p20:14200000,p40:7150000},config:{tuning_step:1}},phone?{context:{viewport:{width:390,height:664},isMobile:true,hasTouch:true,deviceScaleFactor:2}}:{}));const {page}=s,w=ms=>page.waitForTimeout(ms);
-const hit=async sel=>phone?page.locator(sel).first().tap():page.locator(sel).first().click();
+const hit=sel=>phone?page.tap(sel):page.click(sel);
 const st=()=>page.evaluate(()=>{const d=UI.getDemodulator();return {f:UI.getFrequency(),m:UI.getModulation(),lo:d.low_cut,hi:d.high_cut,step:tuning_step,p:currentprofile.profile_id};});
-const more=async()=>{if(phone&&!(await page.isVisible('[aria-controls="rd-popover-bookmarks"]')))await hit('.rd-expand');};
+const more=async()=>{};
 const plan=()=>page.evaluate(()=>bandplan.update([{name:'40m',low_bound:7000000,high_bound:7300000,tags:['hamradio']},{name:'20m',low_bound:14000000,high_bound:14350000,tags:['hamradio']}]));
 await plan();
 // --- favorites
@@ -18,7 +18,7 @@ await page.evaluate(()=>{UI.setModulation('usb');UI.setFrequency(14221000,false)
 T(t+'current frequency can be a favorite, named by it',(await page.locator('.rd-favorite').allInnerTexts())[2]==='14.221 MHz',await page.locator('.rd-favorite').allInnerTexts());
 const name=page.locator('.rd-pin input').nth(2);await name.fill('Old timers');await name.dispatchEvent('change');await w(200);
 T(t+'and renamed',(await page.locator('.rd-favorite').allInnerTexts())[2]==='Old timers');await shot(page,(phone?'p':'d')+'_favmenu');
-await page.keyboard.press('Escape');if(phone)await hit('.rd-expand');await w(300);
+await page.keyboard.press('Escape');await w(300);
 T(t+'names are text, not HTML',!(await page.evaluate(()=>document.querySelector('.rd-favorites img,.rd-pins img,.rd-bookmark-list img')))&&/<img/.test(await page.locator('.rd-favorite').nth(1).innerText()));
 await page.locator('.rd-favorite').nth(0).click();await w(700);let a=await st();T(t+'one press tunes frequency and mode',a.f===14150000&&a.m==='cw',a);T(t+'and it is marked',await page.locator('.rd-favorite').nth(0).getAttribute('aria-pressed')==='true');
 await shot(page,(phone?'p':'d')+'_fav');
@@ -35,7 +35,7 @@ await hit('[aria-controls="rd-popover-bands"]');await w(300);await page.locator(
 await page.locator('.rd-favorite').nth(2).click();await w(2600);await plan();d=await st();T(t+'a favorite on another profile switches to it',d.p==='p20'&&d.f===14221000&&d.m==='usb',d);
 // someone else changes the profile
 await page.evaluate(()=>0);s.sim.center=7150000;s.sim.config({profile_id:'p40'});await w(2500);await plan();d=await st();T(t+'profile changed by someone else: my last place there',d.p==='p40'&&d.f===7171000,d);
-if(phone&&await page.evaluate(()=>document.getElementById('k2aam-dock').classList.contains('rd-expanded')))await hit('.rd-expand');
+
 // --- swipe
 await page.evaluate(()=>{UI.setModulation('lsb');UI.setFrequency(7160000,false);tuning_step=1;});
 const swipe=async(px,ms)=>{const box=await page.evaluate(()=>{const r=document.querySelector('.webrx-actual-freq').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
