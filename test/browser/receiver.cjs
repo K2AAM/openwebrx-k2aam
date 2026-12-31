@@ -243,10 +243,10 @@ data=read('htdocs/plugins/receiver/init.js');
         check(await page.locator('#rd-popover-waterfall').isHidden(),'Escape closes popover');
         check(await page.locator('[aria-controls="rd-popover-waterfall"]').evaluate(n=>n===document.activeElement),'Escape returns focus');
         await page.locator('.rd-antennas button').filter({hasText:'B - Experimental'}).click();
-        await page.waitForSelector('.rd-antennas button[title="Antenna B"][aria-pressed="true"]');
+        await page.waitForSelector('.rd-antennas button[title$="Antenna B"][aria-pressed="true"]');
         check(await page.evaluate(()=>ws.selected==='Antenna B'),'existing antenna protocol preserved');
         await page.locator('.rd-antennas button').filter({hasText:'C - HF'}).click();
-        await page.waitForSelector('.rd-antennas button[title="Antenna C"][aria-pressed="true"]');
+        await page.waitForSelector('.rd-antennas button[title$="Antenna C"][aria-pressed="true"]');
         check(await page.evaluate(()=>ws.selected==='Antenna C'),'antenna C selection works');
         await page.evaluate(()=>{
             const node=document.querySelector('.webrx-actual-freq');
@@ -766,10 +766,10 @@ data=read('htdocs/plugins/receiver/init.js');
             return parseFloat(getComputedStyle(document.querySelector('.rd-tuning .webrx-actual-freq')).fontSize)>=30&&m.top>=f.bottom-1&&m.width>=200;}),'console shows a large frequency with the S-meter directly beneath it');
         await con.locator('.kg-inline .kg-speeds').waitFor({state:'visible'});
         const seenIn=qs=>con.evaluate(qs=>qs.filter(q=>{const n=document.querySelector('#k2aam-dock '+q);if(!n)return true;const r=n.getBoundingClientRect();return !(r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),qs);
-        const missing=await seenIn(['.rd-profiles select','.rd-antennas button','.rd-step select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-audio"]','.rd-volume .openwebrx-mute-button','#openwebrx-panel-volume','.rd-squelch .openwebrx-squelch-auto','.rd-squelch .openwebrx-squelch-slider','.rd-nr .openwebrx-nr-toggle','#openwebrx-panel-nr','.kg-inline .kg-speeds','.kg-inline .kg-radio input','[aria-controls="rd-popover-bands"]','[aria-controls="rd-popover-more"]']);
+        const missing=await seenIn(['.rd-profiles select','.rd-antennas button','.rd-step select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-audio"]','.rd-volume .openwebrx-mute-button','#openwebrx-panel-volume','.rd-squelch .openwebrx-squelch-auto','.rd-squelch .openwebrx-squelch-slider','.rd-nr .openwebrx-nr-toggle','#openwebrx-panel-nr','.kg-inline .kg-speeds','.kg-inline .kg-radio input','[aria-controls="rd-popover-bands"]','.openwebrx-record-button','[aria-controls="rd-popover-more"]']);
         check(missing.length===0,'the strip shows what is used while listening: profile, antenna, step, mode, filter, audio, levels, AGC, RF gain, Find and More '+missing);
         check(await con.evaluate(()=>{const top=q=>Math.round(document.querySelector('#k2aam-dock '+q).getBoundingClientRect().top);
-            return new Set(['.rd-profiles select','[aria-controls="rd-popover-mode"]','.rd-volume .openwebrx-mute-button'].map(top)).size===1&&new Set(['.rd-step select','[aria-controls="rd-popover-audio"]','.rd-nr .openwebrx-nr-toggle'].map(top)).size===1&&document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height<=165;}),'three straight rows, and lower than before');
+            return new Set(['.rd-profiles select','[aria-controls="rd-popover-mode"]','.rd-volume .openwebrx-mute-button'].map(top)).size===1&&new Set(['.rd-antennas button','.openwebrx-record-button','[aria-controls="rd-popover-audio"]','.rd-nr .openwebrx-nr-toggle'].map(top)).size===1&&top('.rd-step select')===top('[aria-controls="rd-popover-bandpass"]')&&document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height<=165;}),'three straight rows, and lower than before');
         check(await con.evaluate(()=>{const b=[...document.querySelectorAll('#k2aam-dock button,#k2aam-dock select,#k2aam-dock input')].filter(n=>n.getClientRects().length&&!n.closest('.rd-footer')).map(n=>[n,n.getBoundingClientRect()]);
             return b.every(([m,a],i)=>b.every(([n,c],k)=>k<=i||a.right<=c.left+1||c.right<=a.left+1||a.bottom<=c.top+1||c.bottom<=a.top+1));}),'no two controls overlap');
         await con.waitForFunction(()=>document.getElementById('openwebrx-sdr-profiles-listbox').selectedOptions[0].textContent==='40m');
@@ -785,16 +785,32 @@ data=read('htdocs/plugins/receiver/init.js');
             await con.keyboard.press('Escape');
             check(await con.evaluate(()=>document.activeElement.getAttribute('aria-controls')==='rd-popover-bands'),'closing it returns to Find');
             await more.click();
-            await con.locator('#rd-popover-more .openwebrx-record-button').click();
-            check(await con.evaluate(()=>audioEngine.recording)&&/REC/.test(await more.innerText()),'Record works from More, and the strip shows that it runs');
-            await con.locator('#rd-popover-more .openwebrx-record-button').click();
-            check(await con.evaluate(()=>!audioEngine.recording)&&/More/.test(await more.innerText()),'and stops there');
+            check(await con.locator('#rd-popover-more .openwebrx-record-button').count()===0,'Record is in the strip, not in More');
             await con.locator('#rd-popover-more [aria-controls="rd-popover-waterfall"]').click();
             check(await con.locator('#rd-popover-waterfall').isVisible(),'Waterfall opens from More');
             await con.keyboard.press('Escape');
             await con.locator('.webrx-actual-freq').first().click();
             check(await con.locator('#rd-popover-tune').isVisible(),'the frequency opens Tune');
             await con.keyboard.press('Escape');
+        }
+        // Left-aligned, and bands where a large screen has room
+        {
+            const bands=con.locator('#k2aam-dock .rd-strip-bands'),shown=()=>bands.locator('button:visible').allInnerTexts();
+            check(await con.evaluate(()=>document.querySelector('#k2aam-dock .rd-nudge').getBoundingClientRect().left<=20)&&!await bands.isVisible(),'the strip starts at the left; no bands at this width');
+            await con.setViewportSize({width:1920,height:1000});await con.waitForTimeout(700);
+            const some=await shown();
+            check(some.length>=12&&some.length%3===0&&some[0]==='160m'&&await con.evaluate(()=>[...document.querySelectorAll('.rd-strip-bands button')].filter(n=>n.offsetWidth).every(n=>n.getBoundingClientRect().right<=innerWidth)),'at 1920 as many bands as fit, in three rows '+some.length);
+            await con.setViewportSize({width:2560,height:1100});await con.waitForTimeout(700);
+            const tops=await bands.locator('button').evaluateAll(n=>n.map(b=>b.dataset.group+Math.round(b.getBoundingClientRect().top)));
+            check((await shown()).length===tops.length&&new Set(tops).size===3,'at 2560 all of them, a row for each kind');
+            check(await con.evaluate(()=>{const m=document.querySelector('#k2aam-dock > .rd-toolbar > [aria-controls="rd-popover-more"]').getBoundingClientRect(),b=document.querySelector('.rd-strip-bands').getBoundingClientRect();return b.left>m.right&&document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height<=165;}),'beside the menus, without making the strip taller');
+            await con.evaluate(()=>{window.oldBands=bandplan.bands;bandplan.bands=[{name:'40m',low_bound:7000000,high_bound:7300000}];});await con.waitForTimeout(700);
+            check(await bands.locator('[aria-pressed="true"]').first().innerText()==='40m','the band in use is marked');
+            await con.locator('[aria-controls="rd-popover-bands"]').click();await con.getByLabel('Band buttons in the strip on large screens').click();
+            check(!await bands.isVisible()&&await con.evaluate(()=>localStorage.getItem('k2aam_dock_strip_bands'))==='false','they can be switched off');
+            await con.getByLabel('Band buttons in the strip on large screens').click();await con.keyboard.press('Escape');
+            await con.evaluate(()=>{bandplan.bands=window.oldBands;});
+            await con.setViewportSize({width:1440,height:900});await con.waitForTimeout(400);
         }
         // AGC for this listener, RF gain for everyone, from k2aam_gain
         {
@@ -832,6 +848,7 @@ data=read('htdocs/plugins/receiver/init.js');
             await con.waitForFunction(()=>ws.gain.reduction===73);
             check(await sets()-before<=4,'dragging sends only a few changes');
             await con.waitForTimeout(500);await con.evaluate(()=>{ws.gainDelay=10;});
+            check(await pop.locator('.kg-radio .kg-now').innerText()==='−53 dB','the slider says where it stands');
             check(/Goes back in 30 min/.test(await pop.innerText())&&await pop.getByRole('button',{name:'Reset'}).isVisible()&&/•/.test(await trigger.evaluate(n=>n.textContent)),'a changed gain says when it goes back');
             check(await con.evaluate(()=>Plugins.k2aam_gain.shift())===21,'the change in gain is known in dB');
             const units=()=>con.evaluate(()=>{setSmeterAbsoluteValue(Math.pow(10,-6));const n=document.querySelector('.ksc-units');return n.hidden?null:n.textContent;});
@@ -839,6 +856,7 @@ data=read('htdocs/plugins/receiver/init.js');
             check(await units()==='S9','S-units are corrected for the changed gain: '+await units());     // the fixture meter reads -85: -85 - 9 + 21 = -73 dBm
             await pop.getByRole('button',{name:'Auto'}).click();await settle();
             check((await gain()).agc===true&&await units()===null,'Auto hands the gain to the radio, and S-units are hidden meanwhile');
+            check(await pop.locator('.kg-radio .kg-now').innerText()==='Auto','and says Auto on Auto');
             await knob.evaluate(i=>{i.value=-60;i.dispatchEvent(new Event('input',{bubbles:true}));});await settle();
             check((await gain()).agc===false&&(await gain()).reduction===60&&await pop.getByRole('button',{name:'Auto'}).getAttribute('aria-pressed')==='false','moving the knob takes over from Auto');
             await pop.getByRole('button',{name:'Reset'}).click();await settle();
@@ -927,6 +945,9 @@ data=read('htdocs/plugins/receiver/init.js');
         check(await con.evaluate(()=>Math.abs(document.body.getBoundingClientRect().width-innerWidth)<2),'leaving a decoder mode gives the waterfall its full width back');
         await con.evaluate(()=>UI.setModulation('ft8'));
         await con.setViewportSize({width:390,height:844});await con.waitForTimeout(500);
+        await con.locator('#k2aam-dock [aria-controls="rd-popover-more"]').click();await con.locator('#rd-popover-more .openwebrx-record-button').click();
+        check(await con.evaluate(()=>audioEngine.recording)&&/REC/.test(await con.locator('#k2aam-dock [aria-controls="rd-popover-more"]').innerText()),'on a phone Record is in More, and the strip shows that it runs');
+        await con.locator('#rd-popover-more .openwebrx-record-button').click();check(await con.evaluate(()=>!audioEngine.recording),'and stops there');await con.keyboard.press('Escape');
         const conPhone=await con.evaluate(()=>({side:document.body.classList.contains('k2aam-side'),overflow:document.documentElement.scrollWidth>innerWidth+1,dock:Math.round(document.getElementById('openwebrx-panel-receiver').getBoundingClientRect().height),
             shown:['.rd-nudge','#openwebrx-panel-volume','#openwebrx-panel-nr','.rd-profiles select','[aria-controls="rd-popover-mode"]','[aria-controls="rd-popover-bandpass"]','[aria-controls="rd-popover-bands"]','[aria-controls="rd-popover-gain"]','[aria-controls="rd-popover-more"]','.rd-squelch .openwebrx-squelch-slider','.rd-step select'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q),r=n&&n.getBoundingClientRect();return !(r&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1);}),
             hidden:['.rd-expand','.kg-inline','.rd-antennas'].filter(q=>{const n=document.querySelector('#k2aam-dock '+q);return n&&n.getBoundingClientRect().height>0;}),antennas:!!document.querySelector('#rd-popover-more .rd-antennas button')}));

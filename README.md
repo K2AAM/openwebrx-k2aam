@@ -67,7 +67,7 @@ A backup holds password hashes and the magic key, so keep it private. Copying to
 
 | On the web page | Where |
 | --- | --- |
-| **Rename the antenna buttons** | Settings → SDR devices and profiles → the RSPdx → *Antenna button labels*, for example `Loop, Longwire, Dummy load` |
+| **Rename the antenna buttons** | Settings → SDR devices and profiles → the RSPdx → *Antenna button labels*, for example `Loop, Longwire, Dummy`. Up to 8 letters fit on a button |
 | **Change the frequency step a profile starts with** | Settings → the profile → *Tuning step* |
 | **Set the gain, or make the S-meter read right** | Follow [Gain and S-meter](contrib/GAIN-AND-S-METER.md) |
 | **Go back to the original look** | More → *Use stock controls*, or choose another *Interface* in the receiver settings |

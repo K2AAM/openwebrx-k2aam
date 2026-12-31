@@ -102,7 +102,7 @@ class SdrplayDeviceDescription(SoapyConnectorDeviceDescription):
                 "Antenna button labels",
                 infotext="RSPdx and RSPdx-R2 only. Names for the antenna buttons on the receiver page, "
                 + "for ports A, B and C in that order, separated by commas. Leave a name empty to hide "
-                + "that port: <code>Loop,,Longwire</code> shows buttons for A and C. "
+                + "that port: <code>Loop,,Longwire</code> shows buttons for A and C. Up to 8 letters fit on a button. "
                 + "Listeners see the new names after reloading the page.",
                 validator=AntennaLabelsValidator(),
             ),

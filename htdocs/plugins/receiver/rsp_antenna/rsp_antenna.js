@@ -64,7 +64,7 @@
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.textContent = antenna.label;
-                    button.title = antenna.value;
+                    button.title = antenna.label + ' · ' + antenna.value;
                     button.setAttribute('aria-pressed', String(state.selected === antenna.value));
                     button.disabled = !connected || !state.ready || !!pending;
                     button.addEventListener('click', function () { select(antenna.value); });

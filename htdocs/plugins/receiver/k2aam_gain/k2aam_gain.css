@@ -12,6 +12,7 @@
 .kg-radio { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; align-items: center; }
 .kg-radio > .rd-button { min-height: 40px; padding: 0; }
 .kg-part > .kg-radio > .kg-row { margin-top: 0; }
+.kg-now { display: none; }
 .kg-auto input, .kg-row input:disabled { opacity: .45; }
 .kg-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; margin-top: 10px; }
 .kg-error { color: #ffb4a6; }
@@ -24,7 +25,8 @@
 .kg-inline .kg-speeds { background: #0B0F15; border-radius: 8px; padding: 2px; gap: 2px; }
 #k2aam-dock .kg-inline .kg-speeds .rd-button { min-height: 28px; height: 28px; }
 #k2aam-dock .kg-inline .kg-speeds .rd-button:not([aria-pressed='true']) { background: transparent; }
-.kg-inline .kg-row { display: block; margin: 0 !important; }
+.kg-inline .kg-row { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 8px; margin: 0 !important; }
+.kg-inline .kg-now { display: block; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kg-inline .kg-row .rd-button { display: none; }
 .kg-inline .kg-row input { display: block; width: 100%; margin: 0; accent-color: var(--rd-cyan); }
 .kg-inline .kg-part > div:not(.kg-speeds):not(.kg-radio):not(.kg-head):not(.kg-foot) { grid-column: 2; }

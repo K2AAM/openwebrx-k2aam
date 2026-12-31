@@ -3,7 +3,7 @@
 (function () {
     'use strict';
     const plugin = Plugins.k2aam_dock;
-    plugin._version = '0.11.0';
+    plugin._version = '0.12.0';
     // "console" is a second arrangement of the same controls: one receiver
     // strip, with decoders in a side panel on wide screens. Chosen by ui_select.
     const layout = window.k2aam_dock_layout === 'console' ? 'console' : 'dock';
@@ -809,6 +809,12 @@
         refs.pinsLabel.hidden = !favorites.length;
     }
     // Desktop: in the status line, which has room. Phones: a row of their own that scrolls sideways.
+    // Record is in the strip where there is a place for it, else in More.
+    function placeRecord() {
+        const small = window.matchMedia('(max-width: 620px), (max-height: 500px)').matches;
+        if (small && refs.record.parentNode === refs.toolbar) refs.actions.prepend(refs.record);
+        else if (!small && refs.record.parentNode !== refs.toolbar) refs.toolbar.append(refs.record);
+    }
     // Phones have no room for the antenna buttons in the strip.
     function placeAntennas() {
         const small = window.matchMedia('(max-width: 620px), (max-height: 500px)').matches;
@@ -900,6 +906,49 @@
         refs.remember.checked = memory.on;
         pop.node.append(el('p', 'rd-note', 'Frequency, mode, filter and step, in this browser. Press a band again for its usual frequency.'));
         refs.bandsPopup = pop.node;
+        if (layout === 'console') {
+            // the same buttons in the strip, where a large screen has room for them
+            refs.stripBands = el('div', 'rd-strip-bands'); refs.stripBands.setAttribute('role', 'group'); refs.stripBands.setAttribute('aria-label', 'Bands');
+            groups.forEach((items, title) => items.forEach(band => {
+                const item = button(band.label, () => safely(() => manualControl(() => goBand(band))), 'rd-strip-band');
+                item.title = title + ', ' + (band.frequency / 1e6).toFixed(3) + ' MHz'; item.dataset.group = title; item.dataset.frequency = String(band.frequency);
+                refs.stripBands.append(item);
+            }));
+            const show = checkbox(pop.node, 'Band buttons in the strip on large screens', value => { writeStore('k2aam_dock_strip_bands', value); refs.stripBands.hidden = !value; fitStripBands(); });
+            show.checked = readStore('k2aam_dock_strip_bands', true) !== false; refs.stripBands.hidden = !show.checked;
+            toolbar.append(refs.stripBands);
+        }
+    }
+    // One row for each group if they all fit, else in order over three rows, as many as fit.
+    function fitStripBands() {
+        const box = refs.stripBands;
+        if (!box || box.hidden || getComputedStyle(box).display === 'none') return;
+        const items = Array.from(box.children), names = Array.from(new Set(items.map(item => item.dataset.group)));
+        const room = dock.getBoundingClientRect().right - 18 - box.getBoundingClientRect().left;
+        const longest = Math.max(...names.map(name => items.filter(item => item.dataset.group === name).length));
+        const most = Math.floor((room + 4) / 58), rows = names.length <= 3 && longest <= most;
+        const columns = Math.max(1, rows ? longest : Math.min(most, Math.ceil(items.length / 3)));
+        const width = Math.min(76, Math.floor((room + 4) / columns) - 4), seen = {};
+        const signature = [columns, width, rows].join();
+        if (box.dataset.fit === signature) return;
+        box.dataset.fit = signature;
+        box.style.gridTemplateColumns = 'repeat(' + columns + ', ' + width + 'px)';
+        items.forEach((item, i) => {
+            const at = seen[item.dataset.group] = (seen[item.dataset.group] || 0) + 1;
+            item.hidden = room < 170 || !rows && i >= columns * 3;
+            item.style.gridArea = rows ? (names.indexOf(item.dataset.group) + 1) + ' / ' + at : '';
+        });
+    }
+    // The band the listener is on, for the buttons in the strip.
+    function markStripBands() {
+        const box = refs.stripBands;
+        if (!box || box.hidden) return;
+        const now = UI.getFrequency(), range = bandRange(now);
+        Array.from(box.children).forEach(item => {
+            const f = Number(item.dataset.frequency);
+            const on = item.dataset.group === 'Time' ? Math.abs(now - f) < 1000 : !!range && f >= range.low && f <= range.high;
+            item.setAttribute('aria-pressed', String(on));
+        });
     }
     function bookmarkList() {
         const store = typeof bookmarks !== 'undefined' && bookmarks && bookmarks.bookmarks;
@@ -1386,9 +1435,10 @@
             screenshots.find(node => !dock.contains(node)) || screenshots[0];
         screenshots.filter(node => node !== pic && dock.contains(node)).forEach(node => node.remove());
         const wrapper = refs.record.parentElement;
-        if (wrapper !== refs.actions && wrapper.parentElement === refs.actions &&
+        const home = wrapper.parentElement;
+        if (wrapper !== refs.actions && wrapper !== refs.toolbar && (home === refs.actions || home === refs.toolbar) &&
             wrapper.matches('.openwebrx-button.openwebrx-square-button')) {
-            refs.actions.prepend(refs.record);
+            home.prepend(refs.record);
             if (!wrapper.children.length) wrapper.remove();
         }
         if (pic !== refs.screenshot) {
@@ -1490,7 +1540,7 @@
         if (!mounted) return;
         adoptPlugins(); shortenProfiles();
         trackHistory();
-        trackMemory(); markFavorite();
+        trackMemory(); markFavorite(); markStripBands(); fitStripBands();
         if (night) applyNight();
         syncDecoders();
         const nextSocket = typeof ws !== 'undefined' ? ws : null;
@@ -1531,8 +1581,9 @@
         refs.record.textContent = recording ? '■ Stop REC' : '● Record';
         refs.record.setAttribute('aria-pressed', String(!!recording));
         if (layout === 'console') {
-            refs.moreTrigger.textContent = recording ? '● REC ▴' : 'More ▴';
-            refs.moreTrigger.classList.toggle('rd-recording', !!recording);
+            const hidden = !!recording && refs.record.parentNode !== refs.toolbar;
+            refs.moreTrigger.textContent = hidden ? '● REC ▴' : 'More ▴';
+            refs.moreTrigger.classList.toggle('rd-recording', hidden);
         }
         if (popup === refs.modePopup) {
             renderModes();
@@ -1618,6 +1669,7 @@
             refs.moreMenu.append(actions);
             toMenu(refs.moreMenu, $('[aria-controls="rd-popover-waterfall"]', toolbar), 'Waterfall');
             placeAntennas(); on(window, 'resize', placeAntennas);
+            placeRecord(); on(window, 'resize', placeRecord);
         }
         refs.favorites = el('div', 'rd-favorites'); refs.favorites.setAttribute('role', 'group'); refs.favorites.setAttribute('aria-label', 'Favorites');
         refs.night = button('Night', () => { night = !night; writeStore('k2aam_dock_night', night); applyNight(); }, 'rd-night');
@@ -1714,7 +1766,7 @@
         if (refs.gain) { refs.gainStop(); refs.gain.destroy(); if (refs.gainInline) refs.gainInline.destroy(); refs.gain = refs.gainInline = null; }
         if (refs.scope) { refs.scope.forEach(part => part.destroy()); refs.scope = null; }
         refs.noise = refs.wfZoom = refs.meter = null;
-        refs.toolbar = refs.findMenu = refs.moreMenu = null;
+        refs.stripBands = refs.toolbar = refs.findMenu = refs.moreMenu = null;
         clearInterval(timer); if (observer) observer.disconnect();
         if (socket) socket.removeEventListener('message', receive);
         socket = null; cpu = clients = null;

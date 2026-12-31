@@ -160,7 +160,9 @@ body.k2aam-console.k2aam-dock-active #openwebrx-panel-receiver select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239AA7B8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 9px center;
 }
-body.k2aam-console .kg-inline { display: none; }
+body.k2aam-console .kg-inline,
+body.k2aam-console .rd-strip-bands { display: none; }
+body.k2aam-console.k2aam-dock-active #openwebrx-panel-receiver select:focus-visible { outline-width: 1px; outline-offset: 0; }
 
 /* Find and More */
 .rd-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
@@ -174,12 +176,12 @@ body.k2aam-console .kg-inline { display: none; }
 body.k2aam-console .rd-popover > .rd-antennas button { min-width: 0 !important; min-height: 44px; padding: 5px 6px; border-color: transparent; border-radius: 7px; background-color: #222B37; white-space: normal; overflow-wrap: anywhere; }
 body.k2aam-console .rd-popover > .rd-antennas button[aria-pressed='true'] { background-color: #F2B441; }
 
-/* Desktop and tablet: three short rows. The columns are frequency | profile, antenna, step |
-   mode, filter, audio | noise | levels | gain | menus. */
+/* Desktop and tablet: three short rows. The columns are frequency | profile, step, antenna |
+   mode, filter, record | noise, audio | levels | gain | menus | bands, where there is room. */
 @media (min-width: 621px) and (min-height: 501px) {
     body.k2aam-console #k2aam-dock {
-        display: grid; justify-content: center; align-items: center; gap: 6px 18px;
-        grid-template-columns: auto minmax(210px, auto) auto auto auto auto auto;
+        display: grid; justify-content: start; align-items: center; gap: 6px 18px;
+        grid-template-columns: auto 234px auto auto auto auto auto minmax(0, 1fr);
         grid-template-rows: repeat(3, 32px); grid-auto-rows: auto;
     }
     body.k2aam-console #k2aam-dock > .rd-footer,
@@ -198,18 +200,20 @@ body.k2aam-console .rd-popover > .rd-antennas button[aria-pressed='true'] { back
 
     body.k2aam-console #k2aam-dock .rd-profiles { grid-area: 1 / 2; max-width: none; }
     body.k2aam-console #k2aam-dock .rd-profiles .rd-native { width: 0; flex: 1 1 auto; }
-    body.k2aam-console #k2aam-dock .rd-antennas { grid-area: 2 / 2; margin: 0; }
+    body.k2aam-console #k2aam-dock .rd-antennas { grid-area: 3 / 2; margin: 0; }
     body.k2aam-console #k2aam-dock .rd-antennas .rsp-antenna { width: 100%; }
-    body.k2aam-console #k2aam-dock .rd-antennas .rsp-antenna-buttons { display: flex; gap: 4px; }
-    body.k2aam-console #k2aam-dock .rd-antennas button { flex: 1 1 auto; padding-left: 9px; padding-right: 9px; min-width: 0; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-    body.k2aam-console #k2aam-dock .rd-step { grid-area: 3 / 2; }
+    /* a third each, for names of up to eight letters; a longer one ends in … and is whole in the tooltip */
+    body.k2aam-console #k2aam-dock .rd-antennas .rsp-antenna-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    body.k2aam-console #k2aam-dock .rd-antennas button { padding-left: 4px; padding-right: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    body.k2aam-console #k2aam-dock .rd-step { grid-area: 2 / 2; }
     body.k2aam-console #k2aam-dock .rd-step select { width: 100% !important; }
     body.k2aam-console #k2aam-dock .rd-step-button { display: none; }
 
     body.k2aam-console #k2aam-dock > .rd-main > [aria-controls='rd-popover-mode'] { grid-area: 1 / 3; color: #F2B441; }
     body.k2aam-console #k2aam-dock > .rd-main > [aria-controls='rd-popover-mode'][aria-expanded='true'] { color: #1B1405; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-bandpass'] { grid-area: 2 / 3; }
-    body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-audio'] { grid-area: 3 / 3; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-audio'] { grid-area: 3 / 4; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .openwebrx-record-button { grid-area: 3 / 3; margin: 0; }
 
     /* Volume, squelch and noise reduction: one row each, their parts in shared columns */
     body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-nr { display: contents; }
@@ -230,7 +234,7 @@ body.k2aam-console .rd-popover > .rd-antennas button[aria-pressed='true'] { back
 }
 /* Room for the gain controls themselves */
 @media (min-width: 1400px) and (min-height: 501px) {
-    body.k2aam-console #k2aam-dock > .rd-toolbar > .kg-inline:not([hidden]) { display: block; grid-area: 1 / 6 / 4 / 7; align-self: start; width: 268px; }
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .kg-inline:not([hidden]) { display: block; grid-area: 1 / 6 / 4 / 7; align-self: start; width: 306px; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-gain'] { display: none; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-bands'] { grid-area: 1 / 7 / 4 / 8; align-self: start; height: 48px; padding: 0 18px; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > [aria-controls='rd-popover-more'] { grid-area: 1 / 7 / 4 / 8; align-self: end; height: 48px; padding: 0 18px; }
@@ -241,12 +245,22 @@ body.k2aam-console .rd-popover > .rd-antennas button[aria-pressed='true'] { back
     body.k2aam-console .rd-toolbar .openwebrx-panel-slider { width: 92px !important; }
 }
 @media (min-width: 1700px) and (min-height: 501px) {
-    body.k2aam-console #k2aam-dock { column-gap: 28px; }
+    body.k2aam-console #k2aam-dock { column-gap: 24px; grid-template-columns: auto 270px auto auto auto auto auto minmax(0, 1fr); }
     body.k2aam-console .rd-toolbar .openwebrx-panel-slider { width: 140px !important; }
+}
+/* Large screens: the bands, in the room that is left */
+@media (min-width: 1840px) and (min-height: 501px) {
+    body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-strip-bands:not([hidden]) {
+        display: grid; grid-area: 1 / 8 / 4 / 9; min-width: 0; justify-content: start; align-self: start; gap: 6px 4px; margin-left: 12px;
+        grid-template-rows: repeat(3, 32px); overflow: hidden;
+    }
+    body.k2aam-console #k2aam-dock .rd-strip-bands .rd-button { min-width: 0; padding: 0 2px; background: transparent; color: var(--rd-muted); }
+    body.k2aam-console #k2aam-dock .rd-strip-bands .rd-button:hover { background: #222B37; color: var(--rd-text); }
+    body.k2aam-console #k2aam-dock .rd-strip-bands .rd-button[aria-pressed='true'] { background: #222B37; color: #F2B441; }
 }
 /* Tablets: the levels go on a line of their own */
 @media (min-width: 621px) and (max-width: 1040px) and (min-height: 501px) {
-    body.k2aam-console #k2aam-dock { grid-template-rows: repeat(4, 32px); grid-template-columns: auto minmax(150px, auto) auto auto auto; column-gap: 12px; }
+    body.k2aam-console #k2aam-dock { grid-template-rows: repeat(4, 32px); grid-template-columns: auto 210px auto auto auto; column-gap: 12px; }
     body.k2aam-console .rd-frequency .webrx-actual-freq { font-size: 26px !important; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-volume { grid-area: 4 / 1; }
     body.k2aam-console #k2aam-dock > .rd-toolbar > .rd-squelch { grid-area: 4 / 2; }

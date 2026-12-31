@@ -156,11 +156,12 @@
         less.setAttribute('aria-label', title + ': less'); more.setAttribute('aria-label', title + ': more');
         row.append(less, input, more); parent.append(row);
         const set = n => move(Math.min(Number(input.max), Math.max(Number(input.min), n)));
+        const now = el('span', 'kg-now'); now.setAttribute('aria-hidden', 'true'); row.append(now);     // in the strip, beside the slider
         input.addEventListener('input', () => set(Number(input.value)));
         less.addEventListener('click', () => set(Number(input.value) - 1));
         more.addEventListener('click', () => set(Number(input.value) + 1));
-        return (n, min, max, text, disabled) => {
-            input.min = min; input.max = max; input.value = n; input.setAttribute('aria-valuetext', text);
+        return (n, min, max, text, disabled, short) => {
+            input.min = min; input.max = max; input.value = n; input.setAttribute('aria-valuetext', text); now.textContent = short;
             input.disabled = disabled; less.disabled = disabled || n <= min; more.disabled = disabled || n >= max;
         };
     }
@@ -198,7 +199,7 @@
             speeds.hidden = !now; noAgc.hidden = !!now; hand.hidden = now !== 'off';
             buttons.forEach(([value, b]) => b.setAttribute('aria-pressed', String(value === now)));
             mineValue.textContent = now === 'off' ? offGain + ' dB' : '';
-            handGain(offGain, 0, 96, offGain + ' dB', false);
+            handGain(offGain, 0, 96, offGain + ' dB', false, offGain + ' dB');
 
             radio.hidden = !plugin.supported(); if (radio.hidden) return;
             const v = view(), disabled = !allowed || !v.ready, min = v.reduction_min, max = v.reduction_max;
@@ -206,7 +207,7 @@
             const below = total - min;
             auto.setAttribute('aria-pressed', String(!!v.agc)); auto.disabled = disabled;
             radioValue.textContent = v.agc ? '' : below ? minus(below) + ' dB' : 'Full';
-            rfGain(-total, -max, -min, v.agc ? 'automatic' : below + ' dB below full gain', disabled);
+            rfGain(-total, -max, -min, v.agc ? 'automatic' : below + ' dB below full gain', disabled, v.agc ? 'Auto' : radioValue.textContent);
             line.classList.toggle('kg-auto', !!v.agc);
             const left = Math.max(1, Math.ceil(((v.seconds_left ?? 1800) - (performance.now() - heard) / 1000) / 60));
             info.textContent = error || (!v.ready ? 'The radio is not running.' : v.held ? 'Goes back in ' + left + ' min'
