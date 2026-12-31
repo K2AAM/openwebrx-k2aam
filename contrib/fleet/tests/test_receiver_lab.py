@@ -50,7 +50,7 @@ class LabTests(unittest.TestCase):
 
     def test_reference_absolute_and_gating(self):
         self.assertEqual(reference(RESULT, -73), -19)
-        for change in [dict(ifgr="auto"), dict(ifgr=0), dict(delta=5)]:
+        for change in [dict(ifgr="auto"), dict(ifgr=0), dict(delta=5), dict(held=True)]:
             with self.assertRaises(ValueError):
                 reference(RESULT | change, -73)
 
@@ -82,20 +82,21 @@ class LabTests(unittest.TestCase):
             self.lab.ask.assert_not_called()
 
     def test_probe(self):
-        o = Mock(lock=threading.Lock(), running=True, powers=[], revision=0)
+        o = Mock(lock=threading.Lock(), running=True, powers=[], revision=0, gain_held=True)
         o.ready.return_value = "sdr|hf"
         o.config.return_value = dict(center_freq=15100000, samp_rate=10000000, lab_ready=True, rf_gain=40)
         o.cfg = o.config.return_value
         def wait(n):
             if n == 2:
-                o.powers.extend([1e-6 if len(o.ws.send.call_args_list)==2 else 1e-9]*10)
+                o.powers.extend([1e-6 if len(o.ws.send.call_args_list)==3 else 1e-9]*10)
         with patch.object(probe, "fetch", return_value={"sdrs":[{"running":True}]}), \
                 patch.object(probe,"Owrx",return_value=o), patch.object(probe.time,"sleep",side_effect=wait) as sleeper:
             result = probe.lab_read(*PAIR)
             self.assertEqual(result["delta"],30)
+            self.assertTrue(result["held"])
             cmds = [json.loads(c.args[0]) for c in o.ws.send.call_args_list]
-            self.assertEqual([c["type"] for c in cmds], ["dspcontrol"]*3)
-            self.assertEqual(cmds[0]["params"]["offset_freq"],-900000)
+            self.assertEqual([c["type"] for c in cmds], ["k2aam_getgain"]+["dspcontrol"]*3)
+            self.assertEqual(cmds[1]["params"]["offset_freq"],-900000)
             self.assertEqual(cmds[-1]["params"]["offset_freq"],-890000)
             o.close.assert_called_once()
             sleeper.side_effect = lambda _: setattr(o,"revision",1)

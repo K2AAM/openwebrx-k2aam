@@ -118,6 +118,7 @@ class Owrx:
         self.lab = lab
         self.powers = []
         self.revision = 0
+        self.gain_held = False      # changed for now with the Gain button, so not the station's setting
         client = "k2aam-receiver-lab" if lab else "k2aam-noise-logger"
         self.ws.send(f"SERVER DE CLIENT client={client} type=receiver")
         self.ws.send(json.dumps({"type": "connectionproperties", "params": {"output_rate": 12000, "hd_output_rate": 48000}}))
@@ -161,6 +162,9 @@ class Owrx:
             if self.lab and j.get("type") == "smeter":
                 with self.lock:
                     self.powers.append(float(j["value"]))
+            if self.lab and j.get("type") == "k2aam_gain_state":
+                with self.lock:
+                    self.gain_held = bool(j["value"].get("held"))
             if j.get("type") == "config":
                 with self.lock:
                     keys = ("profile_id", "sdr_id", "center_freq", "samp_rate", "smeter_offset")
@@ -294,6 +298,7 @@ def lab_read(at, quiet):
             raise RuntimeError("Update OpenWebRX on this receiver to enable Receiver Lab.")
         center = c["center_freq"]
         lab_window(center, c["samp_rate"], at, quiet)
+        o.ws.send(json.dumps(dict(type="k2aam_getgain", params={})))
         def read(hz, start):
             params = dict(mod="am", low_cut=-3000, high_cut=3000, offset_freq=int(hz-center),
                           squelch_level=-150, nr_enabled=False, nb_mode=0)
@@ -314,7 +319,7 @@ def lab_read(at, quiet):
         return dict(profile=o.profiles.get(home, home), key=home, center=center, rate=c["samp_rate"],
                     port=c.get("antenna"), ifgr=c.get("rf_gain"), rfgr=c.get("rfgain_sel"),
                     offset=c.get("smeter_offset"), signal=signal, noise=noise,
-                    delta=round(signal-noise, 2), samples=[count, other])
+                    delta=round(signal-noise, 2), samples=[count, other], held=o.gain_held)
     finally:
         o.close()
 

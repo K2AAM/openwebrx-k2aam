@@ -27,6 +27,8 @@ def reference(result, level):
         raise ValueError("Enter the known input level from −120 to −40 dBm.")
     if result["delta"] < 15:
         raise ValueError("Reference less than 15 dB above the comparison channel.")
+    if result.get("held"):
+        raise ValueError("The Gain button holds a temporary gain. Go back to the station's setting, or save this gain in Settings, then calibrate.")
     try:
         fixed = 20 <= float(result.get("ifgr")) <= 59
     except (TypeError, ValueError):

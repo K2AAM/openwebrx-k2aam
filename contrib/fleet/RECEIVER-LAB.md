@@ -38,7 +38,7 @@ contrib/setup.sh --no-pull. The history database remains on disk.
    AM filter. It calculates 10 log10(mean power) in dB. The difference is
    signal-plus-noise versus the comparison channel. Nearby signals and fading
    can change it. A failed or interrupted sample never becomes a zero reading.
-3. Change one gain setting manually and repeat in alternating order. Check
+3. Change one gain setting, for example with the **Gain** button on the receiver page, and repeat in alternating order. Check
    the displayed profile, antenna port and gain configuration. These come
    from the OpenWebRX property stack. They cannot confirm hardware state,
    actual outdoor loop mode, instantaneous AGC gain or ADC overload.
@@ -63,6 +63,7 @@ Stop the schedule and arrange antenna downtime. Follow the
 known low unmodulated signal, and account for any cable and pad losses.
 Use 14200 kHz at −73 dBm at the SDR input with a quiet reference 10 kHz
 away. Select **SMG calibration**. The test needs a manual IF setting
+(the station's own, not a temporary one from the Gain button)
 and at least a 15 dB difference. The suggested absolute offset equals
 input dBm minus raw meter dB. Replace the profile offset with this
 value manually. Browser-specific calibration can override it. Verify at

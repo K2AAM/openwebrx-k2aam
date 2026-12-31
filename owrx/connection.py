@@ -703,7 +703,7 @@ class HandshakeMessageHandler(Handler):
                 # K2AAM: our own measuring tools connect like a listener; status.json does not count them as one
                 conn.k2aam_tool = handshake.get("client", "").startswith("k2aam-")
                 conn.receiver_lab = (handshake.get("client") == "k2aam-receiver-lab"
-                                     and conn.handler.client_address[0] in ("127.0.0.1", "::1")
+                                     and conn.handler.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                                      and "X-Forwarded-For" not in conn.handler.headers)
                 conn.setMessageHandler(client(conn))
             else:
