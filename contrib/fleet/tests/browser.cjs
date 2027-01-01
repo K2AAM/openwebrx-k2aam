@@ -15,7 +15,8 @@ const charts = names.map((site,i) => ({
     image_path:'/api/faxes/image/'+String(i+1).padStart(32,'0')
 }));
 const data = {listeners:2,load:21,temp:45,memory:38,disk:22,uptime:7200,version:'1.2.135',commit:'test',
-    radios:1,service:'active',web:true,sdrplay:'active',broken:[],failed:[],sdrs:[{name:'RSPdx-R2',active_profile:'HF',listeners:2}],
+    radios:1,service:'active',web:true,sdrplay:'active',broken:[],failed:[],package_check:{state:'different',changed:['faxschedule.py','service/__init__.py','source/resampler.py'],missing:[],count:3},
+    sdrs:[{name:'RSPdx-R2',running:true,active_profile:'HF',active_profile_id:'hf10',scheduled_profile_id:'hf0',scheduled_profile:'HF 3.5-9 MHz',listeners:2}],
     update:{state:'done',notes:[]},linux:0,reboot:false};
 const state={now,receivers:[{name:names[0],here:true,checked:true,data,behind:true,changes:['Test update'],url:'https://example.invalid'},
     {name:names[1],checked:true,data:null,error:'Receiver offline',since:now-120,behind:false,changes:[]}],
@@ -58,10 +59,22 @@ const server=http.createServer((req,res)=>{
             assert.ok(await page.locator('#ops-events').innerText().then(s=>s.includes('Receiver online')));
             assert.ok(await page.locator('.receiver-radio').innerText().then(s=>s.includes('HF')));
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            assert.match(await page.locator('#ops-alerts').innerText(),/Local changes · Off schedule/);
+            assert.match(await page.locator('#list').innerText(),/source\/resampler.py/);
+            assert.match(await page.locator('#list').innerText(),/HF 3.5-9 MHz \[hf0\]/);
+            assert.deepEqual(await page.evaluate(()=>{
+                const s={running:true,active_profile_id:'hf10',active_profile:'HF',listeners:1};
+                return [{scheduled_profile_id:'hf10',scheduled_profile:'renamed'},
+                    {scheduled_profile_id:'hf0',listeners:0},{scheduled_profile_id:'hf0',running:false},
+                    {},{scheduled_profile_id:'hf0',scheduled_profile:'HF'}].map(x=>receiverWarnings({sdrs:[{...s,...x}]}).length);
+            }),[0,0,0,0,1]);
             const before=posts;
+            await page.locator('#all').click();
+            assert.match(await page.locator('#all').innerText(),/Overwrite local changes on websdrv2/);
+            assert.equal(posts,before);
             await page.locator('#list').getByRole('button',{name:'Update',exact:true}).click();
             assert.equal(posts,before,'first click only asks for confirmation');
-            await page.locator('#list').getByRole('button',{name:'Update now?',exact:true}).waitFor();
+            await page.locator('#list').getByRole('button',{name:'Overwrite local changes?',exact:true}).waitFor();
             await page.locator('#nav').getByRole('link',{name:'Weather fax',exact:true}).click();
             await page.waitForFunction(()=>document.querySelectorAll('.fax-card').length===2);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));

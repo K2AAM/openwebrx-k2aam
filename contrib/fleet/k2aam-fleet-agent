@@ -3,6 +3,8 @@
 status, details, log, journal, update, linux, restart, reboot, service, noise, noise-on, noise-off,
 measure, lab, beacons, backup, restore, rollback, guard, keep, kept, keep-only, give, fax. The Fleet page's SSH key can only run this program."""
 import base64
+import hashlib
+from pathlib import Path
 import json
 import http.client
 import os
@@ -308,6 +310,38 @@ def wants_reboot():
     return running in kernels and max(map(key, kernels)) > key(running)
 
 
+def package_check(manifest=Path("/var/lib/dpkg/info/openwebrx.md5sums"), root=Path("/")):
+    """Compare packaged receiver Python sources with dpkg's local inventory."""
+    prefix = "usr/lib/python3/dist-packages/owrx/"
+    changed, missing, checked, incomplete = [], [], 0, False
+    try:
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return {"state": "unknown"}
+    for line in lines:
+        parts = line.split(None, 1)
+        if len(parts) != 2 or not parts[1].startswith(prefix) or not parts[1].endswith(".py"):
+            continue
+        digest, path = parts
+        if ".." in Path(path).parts or not re.fullmatch("[0-9a-f]{32}", digest):
+            incomplete = True
+            continue
+        label = path[len(prefix):]
+        try:
+            actual = hashlib.md5((root / path).read_bytes(), usedforsecurity=False).hexdigest()
+        except FileNotFoundError:
+            missing.append(label)
+        except (OSError, ValueError):
+            incomplete = True
+        else:
+            checked += 1
+            if actual != digest:
+                changed.append(label)
+    state = "different" if changed or missing else "unknown" if incomplete or not checked else "match"
+    return dict(state=state, checked=checked, changed=changed[:8], missing=missing[:8],
+                count=len(changed)+len(missing), incomplete=incomplete)
+
+
 def status():
     where = port()
     installed = text("/var/lib/k2aam-setup/installed").split()
@@ -324,6 +358,7 @@ def status():
     disk = shutil.disk_usage("/")
     return {
         "host": socket.gethostname(),
+        "package_check": package_check(),
         "version": installed[0] if installed else "",
         "commit": installed[1] if len(installed) > 1 else "",
         "service": active("openwebrx"),
@@ -333,7 +368,8 @@ def status():
         "web": bool(page),
         "radios": sum(1 for u in usb_radios() if u["sdrplay"]),
         "broken": page.get("failed", []),
-        "sdrs": [{k: s.get(k) for k in ("name", "active_profile", "listeners", "modes")} for s in page.get("sdrs", [])],
+        "sdrs": [{k: s.get(k) for k in ("name", "active_profile", "listeners", "modes", "running",
+                                              "active_profile_id", "scheduled_profile_id", "scheduled_profile")} for s in page.get("sdrs", [])],
         "failed": failed_services(),
         "listeners": page.get("listeners", listeners),
         "uptime": int(float(text("/proc/uptime", "0").split()[0])),

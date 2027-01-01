@@ -37,6 +37,21 @@ class StatusController(ReceiverIdController):
                 stats["modes"][mode] = stats["modes"].get(mode, 0) + 1
         except Exception:
             logger.exception("could not tell the state of %s", receiver.getName())
+        try:
+            from owrx.service import Services
+            scheduler = Services.schedulers.get(receiver.getId())
+            # The last selection can predate a listener joining or a day/night boundary.
+            schedule = scheduler.schedule if scheduler and scheduler.source is receiver else None
+            entry = schedule.getCurrentEntry() if schedule else None
+            stats["active_profile_id"] = receiver.getProfileId()
+            if entry is not None:
+                target = entry.getProfile()
+                profiles = receiver.getProfiles()
+                stats["scheduled_profile_id"] = target
+                if target in profiles:
+                    stats["scheduled_profile"] = profiles[target]["name"]
+        except Exception:
+            logger.debug("Schedule unavailable for %s", receiver.getName(), exc_info=True)
         return stats
 
     def getListeners(self):
