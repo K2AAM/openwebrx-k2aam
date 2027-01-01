@@ -66,7 +66,8 @@ class FaxArchive:
                     capture_id = WeatherFaxStore.current().save(
                         image, dict(self.metadata, height=lines, completion=completion), archive_limits(config)
                     )
-                    logger.info("Archived weather fax %s (%d lines)", capture_id, lines)
+                    logger.info("Archived weather fax %s (%d lines, %s Hz, %s)", capture_id, lines,
+                                self.metadata.get("frequency_hz"), completion)
                 except Exception:
                     logger.exception("Persistent weather fax archive failed; keeping ordinary Files output")
             storage = Storage.getSharedInstance()

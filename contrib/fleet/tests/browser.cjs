@@ -12,6 +12,7 @@ const charts = names.map((site,i) => ({
     id: String(i+1).padStart(32,'0'), site, remote_id: String(i+5).padStart(32,'0'),
     station_hint: i ? 'DWD' : 'NMF', frequency_hz: i ? 7878100 : 6338600, received_at: stamp, source: 'scheduled',
     receiver:'K2AAM',sdr:'RSPdx-R2',profile:'HF',antenna:'C',completion:'end_marker',width:1812,height:900,ioc:576,lpm:120,depth:8,format:'png',bytes:image.length,
+    diagnostics:{scan_seconds:329.5,elapsed:337,also_stopped:[4344100],short:true},
     image_path:'/api/faxes/image/'+String(i+1).padStart(32,'0')
 }));
 const data = {listeners:2,load:21,temp:45,memory:38,disk:22,uptime:7200,version:'1.2.135',commit:'test',
@@ -78,6 +79,26 @@ const server=http.createServer((req,res)=>{
             await page.locator('#nav').getByRole('link',{name:'Weather fax',exact:true}).click();
             await page.waitForFunction(()=>document.querySelectorAll('.fax-card').length===2);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+            assert.match(await page.locator('.fax-meta').first().innerText(),/5m 30s scanned/);
+            assert.match(await page.locator('.fax-meta').first().innerText(),/4344.1 kHz USB/);
+            const scan=await page.evaluate(()=>{
+                const w=1000,h=1000,pixels=new Uint8ClampedArray(4*w*h).fill(255);
+                const flat=faxScan(pixels,w,h).drift;
+                for(let y=0;y<h;y++) {
+                    const x=990-Math.floor(y/20);
+                    pixels.fill(0,4*(y*w+x),4*(y*w+x+4));
+                }
+                return [flat,faxScan(pixels,w,h).drift];
+            });
+            assert.deepEqual(scan,[null,-50]);
+            await page.locator('.fax-preview img').first().evaluate(im=>im.decode());
+            await page.getByText('Inspect',{exact:true}).first().click();
+            await page.getByText('Reduce speckle').click();
+            await page.getByText('Original',{exact:true}).click();
+            const saved=page.waitForEvent('download');
+            await page.getByText('Save preview').click();
+            assert.match((await saved).suggestedFilename(),/-preview.png$/);
+            await page.locator('.fax-inspect').getByText('Close').click();
             await page.locator('.fax-select input').nth(0).check();
             await page.locator('.fax-select input').nth(1).check();
             await page.getByRole('button',{name:'Compare selected (2)',exact:true}).click();

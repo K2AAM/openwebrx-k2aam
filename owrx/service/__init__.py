@@ -86,7 +86,7 @@ class ServiceHandler(SdrSourceEventClient):
             self.faxFrequenciesSub = None
         self._cancelStartupTimer()
         self.source.removeClient(self)
-        self.stopServices()
+        self.stopServices("handler disabled or shut down")
 
     def getClientClass(self) -> SdrClientClass:
         return SdrClientClass.INACTIVE
@@ -97,12 +97,12 @@ class ServiceHandler(SdrSourceEventClient):
         elif state is SdrSourceState.STOPPING:
             logger.debug("sdr source becoming unavailable; stopping services.")
             self._cancelStartupTimer()
-            self.stopServices()
+            self.stopServices("SDR stopping")
 
     def onFail(self):
         logger.debug("sdr source failed; stopping services.")
         self._cancelStartupTimer()
-        self.stopServices()
+        self.stopServices("SDR failed")
 
     def onShutdown(self):
         logger.debug("sdr source is shutting down; shutting down service handler, too.")
@@ -122,12 +122,19 @@ class ServiceHandler(SdrSourceEventClient):
             self.enabledSub.cancel()
             self.enabledSub = None
 
-    def stopServices(self):
+    def _logFaxStop(self, reason, remaining=()):
+        removed = self.scheduledFax.services.keys() - set(remaining)
+        if removed:
+            logger.info("Weather fax stop · %s · %s · scheduled Hz %s",
+                        self.source.getName(), reason, sorted(removed))
+
+    def stopServices(self, reason="services stopped"):
         with self.lock:
             self.faxPollToken = None
             if self.faxPollTimer is not None:
                 self.faxPollTimer.cancel()
                 self.faxPollTimer = None
+            self._logFaxStop(reason)
             self.scheduledFax.reconcile(set())
             resamplers = self.resamplers
             services = self.services
@@ -146,7 +153,10 @@ class ServiceHandler(SdrSourceEventClient):
         resamplers.clear()
 
     def onFrequencyChange(self, changes):
-        self.stopServices()
+        reason = "decoder settings changed"
+        if isinstance(changes, dict):
+            reason = "SDR settings changed " + str({k: changes[k] for k in ("center_freq", "samp_rate") if k in changes})
+        self.stopServices(reason)
         if not self.source.isAvailable():
             return
         self._scheduleServiceStartup()
@@ -173,7 +183,7 @@ class ServiceHandler(SdrSourceEventClient):
 
         with self.lock:
             logger.debug("re-scheduling services due to sdr changes")
-            self.stopServices()
+            self.stopServices("service startup or rebuild")
             if not self.running or not self.source.isAvailable() or self.source.getState() != SdrSourceState.RUNNING:
                 logger.debug("sdr source is unavailable")
                 return
@@ -285,6 +295,7 @@ class ServiceHandler(SdrSourceEventClient):
             if token is not self.faxPollToken or not self.running:
                 return
             if not self.source.isAvailable() or self.source.getState() != SdrSourceState.RUNNING:
+                self._logFaxStop("SDR unavailable during poll")
                 self.scheduledFax.reconcile(set())
                 return
 
@@ -306,6 +317,7 @@ class ServiceHandler(SdrSourceEventClient):
             except (KeyError, ValueError, TypeError):
                 logger.exception("Invalid weather fax scheduler configuration")
 
+            self._logFaxStop("schedule or channel selection changed", frequencies)
             self.scheduledFax.reconcile(frequencies)
             # Poll against UTC, not a chain of relative broadcast durations:
             # handles overnight, clock corrections and live settings edits.

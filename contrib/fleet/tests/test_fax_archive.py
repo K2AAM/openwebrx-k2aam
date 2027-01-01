@@ -66,6 +66,24 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(len(self.store.list(limit=1, offset=1)["captures"]), 1)
         self.assertEqual(self.store.summary([A["name"]], True)["receivers"][0]["state"], "archived")
 
+    def test_shared_stop_and_baseline_across_pages(self):
+        for i, height in enumerate([1217, 1259, 1243, 1252, 1283, 1279, 1274, 1229]):
+            self.store.save(A["name"], metadata(i, NOW-10000+i*1000, height=height, sdr="RSP", frequency_hz=4608100), PNG)
+        for i, (site, sdr, freq, age) in enumerate([
+                (A, "RSP", 4344100, 0), (B, "RSP", 7111000, 0), (A, "other", 3456000, 0),
+                (A, "RSP", 1234000, 6), (A, "RSP", 4608100, 0)]):
+            self.store.save(site["name"], metadata(20+i, NOW-337, sdr=sdr, frequency_hz=freq,
+                            height=659, completion="interrupted", finished_at=metadata(0, NOW-age)["finished_at"]), PNG)
+        item = self.store.list(name=A["name"], frequency=4608100, limit=1)["captures"][0]
+        self.assertEqual(item["diagnostics"], dict(scan_seconds=329.5, elapsed=337, also_stopped=[4344100],
+                         typical_rows=1255.5, typical_seconds=627.8, baseline_count=8, short=True))
+
+    def test_variable_products_and_missing_timing(self):
+        for i, height in enumerate([310, 1450, 610, 1300, 1150, 550]):
+            self.store.save(A["name"], metadata(i, NOW-10+i, height=height, finished_at=None), PNG)
+        d = self.store.list()["captures"][0]["diagnostics"]
+        self.assertEqual(d, {"scan_seconds": 275})
+
     def test_retention_and_tombstones(self):
         self.store = FaxArchive(self.temp.name, self.ask, limits=(2, 10000, len(PNG)*2), clock=lambda: self.now)
         self.store.save(A["name"], metadata(1, NOW-10), PNG)

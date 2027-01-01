@@ -8,6 +8,11 @@ const faxStations = {NMF: 'Boston', NMG: 'New Orleans', NMC: 'Point Reyes', NOJ:
 const faxStation = s => (Object.hasOwn(faxStations, s) ? s + ' · ' + faxStations[s] : (s || 'Unknown station'));
 const faxWhy = s => ({end_marker: 'End marker', length_limit: 'Length limit', retuned: 'Retuned', interrupted: 'Interrupted', new_header: 'New page'}[s] || s || 'Unknown');
 
+function faxDuration(seconds) {
+    const n=Math.round(seconds);
+    return Math.floor(n/60)+'m '+String(n%60).padStart(2,'0')+'s';
+}
+
 function faxCard(item, choose, selected, compare=false) {
     const node = el('article', 'fax-card'), head = el('div', 'fax-card-head'), title = el('div');
     title.append(el('strong', '', faxStation(item.station_hint)), el('span', 'small', faxFreq(item.frequency_hz)));
@@ -25,7 +30,18 @@ function faxCard(item, choose, selected, compare=false) {
         el('span', 'small', [item.sdr, item.profile, item.antenna && 'Antenna ' + item.antenna].filter(Boolean).join(' · ')),
         el('span', 'small', [item.source, faxWhy(item.completion), 'IOC ' + item.ioc, item.lpm + ' LPM', item.width + ' × ' + item.height].filter(Boolean).join(' · ')));
     const download = link('Download', item.image_path, 'button'); download.download = 'FAX-' + item.id + '.' + item.format;
-    node.append(head, preview, body, download);
+    const d=item.diagnostics || {}, timings=[];
+    if (d.scan_seconds!=null) timings.push(faxDuration(d.scan_seconds)+' scanned');
+    if (d.elapsed!=null) timings.push(faxDuration(d.elapsed)+' elapsed');
+    if (d.typical_seconds) timings.push(faxDuration(d.typical_seconds)+' typical ('+d.baseline_count+' prior pages)');
+    if (timings.length) body.append(el('span','small',timings.join(' · ')));
+    if (item.finished_at) body.append(el('span','small','Saved '+faxUtc(item.finished_at)));
+    if (d.short) body.append(el('span','warn','Shorter than usual for this channel'));
+    if (d.also_stopped?.length) body.append(el('span','warn','Also interrupted within 5 s · '+d.also_stopped.map(faxFreq).join(', ')));
+    const actions=el('div','filters'), inspect=el('button','','Inspect');
+    inspect.onclick=()=>faxInspect(item,img);
+    actions.append(inspect,download);
+    node.append(head, preview, body, actions);
     return node;
 }
 
@@ -101,7 +117,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 this.total = result.total;
                 if (this.offset && !result.captures.length && result.total) { this.offset = Math.floor((result.total - 1)/24)*24; return this.load(); }
                 this.count.textContent = result.total + ' captured chart' + (result.total === 1 ? '' : 's');
-                const key = JSON.stringify(result.captures.map(c => c.id));
+                const key = JSON.stringify(result.captures.map(c => [c.id,c.diagnostics]));
                 if (key !== this.grid.dataset.key) {
                     this.grid.dataset.key = key;
                     this.grid.replaceChildren(...(result.captures.length ? result.captures.map(item => faxCard(item, (i,on) => this.choose(i,on), this.selected.has(item.id))) :

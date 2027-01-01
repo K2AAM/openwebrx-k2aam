@@ -1,5 +1,7 @@
 """RadioOps' independent, read-only collection of completed receiver weather faxes."""
 import base64
+from collections import defaultdict
+from statistics import median
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
@@ -52,6 +54,49 @@ def normalize(raw, now):
     except (KeyError, ValueError, TypeError, OverflowError):
         data["finished_at"] = None
     return received, data
+
+
+def describe_captures(items, history):
+    """Include peers outside the current filter/page. Never read image blobs."""
+    references, stops = defaultdict(list), defaultdict(list)
+
+    def channel(r):
+        return (r["site"], r.get("sdr"), r["frequency_hz"], r.get("station_hint"),
+                r["ioc"], r["lpm"], r["width"], r["source"])
+
+    def device(r):
+        return r["site"], r.get("sdr"), r.get("profile")
+
+    for r in history:
+        if r["completion"] == "end_marker":
+            references[channel(r)].append(r)
+        elif r["completion"] == "interrupted" and r.get("finished_at") and r.get("sdr"):
+            stops[device(r)].append((epoch(r["finished_at"]), r["frequency_hz"]))
+
+    for item in items:
+        d = item["diagnostics"] = {}
+        if item.get("finished_at"):
+            elapsed = epoch(item["finished_at"]) - epoch(item["received_at"])
+            if elapsed >= 0:
+                d["elapsed"] = round(elapsed)
+            if item["completion"] == "interrupted" and item.get("sdr"):
+                d["also_stopped"] = sorted({freq for end, freq in stops[device(item)]
+                                            if freq != item["frequency_hz"]
+                                            and abs(end - epoch(item["finished_at"])) <= 5})
+        if not item["lpm"]:
+            continue
+        d["scan_seconds"] = round(item["height"] * 60 / item["lpm"], 1)
+        # Use only earlier marker-terminated pages. Different products on a
+        # channel can have very different lengths, even at identical LPM.
+        rows = [r["height"] for r in references[channel(item)]
+                if r["received_at"] < item["received_at"]][:20]
+        if len(rows) >= 5:
+            typical = median(rows)
+            stable = sum(abs(n - typical) <= 0.1 * typical for n in rows)
+            if stable >= 0.8 * len(rows):
+                d.update(typical_rows=typical, baseline_count=len(rows),
+                         typical_seconds=round(typical * 60 / item["lpm"], 1),
+                         short=item["height"] < 0.8 * typical)
 
 
 class FaxArchive:
@@ -252,6 +297,11 @@ class FaxArchive:
                               " ORDER BY received DESC,id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
             items = [dict(json.loads(r["metadata"]), id=r["id"], remote_id=r["remote_id"], site=r["name"],
                           image_path="/api/faxes/image/" + r["id"]) for r in rows]
+            if items:
+                history = [dict(json.loads(r["metadata"]), site=r["name"]) for r in db.execute(
+                    "SELECT name,metadata FROM capture ORDER BY received DESC,id DESC")]
+        if items:
+            describe_captures(items, history)
         return {"total": total, "limit": limit, "offset": offset, "captures": items}
 
     def image(self, identifier):

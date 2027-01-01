@@ -229,3 +229,33 @@ close an unintended tab and allow a scheduler cycle and a status refresh.
 RadioOps never disconnects anyone or changes profiles in response. The check
 needs the updated status endpoint and agent. Older receivers without profile
 IDs cannot report this condition. Neither advisory triggers automatic repair.
+
+### Weather fax diagnostics
+
+Open **Weather fax** and select **Inspect** on an archive card or in the comparison dialog.
+The original download is unchanged. The browser estimates horizontal drift by tracking
+a dark frame rule across the page, including lines that wrap across the left edge.
+**Straighten** offsets successive lines. Check the result visually, especially when the
+map has no straight frame. You can enter a bottom shift in pixels or reset to **Original**.
+**Reduce speckle** applies light horizontal smoothing and can soften fine text.
+**Save preview** exports a separate PNG. These display adjustments never feed the decoder
+or fill in missing rows. The variation graph shows absolute differences between adjacent
+pixels along the scan, not received RF power or SNR.
+
+- **Scanned** uses stored rows and LPM. **Elapsed** runs from the first image header
+  through conversion to archiving. Their difference is not a dropped-sample counter.
+- **Typical** uses the median height of up to 20 earlier end-marker pages on the same
+  site, SDR label, source, station, dial, width, IOC and LPM. It requires at least five
+  pages and 80% within 10% of the median. Below 80% of that median triggers a short-page
+  advisory. Broadcast products can legitimately vary in size.
+- **Interrupted** means the parser ended with an open page. A second interrupted
+  frequency on the same site, SDR label and profile archived within five seconds is
+  flagged even across pages and filters. This is a timing correlation only.
+- **Length limit** means the decoder hit its configured page length. **End marker**
+  reports a decoder marker and does not certify image quality or a complete broadcast.
+
+For future incidents, correlate the save time with the receiver journal. Search for
+`Weather fax stop` (scheduled service teardown), `Scheduled fax decoder` and
+`Archived weather fax`. A sudden process exit may leave no teardown record.
+The new messages require the receiver code. Historical analysis only needs archived
+metadata on the RadioOps host.

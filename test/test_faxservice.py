@@ -114,6 +114,11 @@ class FaxServiceIntegrationTests(TestCase):
         self.addCleanup(self.handler.shutdown)
         self.handler.startupTimer.fire()
 
+    def test_fax_stop_log_records_source_trigger(self):
+        with self.assertLogs(self.module.logger, level="INFO") as log:
+            self.handler.onStateChange(self.states.STOPPING)
+        self.assertTrue(any("SDR stopping" in line and "6338600" in line for line in log.output))
+
     def test_automatic_window_does_not_restart_continuous_service(self):
         continuous, = self.handler.services
         fax = self.handler.scheduledFax.services[6338600]
@@ -167,6 +172,27 @@ class FaxServiceIntegrationTests(TestCase):
         self.handler.startupTimer.fire()
         self.assertFalse(self.handler.services)
         self.assertEqual(set(self.handler.scheduledFax.services), {6338600})
+
+    def test_night_profile_boston_start_preserves_northwood_and_point_reyes(self):
+        self.clock.now.return_value = datetime(2027, 1, 1, 2, 24, tzinfo=timezone.utc)
+        self.config["fax_schedule_stations"] = ["NMF", "NMC", "GYA", "NMG"]
+        self.props["center_freq"], self.props["samp_rate"] = 6150000, 6000000
+        self.module.Resampler = Mock(side_effect=lambda *a, **kw: Mock())
+        self.handler.setupService.reset_mock()
+        self.handler.startupTimer.fire()
+        sources = {c.args[0]["frequency"]: c.args[1] for c in self.handler.setupService.call_args_list}
+        self.assertIsNot(sources[4608100], sources[4344100])
+        running = self.handler.scheduledFax.services
+        kept = {f: running[f] for f in (4608100, 4344100)}
+        self.assertNotIn(4233100, running)
+        for minute in (28, 30, 31):
+            self.clock.now.return_value = datetime(2027, 1, 1, 2, minute, 4, tzinfo=timezone.utc)
+            self.handler.faxPollTimer.fire()
+            self.assertIn(4233100, running)
+            for freq, decoder in kept.items():
+                self.assertIs(running[freq], decoder)
+                decoder.stop.assert_not_called()
+                sources[freq].stop.assert_not_called()
 
     def use_day_profile(self):
         """10 MHz wide profile at 18:00 UTC, with several fax stations active."""
