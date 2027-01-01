@@ -10,7 +10,7 @@ from owrx.service.chain import ServiceDemodulatorChain
 from owrx.modes import Modes, DigitalMode
 from owrx.faxconfig import add_fax_dials
 from owrx.weatherfax import source_context
-from owrx.faxschedule import scheduled_frequencies, ScheduledFaxServices
+from owrx.faxschedule import fax_groups, scheduled_frequencies, ScheduledFaxServices
 from datetime import datetime, timezone
 from typing import Union, Optional
 from csdr.chain.demodulator import BaseDemodulatorChain, ServiceDemodulator, DialFrequencyReceiver, FixedAudioRateChain
@@ -20,6 +20,13 @@ import sys
 import logging
 
 logger = logging.getLogger(__name__)
+
+# Scheduled fax decoders closer together than this share of the SDR sample rate
+# use one resampler. Wider groups cost more per decoder than they save.
+FAX_GROUP_SPAN = 0.04
+# Resampler output relative to the band it has to carry, and its minimum in Hz.
+FAX_RESAMPLER_MARGIN = 2
+FAX_RESAMPLER_MIN_RATE = 48000
 
 
 class ServiceHandler(SdrSourceEventClient):
@@ -31,7 +38,9 @@ class ServiceHandler(SdrSourceEventClient):
         self.startupTimer = None
         self.faxPollTimer = None
         self.faxPollToken = None
-        self.scheduledFax = ScheduledFaxServices(self._startScheduledFax)
+        self.scheduledFax = ScheduledFaxServices(self._startScheduledFax, self._releaseScheduledFax)
+        # (center, passband) -> (resampler, dial frequencies using it)
+        self.faxResamplers = {}
         self.activitySub = None
         self.running = False
         props = self.source.getProps()
@@ -219,9 +228,47 @@ class ServiceHandler(SdrSourceEventClient):
             self._startFaxPolling()
 
     def _startScheduledFax(self, frequency):
-        # Separate chain straight from the current SDR source. Starting/stopping
-        # this chain must not rebuild a shared resampler or other service.
-        return self.setupService({"mode": "fax", "frequency": frequency, "scheduled": True}, self.source)
+        # Filtering the full SDR bandwidth is most of the cost of a fax decoder,
+        # so neighbours share a resampler. Its band depends on the configuration
+        # only: starting/stopping a decoder never rebuilds it or other services.
+        dial = {"mode": "fax", "frequency": frequency, "scheduled": True}
+        return self.setupService(dial, self._getFaxSource(frequency))
+
+    def _getFaxSource(self, frequency):
+        props = self.source.getProps()
+        cf, sr = props["center_freq"], props["samp_rate"]
+        mode = Modes.findByModulation("fax")
+        bandpass = mode.get_bandpass()
+        continuous = {
+            service.getFrequency() for service in self.services
+            if service is not None and service.getMode() == "fax"
+        }
+        groups = fax_groups(
+            Config.get(), (cf - sr / 2, cf + sr / 2), bandpass.low_cut, bandpass.high_cut,
+            sr * FAX_GROUP_SPAN, continuous,
+        )
+        low, high = groups.get(frequency, (frequency, frequency))
+        passband = high - low + mode.get_bandwidth()
+        rate = max(passband * FAX_RESAMPLER_MARGIN, FAX_RESAMPLER_MIN_RATE)
+        if sr < 2 * rate:
+            # narrow profile, there is nothing to gain
+            return self.source
+
+        key = ((low + high) / 2, passband)
+        if key not in self.faxResamplers:
+            logger.debug("setting up fax resampler on center frequency: {0}, passband: {1}".format(*key))
+            resampler_props = PropertyLayer(center_freq=key[0], samp_rate=rate)
+            self.faxResamplers[key] = (Resampler(resampler_props, self.source, passband=passband), set())
+        resampler, users = self.faxResamplers[key]
+        users.add(frequency)
+        return resampler
+
+    def _releaseScheduledFax(self, frequency):
+        for key, (resampler, users) in list(self.faxResamplers.items()):
+            users.discard(frequency)
+            if not users:
+                del self.faxResamplers[key]
+                resampler.stop()
 
     def _startFaxPolling(self):
         # Called under self.lock after continuous services have been set up.
