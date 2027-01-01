@@ -121,6 +121,9 @@ class GainTests(unittest.TestCase):
         with mock.patch.object(gain, "_fleet_peer", return_value=True):
             self.assertIn("error", trial())
             s.removeClient(self.visitor)
+            with mock.patch("owrx.faxpriority.status", return_value={"pages": 1}):
+                self.assertIn("Weather Fax Priority", trial()["error"])
+                self.assertEqual(s.getProps()["rf_gain"], 40)
             self.assertEqual(trial(), {"ok": True})
             self.assertEqual(s.getProps()["rf_gain"], 45)
             self.assertTrue(gain.end_sweep(self.admin))

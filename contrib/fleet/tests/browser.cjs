@@ -119,7 +119,7 @@ const server=http.createServer((req,res)=>{
             await page.route('**/api/lab', route=>{
                 const {action,at,quiet,reference,names,trial}=route.request().postDataJSON();
                 assert.equal(names.length,1);
-                const row={at,quiet,reference,profile:'HF',t:now,signal:-54,noise:-90,delta:36,ifgr:40,rfgr:3,port:'C',correction:reference?-19:null};
+                const row={at,quiet,reference,key:'sdrplay|hf10',center:15000000,rate:6000000,profile:'HF',t:now,signal:-54,noise:-90,delta:36,ifgr:40,rfgr:3,port:'C',correction:reference?-19:null};
                 if(action==='sample') history=[row,{...row,t:now-3600,noise:-95,delta:41}];
                 if(action==='trial') history.unshift({...row,trial:trial.base,total:trial.total,rfgr:trial.rf,ifgr:trial.ig,delta:trial.ig===45?40:36});
                 return route.fulfill({json:{plan:null,rows:names[0]==='websdrv2'?history:[]}});
@@ -137,6 +137,28 @@ const server=http.createServer((req,res)=>{
             await page.getByText('Start sweep').click();
             await page.getByText(/Try RF 3/).waitFor();
             assert.equal(history.filter(r=>r.trial).length,9);
+            await page.locator('.lab-tabs').getByText('Gain Advisor').click();
+            await page.getByText(/Collect three matching/).waitFor();
+            const sweeps = [0,1,2].map(i=>history.slice(0,10).map(r=>({...r,
+                t:r.t-i*600,trial:r.trial?r.trial-i*600:null,at:r.at+i*50000,quiet:r.quiet+i*50000})));
+            const advice = groups=>page.evaluate(rs=>labAdvice(rs).message,groups.flat());
+            assert.match(await advice(sweeps), /Test RF 3 .* IF 45/);
+            for(const mismatch of [{port:'A'},{key:'sdrplay|hf0'},{rate:2000000},{center:14900000},
+                {reference:-73},{held:true},{ifgr:50},{t:now-18000}]) {
+                const groups=structuredClone(sweeps);
+                Object.assign(groups[2].at(-1),mismatch);
+                assert.doesNotMatch(await advice(groups), /Test RF/);
+            }
+            const partial=structuredClone(sweeps);
+            partial[1].shift();
+            assert.doesNotMatch(await advice(partial), /Test RF/);
+            const conflicting=structuredClone(sweeps);
+            conflicting[1].filter(r=>r.ifgr===45).forEach(r=>r.delta=30);
+            assert.match(await advice(conflicting), /Keep station gain/);
+            history=sweeps.flat();
+            await page.locator('.lab-strip button').click();
+            await page.getByText(/Test RF 3 .* IF 45/).waitFor();
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
             await page.locator('.lab-tabs').getByText('History').click();
             const csv=page.waitForEvent('download');
             await page.getByText('Export CSV').click();

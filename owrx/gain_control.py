@@ -478,6 +478,9 @@ def handle_sweep(client, message):
                 if not _fleet_peer(client):
                     raise GainError("Sweep requires the local k2aam-fleet agent.")
                 source = client.sdr
+                from owrx.faxpriority import status
+                if status(source):
+                    raise GainError("Weather Fax Priority is active. Retry after reception.")
                 state = _state(source)
                 if not state["supported"] or not state["ready"] or not state["rf_db"]:
                     raise GainError("Use a running RSPdx with antenna labels configured.")

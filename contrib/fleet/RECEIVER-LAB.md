@@ -16,20 +16,21 @@ the normal setup from the test branch. If they are the same machine, run once.
 ```sh
 cd ~/openwebrx-k2aam
 git status --short --branch
-git fetch origin radioops-receiver-lab
-git switch -c radioops-receiver-lab FETCH_HEAD
+git fetch origin radioops-fax-diagnostics
+git switch -c radioops-fax-diagnostics FETCH_HEAD
+contrib/setup.sh backup
 contrib/setup.sh --no-pull
 ```
 
 If the working pilot is already checked out, use the following during idle time
 on the control host and the receiver under test. Run once if they are the same.
-Check for a clean tree and the radioops-receiver-lab branch first.
+Check for a clean tree and the radioops-fax-diagnostics branch first.
 
 ```sh
 cd ~/openwebrx-k2aam
 git status --short --branch
 git rev-parse HEAD
-git pull --ff-only origin radioops-receiver-lab
+git pull --ff-only origin radioops-fax-diagnostics
 contrib/setup.sh --no-pull
 ```
 
@@ -40,7 +41,7 @@ contrib/setup.sh --no-pull. The history database remains on disk.
 
 ## First comparison
 
-1. Use the 10–20 MHz profile. Keep a fixed RF state and manual IF reduction.
+1. Use the 12–18 MHz profile. Keep a fixed RF state and manual IF reduction.
    Choose a steady carrier and a nearby clear channel on the waterfall. Both
    need to be in the active passband, at least 6 kHz apart and at least 4 kHz
    from the profile center. The suggested 14200 and 14210 kHz are placeholders.
@@ -95,6 +96,30 @@ before starting it. Repeat calibration after saving a different gain.
    another signal and check for overload before saving a profile manually.
    Repeat on each profile and at different times of day. **History** keeps
    individual points and exports them with a shared trial timestamp.
+
+## Gain Advisor
+
+Open **Radio → Receiver Lab → Gain Advisor** after a sweep or a fresh
+on-air measurement. This tab only reads history. It cannot change gain,
+schedule trials, detect clipping or recalibrate the meter. With Weather Fax
+Priority enabled, an active protected page blocks new sweep points. A point
+already underway can finish. Repeat an interrupted sweep after the fax.
+
+- Use the same receiver, profile ID, center, sample rate, antenna port,
+  fixed station gain and set of trial combinations. Keep external loop
+  mode unchanged. The lab cannot detect changes outside the SDR.
+- Try three complete sweeps across at least two distinct steady carriers.
+  Choose a nearby clear reference for each. Use the same RF state and
+  IF reductions 40,45,50 for a first comparison, including station gain.
+- The advisor uses the most recent baseline or measurement, up to 20
+  minutes old. It considers the three most recent usable sweeps within
+  two hours of the current browser time of day over the last seven days.
+  It matches across midnight. Refresh the page to recheck the time window.
+- A candidate must win all three by at least 2 dB over the runner-up
+  and the station setting. The displayed improvement is the median
+  difference versus station gain across those sweeps. The result is
+  a candidate for a manual trial. Verify on another carrier, check
+  for overload and repeat SMG calibration after a gain change.
 
 ## SMG calibration
 
