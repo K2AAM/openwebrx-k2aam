@@ -9,7 +9,7 @@ html=html.replace('${header}','<header style="display:flex;justify-content:space
 html=html.replace('</header>','<button data-toggle-panel="openwebrx-panel-log" onclick="toggle_panel(\'openwebrx-panel-log\',true)">Chat</button></header>');
 const scripts=['htdocs/lib/jquery-3.7.1.min.js','htdocs/lib/jquery.nanoscroller.min.js','htdocs/lib/Plugins.js','htdocs/lib/lame.min.js','htdocs/lib/AudioEngine.js','test/browser/fixture.js','htdocs/lib/Utils.js','htdocs/lib/UI.js','htdocs/lib/Modes.js','htdocs/lib/Waterfall.js','htdocs/lib/MessagePanel.js','htdocs/lib/Js8Threads.js','htdocs/lib/MetaPanel.js','htdocs/lib/DemodulatorPanel.js'];
 const core=read('htdocs/openwebrx.js');
-const nativeFunctions=['resize_scale','openwebrx_resize','panel_displayed','toggle_panel','first_show_panel','initPanels',...Array.from(core.matchAll(/^function (secondary_demod_\w+)\(/gm),match=>match[1])];
+const nativeFunctions=['showFaxPriority','resize_scale','openwebrx_resize','panel_displayed','toggle_panel','first_show_panel','initPanels',...Array.from(core.matchAll(/^function (secondary_demod_\w+)\(/gm),match=>match[1])];
 const resizeFunctions=nativeFunctions.map(name=>core.match(new RegExp('function '+name+'\\([^\\n]*\\)\\s*\\{[\\s\\S]*?\\n\\}'))[0]).join('\n');
 html=html.replace('</head>','<link rel="stylesheet" href="/htdocs/lib/nanoscroller.css"><link rel="stylesheet" href="/htdocs/css/openwebrx.css">'+scripts.map(p=>`<script src="/${p}"></script>`).join('')+'<style>#webrx-canvas-container{display:none}#fixture-waterfall{position:absolute;inset:0;width:100%;height:100%}#webrx-canvas-background{position:relative;overflow:hidden}#openwebrx-frequency-container{background:#13273c;color:white}#openwebrx-scale-container:before{content:"7.000                 7.050                   7.100                  7.150                   7.200 MHz";display:block;white-space:pre;text-align:center;padding-top:14px;color:#9ab1c9;font:12px monospace}body{background:#081423}</style></head>');
 html=html.replace('</body>',`<script>${resizeFunctions}\nsetupFixture();</script><script src="/htdocs/plugins.js"></script></body>`);
@@ -135,6 +135,18 @@ data=read('htdocs/plugins/receiver/init.js');
         await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
         await page.waitForSelector('body.k2aam-dock-active');
         await page.waitForSelector('.rd-antennas button');
+        await page.evaluate(()=>showFaxPriority({pages:2,remaining:90,blocked:true}));
+        check(await page.locator('#fax-priority').innerText().then(t=>t.includes('Retune blocked') && t.includes('2 faxes')),'blocked fax retune explained');
+        check(await page.locator('#fax-priority button').count()===0,'no public override');
+        await page.evaluate(()=>{
+            showFaxPriority({pages:2,remaining:90,blocked:true,request:{profile:'sdrplay|hf0'}});
+            showFaxPriority({pages:1,remaining:87});
+        });
+        page.once('dialog',dialog=>dialog.accept());
+        await page.locator('#fax-priority button').click();
+        check(await page.evaluate(()=>ws.sent.some(m=>m.type==='selectprofile'&&m.params.profile==='sdrplay|hf0'&&m.params.fax_override)),'confirmed one-time fax override');
+        await page.evaluate(()=>showFaxPriority(null));
+        check(await page.locator('#fax-priority').count()===0,'fax banner clears on release');
         check(await page.evaluate(()=>Plugins.ui_select.current()==='dock'&&!Plugins.rig_skin&&!Plugins.audio_filter),'dock is the default interface and the RIG skin is not loaded with it');
         check(await page.evaluate(()=>savedProfileNode===document.getElementById('openwebrx-sdr-profiles-listbox')&&savedFrequencyNode===document.querySelector('.webrx-actual-freq')),'native profile and frequency nodes retained');
         check(await page.locator('.rd-antennas button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=30&&n.scrollWidth<=n.clientWidth+1)),'antenna buttons are full height and labels fit');

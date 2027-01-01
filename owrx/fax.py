@@ -11,6 +11,8 @@ import pickle
 import struct
 import logging
 
+from owrx import faxpriority
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,6 +22,7 @@ class FaxParser(ThreadModule):
     def __init__(self, service: bool = False):
         self.service = service
         self.capture_source = "continuous" if service else "interactive"
+        self.receiver = self.priority_token = None
         self.capture_context = lambda: {}
         self.frequency = 0
         self.data = bytearray()
@@ -48,11 +51,16 @@ class FaxParser(ThreadModule):
                 self.finishArchive("retuned")
                 self.frequency = frequency
 
-    def setCaptureContext(self, source, context):
+    def setCaptureContext(self, source, context, receiver=None):
+        self.receiver = receiver
         self.capture_source = source
         self.capture_context = context
 
     def finishArchive(self, completion="interrupted"):
+        if self.priority_token is not None:
+            faxpriority.finish(self.receiver, self.priority_token)
+            self.priority_token = None
+
         archive, self.archive = self.archive, None
         if archive is not None:
             try:
@@ -108,6 +116,8 @@ class FaxParser(ThreadModule):
         self.width, self.height, self.depth, header_size = header
         self.line = 0
         ioc, lpm = self.data[6] * 4, self.data[7]
+        if self.service and self.receiver is not None:
+            self.priority_token = faxpriority.begin(self.receiver)
         filename = Storage.makeFileName("FAX-{0}", self.frequency)
         if self.service or Config.get()["fax_save_interactive"]:
             try:
@@ -181,6 +191,8 @@ class FaxParser(ThreadModule):
                 "ended": False, "pixels": base64.b64encode(row).decode(),
             }
             self.line += 1
+            if self.priority_token is not None:
+                faxpriority.progress(self.receiver, self.priority_token)
             if self.line >= self.height:
                 self.finishFrame("length_limit")
             return out

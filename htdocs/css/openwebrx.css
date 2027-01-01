@@ -2313,3 +2313,32 @@ img.openwebrx-mirror-img
     background-color: #ffffff;
     color: #000000;
 }
+
+#fax-priority {
+    position: fixed;
+    top: 74px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1050;
+    width: max-content;
+    max-width: 92vw;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    padding: 6px 10px;
+    background: #10202f;
+    color: #f1f5f9;
+    border-left: 3px solid #f3ba52;
+    font: 13px/1.35 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+#fax-priority button {
+    pointer-events: auto;
+    background: #f3ba52;
+    color: #10202f;
+    border: none;
+    padding: 5px 8px;
+    cursor: pointer;
+}

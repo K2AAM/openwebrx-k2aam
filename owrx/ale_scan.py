@@ -380,6 +380,13 @@ class AleBackgroundScan:
         if retune:
             if not self.retune_allowed():
                 raise ScanStopped('Server no longer allows SDR retuning')
+            from owrx.faxpriority import status
+            while status(self.source):
+                self.status = 'Waiting for weather fax reception'
+                if self.cancel.wait(1):
+                    return
+                if not self.retune_allowed():
+                    raise ScanStopped('Server no longer allows SDR retuning')
             self.source.setCenterFreq(center)
             if self.cancel.wait(self.settle):
                 return
@@ -552,6 +559,10 @@ def resume_saved(delay=5, path=state_path, sources=None, features=None, catalog=
                         raise ValueError('SDR retuning is no longer allowed')
                     profile = entry.get('profile')
                     if isinstance(profile, str) and source.getProfileId() != profile:
+                        from owrx.faxpriority import status
+                        if status(source):
+                            logger.info('Keeping saved ALE scan for %s while fax reception is active', source_id)
+                            continue
                         log_profile_request(logger, source, profile, 'ale-resume')
                         source.activateProfile(profile)
                         if source.getProfileId() != profile:

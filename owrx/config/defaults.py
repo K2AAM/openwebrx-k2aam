@@ -441,6 +441,7 @@ defaultConfig = PropertyLayer(
     fax_archive_max_files=1000,
     fax_archive_max_age_days=90,
     fax_archive_max_mib=512,
+    fax_priority=False,
     fax_lpm=120,
     fax_min_length=200,
     fax_max_length=1500,

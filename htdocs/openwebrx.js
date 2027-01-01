@@ -864,6 +864,59 @@ var currentprofile = {
 
 var COMPRESS_FFT_PAD_N = 10; //should be the same as in csdr.c
 
+function showFaxPriority(state) {
+    var bar = document.getElementById('fax-priority');
+    if (bar && (!state || state.blocked || bar.profile !== currentprofile.toString())) {
+        clearInterval(bar.timer);
+        bar.remove();
+        bar = null;
+    }
+    if (!state) return;
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'fax-priority';
+        bar.profile = currentprofile.toString();
+        bar.setAttribute('role', 'status');
+        bar.label = document.createElement('span');
+        bar.clock = document.createElement('span');
+        bar.clock.setAttribute('aria-hidden', 'true');
+        bar.append(bar.label, bar.clock);
+        document.body.appendChild(bar);
+        if (state.blocked) {
+            $('#openwebrx-sdr-profiles-listbox').val(bar.profile);
+            if (state.request) {
+                var button = document.createElement('button');
+                button.textContent = 'Override once';
+                button.onclick = function() {
+                    var target = state.request.profile || (state.request.frequency + ' Hz');
+                    if (bar.profile !== currentprofile.toString() ||
+                        !confirm('Switch to ' + target + ' and interrupt active fax reception?')) return;
+                    ws.send(JSON.stringify({
+                        type: state.request.profile ? 'selectprofile' : 'setfrequency',
+                        params: Object.assign({}, state.request, {
+                            key: UI.getDemodulatorPanel().getMagicKey(), fax_override: true
+                        })
+                    }));
+                    button.remove();
+                };
+                bar.appendChild(button);
+            }
+        }
+        bar.blocked = state.blocked;
+        bar.tick = function() {
+            var left = Math.ceil((bar.until - Date.now()) / 1000);
+            if (left <= 0) return showFaxPriority(null);
+            bar.clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' max';
+        };
+        bar.timer = setInterval(bar.tick, 1000);
+    }
+    bar.until = Date.now() + state.remaining * 1000;
+    var label = (bar.blocked ? 'Retune blocked · ' : '') + 'Receiving ' + state.pages +
+        (state.pages === 1 ? ' fax' : ' faxes') + ' · In-band tuning available';
+    if (bar.label.textContent !== label) bar.label.textContent = label;
+    bar.tick();
+}
+
 function on_ws_recv(evt) {
     if (typeof evt.data === 'string') {
         // text messages
@@ -885,6 +938,9 @@ function on_ws_recv(evt) {
             try {
                 var json = JSON.parse(evt.data);
                 switch (json.type) {
+                    case 'fax_priority':
+                        showFaxPriority(json.value);
+                        break;
                     case "config":
                         var config = json['value'];
 
@@ -950,6 +1006,8 @@ function on_ws_recv(evt) {
                         if ('sdr_id' in config || 'profile_id' in config) {
                             // S-meter calibration of this SDR. Another SDR without one must not inherit it.
                             if (config['sdr_id'] && config['sdr_id'] !== currentprofile['sdr_id']) currentprofile['smeter_offset'] = null;
+                            if ((config.sdr_id && config.sdr_id !== currentprofile.sdr_id) ||
+                                (config.profile_id && config.profile_id !== currentprofile.profile_id)) showFaxPriority(null);
                             currentprofile['sdr_id'] = config['sdr_id'] || currentprofile['sdr_id'];
                             currentprofile['profile_id'] = config['profile_id'] || currentprofile['profile_id'];
                             $('#openwebrx-sdr-profiles-listbox').val(currentprofile.toString());
@@ -1267,6 +1325,7 @@ function onAudioStart(apiType){
 var reconnect_timeout = false;
 
 function on_ws_closed() {
+    showFaxPriority(null);
     var demodulatorPanel = UI.getDemodulatorPanel();
     demodulatorPanel.stopDemodulator();
     demodulatorPanel.resetInitialParams();

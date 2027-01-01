@@ -15,6 +15,7 @@ from owrx.map import Map
 from owrx.property import PropertyStack, PropertyDeleted
 from owrx.modes import Modes, DigitalMode
 from owrx.config import Config
+from owrx import faxpriority
 from owrx.waterfall import WaterfallOptions
 from owrx.websocket import Handler
 from queue import Queue, Full, Empty
@@ -354,7 +355,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                     if "params" in message and "profile" in message["params"]:
                         params  = message["params"]
                         profile = params["profile"].split("|")
-                        self.setProfile(profile[0], profile[1], self._allowed(params))
+                        self.setProfile(profile[0], profile[1], self._allowed(params), params.get("fax_override"))
 
                 elif message["type"] in ("getantenna", "setantenna"):
                     from owrx.antenna_switcher import handle_antenna_message
@@ -383,7 +384,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                         params = message["params"]
                         freq   = params["frequency"]
                         if self.stack["allow_center_freq_changes"] and self._allowed(params) and freq >= 0:
-                            self.sdr.setCenterFreq(freq)
+                            if freq != self.sdr.getProps()["center_freq"] and not faxpriority.blocked(
+                                    self, params.get("fax_override"), frequency=freq):
+                                self.sdr.setCenterFreq(freq)
 
                 elif message["type"] == "k2aam_nb":
                     # K2AAM noise blanker, per listener: {"mode": 0 off | 1 channel | 2 wide, "threshold": dB}.
@@ -429,7 +432,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         except json.JSONDecodeError:
             logger.warning("message is not json: {0}".format(message))
 
-    def setProfile(self, sdr: str, profile: str, allowed: bool = False):
+    def setProfile(self, sdr: str, profile: str, allowed: bool = False, override=False):
         # Set new SDR source
         self.setSdr(sdr)
 
@@ -440,6 +443,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             # Force update back to the current profile
             self.resetSdr()
 
+        elif faxpriority.status(self.sdr) and self.sdr.getProfileId() == profile:
+            return
+        elif faxpriority.blocked(self, override, profile=self.sdr.getId() + "|" + profile):
+            return
         else:
             # Keep track of frequent profile changes
             thisChange = time.time()
@@ -561,6 +568,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
     def write_cpu_usage(self, usage):
         self.mp_send({"type": "cpuusage", "value": usage})
+        state = faxpriority.status(getattr(self, "sdr", None))
+        if state or getattr(self, "_fax_visible", False):
+            self._fax_visible = bool(state)
+            self.mp_send({"type": "fax_priority", "value": state})
 
     def write_temperature(self, temp):
         self.mp_send({"type": "temperature", "value": temp})

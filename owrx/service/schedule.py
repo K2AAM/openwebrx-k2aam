@@ -305,7 +305,12 @@ class ServiceScheduler(SdrSourceEventClient):
             return
 
         logger.debug("source seems to be idle, selecting profile for background services")
-        self._setCurrentEntry(self.schedule.getCurrentEntry())
+        from owrx.faxpriority import status
+        entry = self.schedule.getCurrentEntry()
+        if entry is not None and status(self.source) and entry.getProfile() != self.source.getProfileId():
+            self.scheduleSelection()  # Re-evaluate the live schedule in ten seconds.
+            return
+        self._setCurrentEntry(entry)
 
         if self.currentEntry is None:
             logger.debug("schedule did not return a current profile. checking next (future) entry...")

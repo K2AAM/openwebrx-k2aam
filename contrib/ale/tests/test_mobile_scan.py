@@ -73,6 +73,17 @@ class Scheduler(NATIVE.NativeScheduler):
 
 
 class MobileScanTests(unittest.TestCase):
+    def test_fax_priority_defers_scheduler_and_rechecks(self):
+        source = Source()
+        source.getProfileId = lambda: source.props["profile_id"]
+        scheduler = Scheduler(source)
+        with patch("owrx.faxpriority.status", side_effect=[{"pages": 2}, None]):
+            scheduler.selectProfile()
+            self.assertEqual(source.activated, [])
+            self.assertEqual(scheduler.scheduled, [None])
+            scheduler.selectProfile()
+            self.assertEqual(source.activated, ["default-AM"])
+
     def fixture(self):
         source=Source();scheduler=Scheduler(source)
         source.addClient(scheduler)

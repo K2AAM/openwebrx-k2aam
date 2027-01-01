@@ -136,6 +136,18 @@ class ServerScanTests(unittest.TestCase):
         self.assertEqual(scan.snapshot()['events'],[])
         scan.onFail();scan.thread.join(timeout=2);self.assertFalse(scan.running)
         self.assertIn('failed',scan.status)
+    def test_fax_priority_delays_cross_band_hop(self):
+        source, chains, now, scan = self.fixture()
+        with patch("owrx.faxpriority.status", return_value={"pages": 1}) as status:
+            scan.start(OPTIONS.copy())
+            wait_for(lambda: len(chains) == 1)
+            now[0] = 4
+            wait_for(lambda: "Waiting for weather fax" in scan.status)
+            self.assertEqual(source.retunes, [])
+            status.return_value = None
+            wait_for(lambda: len(chains) == 2)
+            self.assertEqual(source.retunes, [11226000])
+
     def test_retune_permission_revocation_stops_before_next_hop(self):
         source,chains,now,scan=self.fixture();scan.start(OPTIONS.copy());wait_for(lambda:len(chains)==1)
         scan.retune_allowed=lambda:False

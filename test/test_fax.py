@@ -104,6 +104,54 @@ class FaxArchiveTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", data, 28)[0], depth)
         self.assertEqual(data[offset:], rows)
 
+    def test_fax_priority_tracks_real_pages_only(self):
+        from owrx import faxpriority as fp
+        radio = types.SimpleNamespace()
+        page = self.parser()
+        page.setCaptureContext("scheduled", dict, radio)
+        feed(page, bmp_header(height=1) + bytes(16))
+        self.assertIsNone(fp.status(radio))
+        self.config["fax_priority"] = True
+        interactive = self.parser(False)
+        interactive.setCaptureContext("interactive", dict, radio)
+        feed(interactive, bmp_header())
+        self.assertIsNone(fp.status(radio))
+        feed(page, bmp_header() + bytes(16))
+        self.assertEqual(fp.status(radio)["pages"], 1)
+        self.assertIsNone(fp.status(types.SimpleNamespace()))
+        feed(page, b"END-PAGE!" + bytes(7))
+        self.assertIsNone(fp.status(radio))
+        feed(page, bmp_header())
+        page.setDialFrequency(4608100)
+        self.assertIsNone(fp.status(radio))
+        feed(page, bmp_header())
+        page.finishFrame("interrupted")
+        self.assertIsNone(fp.status(radio))
+        feed(page, bmp_header(height=1) + bytes(16))
+        self.assertIsNone(fp.status(radio))
+
+    def test_priority_overlap_and_expiry(self):
+        from owrx import faxpriority as fp
+        self.config["fax_priority"] = True
+        radio = types.SimpleNamespace()
+        with patch.object(fp, "time") as clock:
+            clock.monotonic.return_value = 0
+            a = fp.begin(radio)
+            clock.monotonic.return_value = 30
+            b = fp.begin(radio)
+            self.assertEqual(fp.status(radio), dict(pages=2, remaining=1170))
+            fp.finish(radio, a)
+            self.assertEqual(fp.status(radio)["pages"], 1)
+            for now in range(60, 1201, 30):
+                clock.monotonic.return_value = now
+                fp.progress(radio, b)
+            self.assertIsNone(fp.status(radio))
+            fp.finish(radio, b)
+            c = fp.begin(radio)
+            clock.monotonic.return_value = 1246
+            fp.progress(radio, c)
+            self.assertIsNone(fp.status(radio))
+
     def test_partial_frame_header_fields_and_padding(self):
         p = self.parser()
         row = bytes(range(16))

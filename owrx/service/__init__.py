@@ -423,7 +423,7 @@ class ServiceHandler(SdrSourceEventClient):
         demod2 = self._getSecondaryDemodulator(modeObject.modulation)
         if modeObject.modulation == "fax":
             demod2.setCaptureContext("scheduled" if dial.get("scheduled") else "continuous",
-                                     lambda: source_context(self.source))
+                                     lambda: source_context(self.source), self.source)
         if isinstance(demod2, FixedAudioRateChain):
             demod = self._getDemodulator(modeObject.get_modulation(), demod2.getFixedAudioRate())
         else:

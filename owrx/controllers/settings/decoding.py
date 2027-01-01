@@ -221,6 +221,12 @@ class DecodingSettingsController(SettingsFormController):
             Section(
                 "Fax transmissions",
                 CheckboxInput(
+                    "fax_priority", "Weather Fax Priority",
+                    infotext="Protect scheduled and continuous fax pages from profile and center frequency changes. "
+                    "Listeners can still tune within the band. Settings users can override once. "
+                    "Overlapping pages share a 20-minute limit. A stalled page expires after 45 seconds.",
+                ),
+                CheckboxInput(
                     "fax_save_interactive",
                     "Save faxes decoded by receiver clients",
                     infotext="Archive manually tuned faxes in Files as well as showing them live. "
