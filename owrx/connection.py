@@ -1,3 +1,4 @@
+from owrx.log import log_profile_request, profile_client
 from owrx.details import ReceiverDetails
 from owrx.dsp import DspManager
 from owrx.cpu import CpuUsageThread
@@ -457,6 +458,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 ClientRegistry.getSharedInstance().banClient(self, 60 * 12)
             else:
                 # Select a new profile
+                log_profile_request(logger, self.sdr, profile, getattr(self.conn, "profile_origin", "client:other"))
                 self.sdr.activateProfile(profile)
 
     def setSdr(self, id=None):
@@ -708,6 +710,7 @@ class HandshakeMessageHandler(Handler):
                 # hand off all further communication to the correspondig connection
                 conn.send("CLIENT DE SERVER server=openwebrx version={version}".format(version=openwebrx_version))
                 # K2AAM: our own measuring tools connect like a listener; status.json does not count them as one
+                conn.profile_origin = 'client:' + profile_client(handshake)
                 conn.k2aam_tool = handshake.get("client", "").startswith("k2aam-")
                 conn.receiver_lab = (handshake.get("client") == "k2aam-receiver-lab"
                                      and conn.handler.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")

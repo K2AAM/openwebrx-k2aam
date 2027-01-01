@@ -8,6 +8,7 @@ from pathlib import Path
 import threading
 import time
 import uuid
+from owrx.log import log_profile_request
 from owrx.ale_log import get_log
 
 logger = logging.getLogger(__name__)
@@ -551,6 +552,7 @@ def resume_saved(delay=5, path=state_path, sources=None, features=None, catalog=
                         raise ValueError('SDR retuning is no longer allowed')
                     profile = entry.get('profile')
                     if isinstance(profile, str) and source.getProfileId() != profile:
+                        log_profile_request(logger, source, profile, 'ale-resume')
                         source.activateProfile(profile)
                         if source.getProfileId() != profile:
                             raise ValueError('saved profile no longer exists')

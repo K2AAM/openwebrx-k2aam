@@ -7,10 +7,26 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch, call
 
-from owrx.log import LogPipe
+from owrx.log import LogPipe, log_profile_request, profile_client
 
 
 class ReceiverHealthTests(TestCase):
+    def test_profile_request_labels_and_metadata(self):
+        logger, source = Mock(), Mock()
+        source.getProps.return_value = {"profile_id": "hf0"}
+        source.getId.return_value = "rspdx"
+        source.getProfiles.return_value = {"80m": {"center_freq": 3750000, "samp_rate": 2000000}}
+        for client, expected in [("openwebrx.js", "receiver-page"), ("k2aam-compare", "radioops-compare"),
+                                 ("k2aam-noise-logger", "noise-logger"), ("k2aam-beacons", "radioops-beacons"),
+                                 ("other\nunsafe", "other")]:
+            self.assertEqual(profile_client({"client": client}), expected)
+        log_profile_request(logger, source, "hf0", "scheduler")
+        log_profile_request(logger, source, "missing", "scheduler")
+        logger.info.assert_not_called()
+        log_profile_request(logger, source, "80m", "client:receiver-page")
+        self.assertEqual(logger.info.call_args.args[1:],
+                         ("client:receiver-page", "rspdx", "hf0", "80m", 3750000, 2000000))
+
     def test_decoder_bytes_do_not_stop_reader(self):
         logger = Mock()
         pipe = LogPipe(20, logger, "decoder")

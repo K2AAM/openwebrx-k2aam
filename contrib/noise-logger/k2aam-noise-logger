@@ -113,14 +113,14 @@ def connector_port():
 class Owrx:
     """Minimal OpenWebRX websocket client: tracks the config and drains everything else."""
 
-    def __init__(self, lab=False):
+    def __init__(self, lab=False, client='k2aam-noise-logger'):
         self.ws = websocket.create_connection(f"ws://{OWRX}/ws/", timeout=0.5)
         self.lab = lab
         self.ack = threading.Event()
         self.powers = []
         self.revision = 0
         self.gain_held = False      # changed for now with the Gain button, so not the station's setting
-        client = "k2aam-receiver-lab" if lab else "k2aam-noise-logger"
+        client = "k2aam-receiver-lab" if lab else client
         self.ws.send(f"SERVER DE CLIENT client={client} type=receiver")
         self.ws.send(json.dumps({"type": "connectionproperties", "params": {"output_rate": 12000, "hd_output_rate": 48000}}))
         self.cfg = {}
@@ -359,7 +359,7 @@ def lab_read(at, quiet, trial=None):
 
 def measure_at(at):
     """One frequency for the Fleet page."""
-    o = Owrx()
+    o = Owrx(client="k2aam-compare")
     home = switched = None
     try:
         home = o.ready()

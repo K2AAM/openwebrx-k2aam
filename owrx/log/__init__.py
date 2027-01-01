@@ -51,3 +51,29 @@ class HistoryHandler(Handler):
 
     def getFormattedHistory(self) -> str:
         return "\n".join([self.format(r) for r in self.history])
+
+
+def profile_client(handshake):
+    """A diagnostic hint only. Never trust client labels for authorization."""
+    return {
+        "openwebrx.js": "receiver-page",
+        "k2aam-noise-logger": "noise-logger",
+        "k2aam-compare": "radioops-compare",
+        "k2aam-beacons": "radioops-beacons",
+        "k2aam-receiver-lab": "receiver-lab",
+    }.get(handshake.get("client"), "other")
+
+
+def log_profile_request(logger, source, target, origin):
+    """Log before switch so an ensuing teardown can be matched to its caller."""
+    try:
+        props = source.getProps()
+        active = props["profile_id"] if "profile_id" in props else None
+        if active == target:
+            return
+        profile = source.getProfiles()[target]
+        logger.info("Profile request · origin=%s sdr=%r from=%r to=%r center_hz=%r sample_rate=%r",
+                    origin, source.getId(), active, target, profile["center_freq"], profile["samp_rate"])
+    except Exception:
+        # A disappearing profile or incomplete source must not change tune behavior.
+        logger.debug("Profile request metadata unavailable", exc_info=True)

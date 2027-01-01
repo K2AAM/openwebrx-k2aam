@@ -282,6 +282,8 @@ class ServiceScheduler(SdrSourceEventClient):
             self.scheduleSelection(entry.getScheduledEnd())
 
             try:
+                from owrx.log import log_profile_request
+                log_profile_request(logger, self.source, entry.getProfile(), 'scheduler')
                 self.source.activateProfile(entry.getProfile())
                 self.source.start()
             except KeyError:

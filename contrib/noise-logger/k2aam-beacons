@@ -218,7 +218,9 @@ def stream(tool, stop):
 
 def listen(tool, ask):
     seconds = max(30, min(120, int(ask.get("seconds", 75))))
-    o = tool.Owrx()
+    # Older standalone installations may still supply the legacy helper.
+    import inspect
+    o = tool.Owrx(client="k2aam-beacons") if "client" in inspect.signature(tool.Owrx).parameters else tool.Owrx()
     home = switched = None
     try:
         home = o.ready()

@@ -259,3 +259,12 @@ For future incidents, correlate the save time with the receiver journal. Search 
 `Archived weather fax`. A sudden process exit may leave no teardown record.
 The new messages require the receiver code. Historical analysis only needs archived
 metadata on the RadioOps host.
+
+On receivers running the diagnostics build, look immediately before a teardown
+for `Profile request`. It records the SDR, current and requested profile IDs,
+target center and sample rate before activation. An entry describes a request,
+not proof of a successful retune. Scheduler and ALE resume requests are labeled
+by the server. Labels beginning with `client:` come from a fixed list of
+WebSocket handshake hints. They cannot identify a person or distinguish a
+manual choice from a script in the same browser. Older measurement helpers
+may all report `noise-logger`. No listener IP, cookie or key is logged here.
